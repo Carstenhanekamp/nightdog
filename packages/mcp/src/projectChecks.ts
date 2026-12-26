@@ -1,9 +1,10 @@
 import type { CheckId, CheckRow, DomainsOverview, FindabilityReport, GitOverview, Issue, Project, SecurityOverview } from "@rigora/protocol";
+import type { DocsReport } from "./docs.ts";
 import { AUDITS } from "./security.ts";
 import { CHECK_LABEL, checkOf } from "./taskPrompt.ts";
 
 // Every check with what it did (plan 0068), so "no issues" is only said when all of them ran.
-export function projectChecks(o: { project: Pick<Project, "framework">; indexedAt?: number; git?: GitOverview; security: SecurityOverview; domains: DomainsOverview; reports: FindabilityReport[]; issues: Issue[] }): CheckRow[] {
+export function projectChecks(o: { project: Pick<Project, "framework">; indexedAt?: number; git?: GitOverview; security: SecurityOverview; domains: DomainsOverview; reports: FindabilityReport[]; docs: DocsReport; issues: Issue[] }): CheckRow[] {
   const found = (id: CheckId) => o.issues.filter((i) => !i.ignored && checkOf(i.key) === id).length;
   const row = (id: CheckId, rest: Omit<CheckRow, "id" | "issues">): CheckRow => ({ id, issues: found(id), ...rest });
   const scanner = (id: "osv" | "gitleaks" | "semgrep") => {
@@ -22,6 +23,7 @@ export function projectChecks(o: { project: Pick<Project, "framework">; indexedA
     scanner("semgrep"),
     row("pages", o.reports.length ? { state: "ran", at: Math.min(...o.reports.map((r) => r.checkedAt)), ...(pages[0] ? { note: `${pages[0].pages.length} of ${pages[0].total} pages` } : {}) } : { state: "never" }),
     row("domains", !o.domains.names.length ? { state: "never", note: "no domain yet" } : o.domains.checks.length < o.domains.names.length ? { state: "never" } : { state: "ran", at: o.domains.checkedAt }),
+    row("docs", { state: o.docs.error ? "failed" : o.docs.partly ? "part" : "ran", at: o.docs.at, ...((o.docs.error ?? o.docs.partly) ? { note: o.docs.error ?? o.docs.partly } : !o.docs.docs ? { note: "no README, AGENTS.md, CLAUDE.md or docs folder" } : {}) }),
     row("review", audits.length ? { state: "ran", at: Math.max(...audits.map((r) => r.ranAt ?? 0)) } : { state: "never" }),
   ];
 }

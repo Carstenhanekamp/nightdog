@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isIssueKey } from "./taskPrompt.ts";
+import { readDocsReport } from "./docs.ts";
 import { git } from "./verifyTask.ts";
 
 // "The problem is no longer detected" (plan 0068): the same detection that found it, run again on a throwaway copy of the project (at).
@@ -40,8 +41,9 @@ export async function detectProblems(at: string, keys: string[], from: string, s
 async function look(at: string, keys: string[], scan: typeof runScanner, has: typeof scannerPath) {
   const isIndex = (k: string) => /^(index|payload|memory):/.test(k);
   const scanned = async (s: "semgrep" | "osv") => (keys.some((k) => k.startsWith(`scanner:${s}:`)) && has(s) ? scan(s, at).then((f) => f.map((x) => `scanner:${x.key}`), () => undefined) : undefined);
+  const docs = keys.some((k) => k.startsWith("docs:")) ? await readDocsReport(at).then((r) => (r.error ? undefined : r.issues.map((i) => i.key))) : undefined;
   const [indexed, semgrep, osv] = [keys.some(isIndex) ? await fromIndex(at).catch(() => undefined) : undefined, ...(await Promise.all([scanned("semgrep"), scanned("osv")]))];
-  return (key: string) => (isIndex(key) ? indexed : key.startsWith("scanner:osv:") ? osv : key.startsWith("scanner:semgrep:") ? semgrep : undefined);
+  return (key: string) => (isIndex(key) ? indexed : key.startsWith("docs:") ? docs : key.startsWith("scanner:osv:") ? osv : key.startsWith("scanner:semgrep:") ? semgrep : undefined);
 }
 
 async function fromIndex(at: string): Promise<string[]> {

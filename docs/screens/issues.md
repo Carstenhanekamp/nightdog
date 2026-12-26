@@ -9,7 +9,7 @@ One place for everything in the project that needs attention. Other screens show
 - **An opened issue**: what is wrong, what can happen, how sure Rigora is (and what it did not check), what your agent will do and what only you can do, the lines of code (never when a key or password can be in them), and the pages. *Copy for your agent* and *Ignore* are there too. A mail problem shows the exact DNS record to add, with *Copy*; Rigora never changes DNS.
 - **Ignored**: ignored issues with when and why, each with *Restore*.
 - **Merged** (decision 0101): every fix that was merged in the last 90 days: what it solved, whether the problem is still found, and whether it is live. *No longer detected* shows only after Rigora looked again; before that it says *Not checked again*.
-- **Checks**: the eight things Rigora can look at (your code, packages, builds on GitHub, leaked keys, unsafe code, pages, domain and mail, a second look by your agent), when each ran, what it found, and why one failed or did not run. *Install and scan* installs the free scanners and runs them; *Run missing checks* does the rest. As long as something was not checked, an empty list says so.
+- **Checks**: the nine things Rigora can look at (your code, packages, builds on GitHub, leaked keys, unsafe code, pages, domain and mail, documentation, a second look by your agent), when each ran, what it found, and why one failed or did not run. *Install and scan* installs the free scanners and runs them; *Run missing checks* does the rest. As long as something was not checked, an empty list says so.
 
 Known leaks of one package are one row: `undici 7.24.5 · 29 vulnerabilities`, with the version it needs at least (or that not every leak has a fix). A leak fixed in several release lines can ask for a newer one. *Vulnerabilities* shows them. The row has no *Copy for your agent* of its own, because packages share a lockfile; *Update packages* copies them together. *Ignore* ignores the leaks of that moment, so a new leak in the same package shows again. Security lists every leak by itself, so its number is higher.
 
@@ -23,7 +23,7 @@ Every finding has the same shape, so this page, the sidebar counts and the MCP s
 
 | Field | Values |
 |---|---|
-| Source | `git`, `index`, `domain`, `scanner`, `findability`, `memory` (a decision that still says `[TO FILL IN]`), `payload` |
+| Source | `git`, `index`, `domain`, `scanner`, `findability`, `memory` (a decision that still says `[TO FILL IN]`), `payload`, `docs` |
 | Severity | error or warning |
 | Place | a file and line, a branch, a URL |
 | Area | the screen it belongs to |
@@ -51,6 +51,30 @@ Rigora reads the Payload config and every collection or global typed as `Collect
 The fixes for alt text and drafts change the schema of a table that has rows, so they tell your agent to write a migration for the existing rows first (an alt text; `_status: 'published'`), to try it on a local database, and never to accept a push or migration that empties a table. The secret's fix says that a new secret logs everyone out and voids stored API keys.
 
 `read: () => true` alone is normal for public content and is not an issue. A function imported from another file (`anyone` of the Payload templates) is not followed yet. Not checked: `db` push mode (Payload pushes only outside production) and `cors` / `csrf` (whether they are a risk depends on serverURL and cookies, which the code alone does not tell).
+
+## Documentation
+
+An AI tool reads your documentation as the truth. Rigora looks whether what it names is in the project, on every refresh of this page: `README.md`, `AGENTS.md`, `CLAUDE.md` and every `.md` and `.mdx` in `docs/`. Only reading: no network, no AI, and Rigora never corrects the text itself. Always a warning.
+
+| Rule | Where |
+|---|---|
+| A link or image leads to a file that is not there | all |
+| A link leads to a heading that is not on that page | all |
+| A folder list in a code block names something that is not there, while at least two thirds of the list is | `README.md`, `AGENTS.md`, `CLAUDE.md` |
+| A path in code is not there, and Git knows it was deleted | all |
+| A command such as `pnpm lint:all` is no script in any `package.json` of the repository | `README.md`, `AGENTS.md`, `CLAUDE.md` |
+
+It is better to miss something than to cry wolf (decision 0112), so Rigora says nothing about:
+
+- a path that never existed and is in no folder list: that is often an example or a file of the reader;
+- what `.gitignore` covers, placeholders, wildcards, routes, package names and web addresses;
+- a line that says it is planned, not built yet, removed or no longer there (in English or Dutch), except for links;
+- links in a folder of which a tool makes a site (Docusaurus, MkDocs, Mintlify and others), unless the page was deleted: such a tool makes pages of its own;
+- changelogs, and `.rigora/memory` and `.rigora/plans`, which describe what was true then.
+
+Whether the rest of a text is right, Rigora cannot tell. With a clone that has only a part of the Git history, *Checks* says that older deleted files are not known.
+
+*Open in Memory* opens the file there at the line. After a save, or a correction by your agent, the issue leaves by itself.
 
 ## Build log
 

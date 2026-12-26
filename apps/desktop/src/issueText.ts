@@ -118,6 +118,14 @@ const PAGE: Record<string, [what: string, risk: string, claude: string]> = {
   "ai-article": ["Your articles are not marked as articles.", "Search engines show them with less detail.", "Add the mark-up for articles. Nothing changes for visitors."],
 };
 
+const DOCS: Record<string, string> = {
+  link: "A link in your documentation leads to a page or file that is not there.",
+  anchor: "A link in your documentation leads to a heading that is not on that page.",
+  layout: "Your documentation lists a file or folder that is not in the project.",
+  removed: "Your documentation names a file or folder that was deleted.",
+  command: "Your documentation tells to run a command that this project does not have.",
+};
+
 export const explain = (i: Issue): Explained => {
   const [source, kind] = i.key.split(":");
   if (source === "payload" && PAYLOAD[kind]) return PAYLOAD[kind];
@@ -141,6 +149,14 @@ export const explain = (i: Issue): Explained => {
       risk: "On your main branch, new work cannot go live. On another branch, it cannot be merged safely.",
       sure: "Sure: this comes from GitHub.",
       claude: "Read the log of the failed run, repair the cause and run the checks again.",
+    };
+  if (source === "docs")
+    return {
+      what: DOCS[kind] ?? "Your documentation names something that is not in the project.",
+      risk: "Your agent reads this text as the truth, looks for something that is not there, or builds on it.",
+      sure: "Sure that it is not in the project. Not checked: whether the rest of the text still matches what your app does.",
+      claude: "Look in the code for what is there now and correct the text. If the line is about something you still plan, it says so.",
+      learn: "Whoever removes or renames something also corrects the documentation that names it, in the same pull request.",
     };
   if (source === "memory")
     return {

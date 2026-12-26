@@ -112,7 +112,7 @@ export function ChecksTab({ project, load, onRetry, onChange, onOpen, tasks }: {
       if (c.missing) return button("Install and scan", () => call("security.setup"));
       return button(c.state === "failed" ? "Try again" : c.state === "never" ? "Scan" : "Check again", () => call("security.scan", { scanner: c.id }), c.state === "ran");
     }
-    if (c.id === "code") return button("Check again", () => call("index.refresh"), true);
+    if (c.id === "code" || c.id === "docs") return button("Check again", () => call("index.refresh"), true);
     if (c.id === "ci") return c.state === "ran" ? button("Check again", () => call("git.get", { fresh: true }), true) : null;
     if (c.id === "pages") return button(c.state === "never" ? "Crawl the site" : "Check again", crawl, c.state !== "never");
     if (c.id === "domains")

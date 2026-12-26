@@ -8,7 +8,7 @@ export type { Framework, Project } from "@rigora/protocol";
 export { buildIssues, domainIssues, groupKeys, groupPackages, readIgnored, setIgnored, withIgnored } from "./issues.ts";
 export { writeJson, writeText } from "./write.ts";
 export { configFile, readConfig, updateConfig, updateConfigKeys } from "./config.ts";
-export { ADVISED_BUDGET, addNote, fileOf, inboxKey, frontmatter, inboxDir, logDecision, newMemoryFile, isUnfilled, noteOf, OLD_UNFILLED, readMemory, UNFILLED, withLoad } from "./memory.ts";
+export { ADVISED_BUDGET, addNote, fileOf, inboxKey, frontmatter, inboxDir, logDecision, newMemoryFile, isUnfilled, noteOf, OLD_UNFILLED, readDocs, readMemory, UNFILLED, withLoad } from "./memory.ts";
 export { slugOf } from "./slug.ts";
 export { formatGap, formatMapSection, formatPath } from "./paths.ts";
 

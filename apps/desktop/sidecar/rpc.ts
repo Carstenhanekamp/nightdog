@@ -8,7 +8,7 @@ import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from
 import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, testAi } from "@rigora/mcp";
 import { connectVisitors, disconnectVisitors, readVisitors } from "@rigora/mcp";
 import { addRecipe, installRecipe, readPackages, retryExec } from "@rigora/mcp";
-import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readLive, readPlaces, readPull, scanOne, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
+import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readLive, readPlaces, readPull, scanOne, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
 import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, runChecksOnce, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, startFeature, syncAgents, updateMcpConfig } from "@rigora/mcp";
 import type { ContentTarget, IndexStatus, WorkflowStep } from "@rigora/protocol";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -129,9 +129,9 @@ async function project(dir: string, ix: ProjectIndex) {
   const components = ix.componentInfo();
   const payload = ix.payloadIssues();
   const git = await readGitOverview(dir, gh).catch(() => undefined); // issues from the index still show
-  const [domains, security, reports] = [await readDomains(dir), await readSecurity(dir), await readFindabilityReports(dir)];
-  const issues = groupKeys(groupPackages(withIgnored(buildIssues(components, git, domains.checks, security.runs.flatMap((r) => r.findings), reports, await readMemory(dir), await payload), await readIgnored(dir))));
-  return { git, domains, security, reports, issues };
+  const [domains, security, reports, docs] = [await readDomains(dir), await readSecurity(dir), await readFindabilityReports(dir), await readDocsReport(dir)];
+  const issues = groupKeys(groupPackages(withIgnored(buildIssues(components, git, domains.checks, security.runs.flatMap((r) => r.findings), reports, await readMemory(dir), await payload, docs.issues), await readIgnored(dir))));
+  return { git, domains, security, reports, docs, issues };
 }
 
 // Meldingen (plan 0036): the UI says which of the costly checks to run; they follow the open project.

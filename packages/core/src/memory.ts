@@ -45,6 +45,26 @@ async function readItems(dir: string, kind: MemoryItem["kind"], prefix: string):
   return read.filter((x) => x !== undefined);
 }
 
+// Documentation (plan 0075): only the files the caller lists, so what counts as documentation is decided in one place.
+export async function readDocs(root: string, files: string[]): Promise<{ items: MemoryItem[]; texts: Map<string, string> }> {
+  const read = await Promise.all(
+    files.map(async (id) => {
+      const file = join(root, ...id.split("/"));
+      const got = await Promise.all([readFile(file, "utf8"), stat(file)]).catch(() => undefined);
+      if (!got) return undefined;
+      const [text, info] = got;
+      // A comment in a code block ("# install") is no heading. A README starts with its project's name, so it keeps its own.
+      const title = id.includes("/") ? frontmatter(text).title || heading(text.replace(/^(```|~~~)[\s\S]*?^\1/gm, "")) : undefined;
+      const item: MemoryItem = { id, kind: "doc", title: title || id.slice(id.lastIndexOf("/") + 1), path: id, load: "request", size: Buffer.byteLength(text), date: info.mtimeMs };
+      return { item, text };
+    }),
+  );
+  // The files of a folder stand together, the project folder first.
+  const folder = (id: string) => id.slice(0, id.lastIndexOf("/") + 1);
+  const found = read.filter((x) => x !== undefined).sort((a, b) => folder(a.item.id).localeCompare(folder(b.item.id), "en") || a.item.id.localeCompare(b.item.id, "en"));
+  return { items: found.map((x) => x.item), texts: new Map(found.map((x) => [x.item.id, x.text])) };
+}
+
 // An inbox note with its version: handled notes stay hidden until Claude Code changes them.
 export const inboxKey = (item: MemoryItem) => `${item.id}@${Math.round(item.date)}`;
 
