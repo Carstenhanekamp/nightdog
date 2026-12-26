@@ -4,8 +4,8 @@ Every change follows the same steps: Design, Build, Check, Test, Ship. This scre
 
 ## The screen
 
-- **New feature** asks for a name and what it should do. *Ask Claude for a plan* sends it as a [Claude task](../tasks.md): Claude reads the project, writes a plan and stops. You approve or change the plan, Claude builds it on its own branch, Rigora checks it, and you merge it, all on the task's page (decision 0105).
-- **Features with Claude** show at the top with where they are, from *Sent* to *Live*, and a button for what you do next.
+- **New feature** asks for a name and what it should do. *Copy for your agent* copies it as a line for your agent (see [Tasks](../tasks.md)), with the request to follow the project's workflow. The agent opens the task, builds it on a branch and calls `rigora_check`; you follow it on the task's page and merge its pull request on GitHub (decisions 0105 and 0108).
+- **Features your agent works on** show at the top with where they are, up to *Live*, and a button for what you do next.
 - *Only make branch and plan* in the same window is for building it yourself: it makes the branch `feature/<name>` from GitHub's copy of the default branch (the local one when there is no remote), switches to it, and writes a plan in `.rigora/plans` (`status: draft`, `step: design`, `branch:`) to fill in on Memory. With uncommitted changes it refuses (*Commit or stash your changes first*), so the last feature's plan never moves along unnoticed. Nothing is committed or pushed (decision 0052).
 - **Running features**: the plans in `.rigora/plans/` whose branch has commits that are not on the default branch, has an open pull request, or is still in design or build. Merged features drop off.
 - **Steps**: done steps are dark, the current one is outlined. Notes say whether the plan is approved, how many commits the branch has, how many checks are open, and the pull request.
@@ -20,7 +20,7 @@ Every change follows the same steps: Design, Build, Check, Test, Ship. This scre
 | Ship | pull request, CI, merge (a click on Git) |
 
 - **Run checks again** runs those scripts with the project's package manager (pnpm, yarn, bun or npm), one after another. It only runs when the feature's branch is checked out, because the scripts check what is in the working tree. A result counts for that commit; after a new commit the check is *not run* again. The scripts check the working tree, so a run with uncommitted changes says *with local changes*. Only one run per project goes at a time.
-- **Copy prompt** copies a prompt with the failing checks, their place and their last lines of output. Paste it in the Claude Code session on the feature's branch; a task would start from the default branch.
+- **Copy prompt** copies a prompt with the failing checks, their place and their last lines of output. Paste it in your agent's session on the feature's branch.
 - **Workflow as skills**: the skills in `.claude/skills/`, in step order, which Claude Code loads.
 - **Set up steps**: shows instead of the two rows below when the project has none of the steps yet; other skills do not count as steps. It opens the editor, where *Add the default steps* puts the five steps before the skills that are already there.
 - **AGENTS.md for Codex**: Codex and other tools read the same steps from a block in `AGENTS.md` between `<!-- rigora:workflow:start -->` and `<!-- rigora:workflow:end -->`. *Update* writes that block from the skills; the rest of the file stays as it is. Rigora does not commit it.
@@ -39,10 +39,10 @@ Every change follows the same steps: Design, Build, Check, Test, Ship. This scre
 
 - **Name** and **When**: the title of the skill and its `description`, which tells Claude Code when to load it.
 - **Active**: a step that is off keeps its folder, gets `disable-model-invocation: true` so Claude Code no longer loads it by itself (you can still start it with `/<name>`), and is left out of `AGENTS.md`.
-- **What Claude does**: the rules, as a numbered list.
+- **What Claude does**: the rules for the agent, as a numbered list.
 - **Checks**: the project's own scripts (with its package manager), Semgrep, Gitleaks, OSV-Scanner, Claude `/security-review` and review by you.
 - **When a check fails**: repair it and run the checks again (at most 1 to 3 times), block, or warn. This rule is written in the skill itself, so the AI follows it without Rigora.
-- **Needs approval**: Claude waits for you before the next step.
+- **Needs approval**: the agent waits for you before the next step.
 
 The right side shows the `SKILL.md` that comes out. Text in a skill that the editor does not know (other sections or frontmatter keys) is kept. A skill whose text is more than a title and a numbered list (paragraphs, sub-bullets, code) keeps that text as it is; its rules are then not shown as separate lines.
 

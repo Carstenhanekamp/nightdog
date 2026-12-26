@@ -10,7 +10,7 @@ Opened with the gear on the account card at the bottom of the sidebar, or with â
 - **Keyboard shortcuts** lists the shortcuts below.
 - **About** shows the app version, the licence (AGPL-3.0), the source code on GitHub and *Open an issue*, which opens a new issue there in your browser.
 
-General, Appearance and AI tools are stored per computer in the app's own storage (`rigora.settings`), not in a project. Not here yet: Account and Server and team (not in this repository), Updates, open at login and running in the background (no updater, autostart or tray plugin yet), Language (English only), Density, and a maximum number of MCP tools (the server only advises one).
+General, Appearance and AI tools are stored per computer in the app's own storage (`rigora.settings`), not in a project. Not here yet: Account and Server and team (not in this repository), Updates and open at login (no updater or autostart yet), Language (English only), Density, and a maximum number of MCP tools (the server only advises one). On macOS Rigora keeps running when you close the window, with an item in the menu bar: see [Overview](overview.md#menu-bar-macos).
 
 ## Shortcuts
 

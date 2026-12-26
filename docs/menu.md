@@ -20,7 +20,7 @@ Each item does the same as its shortcut or button elsewhere in the app:
 - **Recent Projects** lists the projects you opened before, without the one that is open.
 - **Theme** sets the same setting as Settings › Appearance.
 - **Reindex** reads the project's files again, like a click on *Index up to date* in the sidebar. The screen you are on stays open.
-- **Start Security Scan** opens Security and runs *Scan now*. Without an installed scanner it only opens the page.
+- **Start Security Scan** opens Security and runs every installed scanner, like *Scan again*. Without an installed scanner it only opens the page.
 - **Deploy to Staging…** opens Hosting and its *Deploy to staging* dialog. Without a staging environment it only opens the page.
 - **Documentation** opens these docs on GitHub; **Report a Problem…** opens a new issue there, like Settings › About.
 - **Keyboard Shortcuts** opens Settings › Keyboard shortcuts.

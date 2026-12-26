@@ -28,7 +28,7 @@ The records of the project's own Payload CMS: every collection with its count, t
 - **More** (a stored record):
   - *Duplicate* makes a copy with Payload's own duplicate (as a draft when the collection has drafts) and opens it large.
   - *Versions* lists the newest 20 versions with date and status; *Restore* brings one back, as a draft when the collection has drafts (it goes live only on *Publish*), else live. Off while you have unsaved changes. Payload keeps versions only when the collection or global has `versions` on.
-  - *Let Claude fill in* (on the dev server, a stored record with drafts and empty text fields) starts a Claude task that fills the empty text fields. It names the record by id and the fields by name only. Claude saves a draft with `rigora_content_draft` when that tool is on; in a task Rigora starts, that tool is off, so Claude gives its proposal per field in its final message. Such a task uses the Design profile, so it can read the record with `rigora_content`. The task shows next to the buttons.
+  - *Copy a fill-in line for your agent* (on the dev server, a stored record with drafts and empty text fields) copies a request to fill the empty text fields. It names the record by id and the fields by name only. The agent reads the record with `rigora_content` and saves a draft with `rigora_content_draft`; when that tool is off it gives its proposal per field in its final message. The task shows next to the buttons once the agent opened it.
   - *Delete…* asks first, with the record's name and that it cannot be undone. Not for globals and never for accounts (a collection with `auth`).
   - Restore and Delete act only on the record as you saw it: when it changed in Payload in the meantime, nothing happens and Rigora says so.
 
