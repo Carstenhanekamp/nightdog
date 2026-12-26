@@ -11,3 +11,7 @@ Step *Start* of the onboarding offers *Lokaal* only. *Zelf gehost* is shown, dis
 
 ## Later
 When the server sync is built, *Zelf gehost* becomes a real choice that asks for the server address; the choice is then stored in Instellingen.
+
+## Update 2026-12-26
+- Correction: `apps/server` does not exist in this repo yet. The server is planned.
+- What it will be: the same core with a dashboard in the browser, on a server you run yourself. You connect it to GitHub and open the dashboard from any computer; the desktop app is not required. The desktop app can sync with it.

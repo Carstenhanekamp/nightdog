@@ -11,7 +11,7 @@ Which `rigora_` tools an AI tool gets in this project, and which AI tools are co
   - GitHub, through the `gh` CLI: *Connected*, or *Error* when `gh` is not installed or not signed in.
   - Then each host an environment of the project uses, as on Hosting: *In use*. The environments come from `.rigora/config.json`; `vercel.json`, `.vercel/project.json` or `amplify.yml` only count when no production environment is configured. A homeserver without an address is *Error*, since Rigora checks it through that address; *Fix* opens Hosting. With no host, one row *No host* with *Connect*, which opens Hosting, where *New target* adds one.
   - Rigora keeps no host token, so there is nothing to disconnect here; *Delete* on Hosting removes an environment (decision 0070).
-  - Aikido is not listed: its findings come in through its own MCP server and `rigora_security_report` (see Security).
+  - Aikido is not listed: its findings come in through its own MCP server and `rigora_report_security_findings` (see Security).
 - **Other AI tool**: for a tool without a *Connect* button (Claude Desktop, for example). Shows the server entry as JSON to put under `mcpServers` in that tool's MCP settings, with *Copy*.
 
 ## Profiles

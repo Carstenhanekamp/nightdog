@@ -22,7 +22,7 @@ For two or more issues a window shows what goes along: at most 20 at once, the e
 
 A click on a task opens it, from Issues, Overview, Security, the menu bar or search:
 
-- **The strip**: planned, built, checked, merged, live. *Live* is filled only when your host told GitHub that the merged version is on the production site; otherwise Rigora does not know.
+- **The strip**: sent, built, checked, merged, live. *Live* is filled only when your host told GitHub that the merged version is on the production site; otherwise Rigora does not know.
 - **What changed**: in plain words from the agent, or the code per file. The code is cut when it is long.
 - **How we know it works**: whether the problem is still found when Rigora looks again the same way it was found, then the project's own checks. A live site, a domain, a build or the Git history cannot be checked on a branch, so for those it says that it is checked after the merge. The same goes for a problem that is only in files you did not push: the branch never had it, so Rigora does not call it solved.
 - **Remember for next time**: adds a short rule about this kind of problem to `AGENTS.md` in your folder, after a click.

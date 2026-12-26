@@ -34,7 +34,7 @@ The private repo may use this repo's published packages and Docker image. This r
 
 ```
 apps/desktop        Tauri: src-tauri (Rust) and src (React)
-apps/server         same core as a service, with web dashboard (Docker)
+apps/server         planned, not built yet: same core as a service, with web dashboard (Docker)
 packages/core       data model: project, site, environment, issue
 packages/index      project index (ts-morph, Next.js, Payload)
 packages/checks     SEO, GEO and technical rules, scores
@@ -43,7 +43,6 @@ packages/mcp        MCP server, tool registry and profiles
 packages/protocol   API schemas and types (MIT)
 packages/ui         design tokens and components from the canvas
 recipes/            recipes for the quick installer
-skills/             default workflows as SKILL.md templates
 docs/               documentation
 fixtures/           example project and recorded API responses
 ```
