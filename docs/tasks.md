@@ -41,6 +41,10 @@ A click on a task opens it, from Issues, Overview, Security, the menu bar or sea
 
 A script that fails runs once more on the commit the branch started from. When it failed there too it shows as *already failed* and does not hold the PR back. That happens for example when the build needs a `.env`: the folder has none, because Rigora does not copy secrets. When the branch gets a new commit during the checks, the agent is asked to check again. In a monorepo the scripts of the opened project run. A project without any of these scripts is never ready.
 
+### Documentation
+
+When the branch takes something away that your documentation still names, or adds a line that names something that is not there, `rigora_check` says so with the file and line, and asks the agent to correct it in the same pull request (plan 0074). It is a warning: the work is still ready. What was wrong before the branch is not repeated there; that is on Issues. A task for a documentation issue itself is only ready when that issue is no longer found.
+
 ### Before the deploy
 
 What a person must do before the change goes live, such as a database migration, rights on a folder or a new environment variable. The agent reports it with `done`, and it shows under the task.

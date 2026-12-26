@@ -686,7 +686,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_check",
     {
       description:
-        "Rigora checks your work before you call it done: install, lint, typecheck, tests and build on your last commit, compared with the branch your pull request goes into, and whether the issues you fixed are gone. Commit first. It stops instead of passing when the work cannot be judged, for example a branch that did not start from its base. Takes minutes. With task, the result shows on that task in Rigora.",
+        "Rigora checks your work before you call it done: install, lint, typecheck, tests and build on your last commit, compared with the branch your pull request goes into, whether the issues you fixed are gone, and whether the documentation still names what you took away. Commit first. It stops instead of passing when the work cannot be judged, for example a branch that did not start from its base. Takes minutes. With task, the result shows on that task in Rigora.",
       inputSchema: {
         path: z.string().optional().describe("The folder you work in; defaults to the current folder"),
         task: z.string().optional().describe("Task id from rigora_task, to show the result there"),
