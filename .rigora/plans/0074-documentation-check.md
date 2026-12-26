@@ -1,6 +1,6 @@
 ---
-status: draft
-step: design
+status: approved
+step: build
 branch: claude/funny-carson-5efsuq
 ---
 
@@ -107,7 +107,7 @@ None. The rows use the existing Issues and Checks screens, with *Copy for your a
 
 ## Steps
 
-Two pull requests.
+One commit per part, in one pull request with plan 0075: the parts build on each other and are approved together.
 
 1. **Part 1.**
    - `packages/checks/src/docs.ts`: the rules, as one function without file access: files, a way to read one, and what was deleted go in; issues come out.
@@ -149,7 +149,7 @@ No new dependency.
 - Old decisions and plans.
 - Rigora correcting documentation itself.
 
-## Questions for the maintainer
+## Answers of the maintainer (2026-12-26)
 
-1. **Part 1 and 2 together, or part 1 first?** Advice: approve both now, as two pull requests, part 1 first. Part 2 is small once part 1 is there.
-2. **Does a documentation error hold a task back?** Advice: no, only a warning, as you prefer. One exception follows from how tasks work: a task that was opened *for* a documentation issue is not ready while that issue is still found, as for every other issue.
+1. Build both parts, with plan 0075 (reading and editing the documentation in Memory), in one run.
+2. A documentation error is only a warning in `rigora_check`. A task that was opened *for* a documentation issue is not ready while that issue is still found, as for every other issue.
