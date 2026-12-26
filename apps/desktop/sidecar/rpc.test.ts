@@ -99,6 +99,27 @@ it("saves memory only over the text the edit started from", async () => {
   expect((await rpc("memory.read", { id: "../../etc/passwd" })).error.message).toContain("No memory item");
 });
 
+it("reads and saves the documentation, and nothing outside the list", async () => {
+  const root = mkdtempSync(join(tmpdir(), "rigora-rpc-docs-"));
+  mkdirSync(join(root, "docs", "screens"), { recursive: true });
+  writeFileSync(join(root, "README.md"), "# Shop\r\n\r\nHello\r\n");
+  writeFileSync(join(root, "AGENTS.md"), "# Rules\n");
+  writeFileSync(join(root, "docs", "setup.md"), "```sh\n# install\n```\n\n# Set up\n");
+  writeFileSync(join(root, "docs", "screens", "cart.md"), "No title\n");
+  writeFileSync(join(root, "notes.md"), "mine\n");
+  const rpc = async (method: string, params: object) => JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 9, method, params }), () => {}))!);
+  await rpc("project.open", { path: root });
+  const m = (await rpc("memory.get", {})).result;
+  expect(m.items.map((i: any) => [i.kind, i.id, i.title])).toEqual([["agents", "AGENTS.md", "AGENTS.md"], ["doc", "README.md", "README.md"], ["doc", "docs/setup.md", "Set up"], ["doc", "docs/screens/cart.md", "cart.md"]]);
+  expect(m.budget).toBe(8); // documentation is not loaded into every session
+  // The editor gives \n back; the file keeps its Windows line endings.
+  const saved = await rpc("memory.save", { id: "README.md", base: "# Shop\n\nHello\n", text: "# Shop\n\nHello there\n" });
+  expect(saved.error).toBeUndefined();
+  expect(readFileSync(join(root, "README.md"), "utf8")).toBe("# Shop\r\n\r\nHello there\r\n");
+  for (const id of ["notes.md", "../x.md", "docs/../notes.md"]) expect((await rpc("memory.save", { id, base: "mine\n", text: "x" })).error.message).toContain("No memory item");
+  expect((await rpc("memory.load", { id: "docs/setup.md", load: "always" })).error.message).toContain("Only a decision or a plan");
+});
+
 it("tests an API key before the UI stores it", async () => {
   const out = JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 9, method: "keys.test", params: { service: "nope", key: "k" } })))!);
   expect(out.error.message).toBe("Unknown service");

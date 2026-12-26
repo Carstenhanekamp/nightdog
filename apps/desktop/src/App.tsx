@@ -32,7 +32,7 @@ import { SecurityPage } from "./Security.tsx";
 import { ago, GitPage, type GitLoad } from "./Git.tsx";
 import { IssuesPage, type IssuesLoad } from "./Issues.tsx";
 import { McpPage } from "./Mcp.tsx";
-import { MemoryPage, type Drafts, type MemoryLoad } from "./Memory.tsx";
+import { MemoryPage, type Drafts, type MemoryFocus, type MemoryLoad } from "./Memory.tsx";
 import { WorkflowEditPage, type WorkflowDraft } from "./WorkflowEdit.tsx";
 import { Onboarding, type Step } from "./Onboarding.tsx";
 import { OverviewPage } from "./Overview.tsx";
@@ -271,7 +271,7 @@ export function App() {
   const [drafts, setDrafts] = useState<Drafts>({}); // unsaved edits survive a page or project switch
   const [workflowDrafts, setWorkflowDrafts] = useState<Record<string, WorkflowDraft>>({});
   const [focus, setFocus] = useState<{ route: string; component: string }>();
-  const [memoryFocus, setMemoryFocus] = useState<string>(); // Aanvullen on Overzicht opens that decision
+  const [memoryFocus, setMemoryFocus] = useState<MemoryFocus>(); // Fill in on Overview opens that decision, Open in Memory on an issue its page
   const [at, setAt] = useState<{ issue?: string; task?: string; from?: "workflows" }>({}); // the issue or task a click opened, from any screen (plan 0068)
   const [palette, setPalette] = useState<"all" | "projects">(); // ⌘K, or ⌘P for projects only (plan 0035)
   const [query, setQuery] = useState("");
@@ -405,6 +405,7 @@ export function App() {
   const nav = groupNav(navItems.map((item) => ({ ...item, ...counts[item.id] })));
   const navigate = (id: string) => (setAt({}), setFocus(undefined), setMemoryFocus(undefined), setPending(undefined), setSettingsAt((s) => ({ n: s.n })), setPage(id));
   const openIssue = (key: string) => (navigate("issues"), setAt({ issue: key }));
+  const openMemory = (id: string, line?: number) => (navigate("memory"), setMemoryFocus({ id, line }));
   const openTask = (id: string) => (navigate("fix"), setAt({ task: id, ...(page === "workflows" ? { from: page } : {}) }));
   const projects = [...(project ? [{ path: project.path, name: project.name, current: true }] : []), ...recent.filter((r) => r.path !== project?.path)];
 
@@ -590,6 +591,7 @@ export function App() {
               await fetchIssues();
             }}
             onOpenArea={navigate}
+            onOpenMemory={openMemory}
           />
         ) : project && page === "fix" && at.task ? (
           <FixPage key={`${project.path}|${at.task}`} project={project} id={at.task} from={at.from ? "Workflows" : "Issues"} git={git} issues={issues.state === "ready" ? issues.issues : []} onBack={() => navigate(at.from ?? "issues")} onChange={() => (fetchGit(true), fetchIssues(), refreshIndex())} />
@@ -628,7 +630,7 @@ export function App() {
         ) : project && page === "mcp" ? (
           <McpPage key={project.path} project={project} onNavigate={navigate} />
         ) : project && page === "overview" ? (
-          <OverviewPage key={project.path} project={project} index={index} git={git} issues={issues} decisions={memory.state === "ready" ? memory.memory.items.filter((i) => i.kind === "decision") : undefined} onOpenIssues={() => navigate("issues")} onOpenIssue={openIssue} onOpenMemory={(id) => (navigate("memory"), setMemoryFocus(id))} />
+          <OverviewPage key={project.path} project={project} index={index} git={git} issues={issues} decisions={memory.state === "ready" ? memory.memory.items.filter((i) => i.kind === "decision") : undefined} onOpenIssues={() => navigate("issues")} onOpenIssue={openIssue} onOpenMemory={openMemory} />
         ) : project && page === "components" ? (
           <ComponentsPage
             key={project.path}

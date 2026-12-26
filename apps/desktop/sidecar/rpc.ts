@@ -8,9 +8,9 @@ import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from
 import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, testAi } from "@rigora/mcp";
 import { connectVisitors, disconnectVisitors, readVisitors } from "@rigora/mcp";
 import { addRecipe, installRecipe, readPackages, retryExec } from "@rigora/mcp";
-import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readLive, readPlaces, readPull, scanOne, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
+import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
 import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, runChecksOnce, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, startFeature, syncAgents, updateMcpConfig } from "@rigora/mcp";
-import type { ContentTarget, IndexStatus, WorkflowStep } from "@rigora/protocol";
+import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@rigora/protocol";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { activityOf, begin, LONG, once, onActivity } from "./activity.ts";
 import { cancelDevServer, openPage, stopDevServers } from "./devserver.ts";
@@ -187,15 +187,17 @@ const targetOf = (params: any): { id: ContentTarget; url: string } => ({ id: par
 const memory = async (dir: string) => readMemory(dir, (await readHandled())[dir] ?? []);
 // Only items in the list can be read or written, so an id never reaches outside the project or the inbox.
 async function memoryItem(dir: string, id: unknown) {
-  const m = await memory(dir);
+  let m: { items: MemoryItem[]; texts: Map<string, string> } = await memory(dir);
+  // Documentation is asked of Git, so only for an id the memory does not have: the screen reads every decision.
+  if (!m.items.some((i) => i.id === id)) m = await readDocumentation(dir);
   const item = m.items.find((i) => i.id === id);
   if (!item) throw new Error(`No memory item ${String(id)}`);
   return { m, item, text: m.texts.get(item.id)! };
 }
 const layouts = () => (index ? [...new Set(index.structure().routes.flatMap((r) => r.layouts))] : []);
 const listed = async (dir: string) => {
-  const { texts: _, ...m } = await memory(dir);
-  return m;
+  const [{ texts: _, ...m }, docs] = await Promise.all([memory(dir), readDocumentation(dir).catch(() => undefined)]);
+  return { ...m, items: [...m.items, ...(docs?.items ?? [])] };
 };
 
 // Plan 0018: only a component in the index can be a preview's entry; the bundler refuses files outside the project.
@@ -393,14 +395,16 @@ const methods: Record<string, Handler> = {
     const { item, text } = await memoryItem(dir, params?.id);
     if (item.kind === "inbox") throw new Error("Notes in the inbox are Claude Code's; move them to AGENTS.md instead");
     if (typeof params?.text !== "string" || typeof params?.base !== "string") throw new Error("No text");
-    if (text !== params.base) throw new Error("The file has changed in the meantime. Copy your change, choose Revert and add it again.");
-    await writeText(fileOf(dir, item), params.text);
+    // The editor works with \n only; a file with Windows line endings keeps them.
+    const lf = (t: string) => t.replace(/\r\n/g, "\n");
+    if (lf(text) !== lf(params.base)) throw new Error("The file has changed in the meantime. Copy your change, choose Revert and add it again.");
+    await writeText(fileOf(dir, item), text.includes("\r\n") ? lf(params.text).replace(/\n/g, "\r\n") : params.text);
     return listed(dir);
   },
   "memory.load": async (params) => {
     const dir = projectRoot();
     const { item, text } = await memoryItem(dir, params?.id);
-    if (item.kind !== "decision" && item.kind !== "plan") throw new Error(`${item.title} is always loaded`);
+    if (item.kind !== "decision" && item.kind !== "plan") throw new Error("Only a decision or a plan can be set to Always");
     await writeText(fileOf(dir, item), withLoad(text, params?.load === "always" ? "always" : "request"));
     return listed(dir);
   },
