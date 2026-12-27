@@ -1,9 +1,10 @@
 import { cellText, editable, fieldLabel, pathLabel, problems } from "@rigora/mcp/content-fields";
-import type { BlogPostDetail, Content, ContentCollection, ContentDoc, ContentPage, ContentTarget, ContentVersion, Field, IndexStatus, Project, Structure, StructureRoute } from "@rigora/protocol";
-import { Badge, Button, Dialog, ErrorLine, MenuButton, Panel, PanelSkeleton, PanelState, TopBar } from "@rigora/ui";
+import type { BlogPostDetail, Content, ContentCollection, ContentDoc, ContentFiles as Files, ContentPage, ContentTarget, ContentVersion, Field, IndexStatus, Project, Structure, StructureRoute } from "@rigora/protocol";
+import { Badge, Button, Dialog, ErrorLine, MenuButton, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FieldInput, lower } from "./ContentFields.tsx";
+import { ContentFiles, type FilesLoad } from "./ContentFiles.tsx";
 import { Login, type Secret } from "./PayloadLogin.tsx";
 import { keyName, placeOf, remember, storedLogin, type Target, targetLabel, trusted } from "./payloadPlace.ts";
 import { PlaceSwitch, TrustPlace } from "./PlaceSwitch.tsx";
@@ -36,8 +37,47 @@ const day = (iso: unknown) => (typeof iso === "string" && iso ? new Date(iso).to
 const time = (iso: unknown) => (typeof iso === "string" && iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
 const wide = ["textarea", "richText", "group", "array"]; // the full width of the large form
 
-// Board Content: the records of the project's own Payload, on the dev server, production or staging (plan 0034).
+// Content is in Payload, in files in the repository (plan 0080, part 2), or in both: then the top bar switches.
+const views = new Map<string, "payload" | "files">(); // per project, for the next visit
 export function ContentPage({ project, index }: { project: Project; index?: IndexStatus }) {
+  const [files, setFiles] = useState<FilesLoad>({ state: "loading" });
+  const [view, setView] = useState(views.get(project.path) ?? "payload");
+  const ticket = useRef(0);
+  // quiet: the list stays on screen until the new one is there.
+  const read = (fresh: boolean, quiet = false) => {
+    const mine = ++ticket.current;
+    if (!quiet) setFiles({ state: "loading" });
+    call<Files | null>("content.files", { fresh }).then(
+      (value) => mine === ticket.current && setFiles({ state: "ready", value: value ?? { from: "folder", collections: [] } }),
+      (e) => mine === ticket.current && !quiet && setFiles({ state: "error", message: (e as Error).message }),
+    );
+  };
+  useEffect(() => read(false), []);
+  const found = files.state === "ready" && files.value.collections.length > 0;
+  const choose = (v: "payload" | "files") => (views.set(project.path, v), setView(v));
+  const both = project.payload && (found || (view === "files" && files.state !== "ready")) && (
+    <Segmented
+      label="Where the content is"
+      options={[
+        { id: "payload", label: "Payload" },
+        { id: "files", label: "Files" },
+      ]}
+      value={view}
+      onChange={choose}
+    />
+  );
+  if (project.payload ? both && view === "files" : found || files.state !== "ready")
+    return (
+      <ContentFiles project={project} load={files} onRefresh={() => read(true)} onChanged={() => read(false, true)}>
+        {both}
+      </ContentFiles>
+    );
+  return <PayloadContent project={project} index={index} switcher={both} onRetry={() => read(true)} />;
+}
+
+// Board Content: the records of the project's own Payload, on the dev server, production or staging (plan 0034).
+// onRetry: looks for files again too.
+function PayloadContent({ project, index, switcher, onRetry }: { project: Project; index?: IndexStatus; switcher: ReactNode; onRetry: () => void }) {
   const [targets, setTargets] = useState<Target[]>();
   const [target, setTarget] = useState<ContentTarget>(placeOf(project));
   const [load, setLoad] = useState<Load<Content>>({ state: "loading" });
@@ -364,8 +404,9 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
   );
   return (
     <>
-      <TopBar crumbs={[project.name, "Content"]} detail={writing && doc ? (dirty ? "Not saved" : doc.updatedAt ? `Saved ${time(doc.updatedAt)}` : undefined) : `Payload · ${targetLabel[target].toLowerCase()}`}>
+      <TopBar crumbs={[project.name, "Content"]} detail={writing && doc ? (dirty ? "Not saved" : doc.updatedAt ? `Saved ${time(doc.updatedAt)}` : undefined) : project.payload ? `Payload · ${targetLabel[target].toLowerCase()}` : undefined}>
         {draftTask && <TaskChip task={draftTask} />}
+        {switcher}
         {content?.state !== "none" && <PlaceSwitch targets={targets} value={target} onChoose={choose} onTargets={setTargets} />}
         {signedIn && (
           <Button variant="ghost" onPress={signOut}>
@@ -410,8 +451,8 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
         </Panel>
       ) : content!.state === "none" ? (
         <Panel title="Content">
-          <PanelState title="No Payload found" text="Rigora shows the Payload collections here once the index finds one.">
-            <Button onPress={start}>Try again</Button>
+          <PanelState title="No content found" text="Rigora shows Payload collections here, and Markdown or MDX files under content/ or src/content/.">
+            <Button onPress={() => (onRetry(), start())}>Try again</Button>
           </PanelState>
         </Panel>
       ) : content!.state === "offline" ? (
