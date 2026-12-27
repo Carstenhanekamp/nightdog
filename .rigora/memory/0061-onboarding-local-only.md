@@ -15,3 +15,7 @@ When the server sync is built, *Zelf gehost* becomes a real choice that asks for
 ## Update 2026-12-26
 - Correction: `apps/server` does not exist in this repo yet. The server is planned.
 - What it will be: the same core with a dashboard in the browser, on a server you run yourself. You connect it to GitHub and open the dashboard from any computer; the desktop app is not required. The desktop app can sync with it.
+
+## Update 2026-12-27
+- The maintainer decided: no web dashboard. On your laptop you open the desktop app itself, and it connects to and syncs with your server. This replaces "What it will be" of 2026-12-26, where the dashboard was in the browser and the app was not required.
+- Why: one app to build and to maintain, not a second one that shows the same things.
