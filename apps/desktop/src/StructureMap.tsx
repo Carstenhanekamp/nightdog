@@ -2,10 +2,10 @@ import { formatMapSection } from "@rigora/core/paths";
 import type { MapSection, PathEdge, Structure, StructureMap } from "@rigora/protocol";
 import { Button, Panel, PanelSkeleton, PanelState } from "@rigora/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { COLS, edgeStroke, NodeButton, type Loaded } from "./StructurePath.tsx";
+import { COLS, edgeStroke, Legend, legendOf, NodeButton, nodeSentence, type Loaded } from "./StructurePath.tsx";
 
 // Plan 0067, part B: the map of a whole app. Sections · API routes · Collections in three fixed columns, the lines
-// between them, and Details of the selected node. Sections never open in place: their pages open the Graph.
+// between them, and Details of the selected node. Sections never open in place: their pages open their own graph.
 
 const { X, W, WIDTH, H, PITCH, TOP } = COLS;
 const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
@@ -146,7 +146,7 @@ function Canvas({ structure, map, selected, onSelect }: { structure: Structure; 
     const [top, bottom] = [node.offsetTop, node.offsetTop + node.offsetHeight];
     if (top < column.scrollTop) column.scrollTop = top - 8;
     else if (bottom > column.scrollTop + column.clientHeight) column.scrollTop = bottom - column.clientHeight + 8;
-  }, [selected]);
+  }, [selected, height]); // the nodes are drawn once the height is known, also on the way back from a page
 
   const nodes = nodesOf(structure, map);
   const cols = [0, 1, 2].map((c) => nodes.filter((n) => n.col === c));
@@ -176,11 +176,10 @@ function Canvas({ structure, map, selected, onSelect }: { structure: Structure; 
   return (
     <section
       aria-label="Map of the app"
-      ref={box}
-      className="relative min-w-0 flex-1 overflow-hidden rounded-(--radius-md) border border-line bg-surface"
+      className="flex min-w-0 flex-1 flex-col overflow-x-auto overflow-y-hidden rounded-(--radius-md) border border-line bg-surface"
       style={{ backgroundImage: "radial-gradient(var(--line) 1px, transparent 1px)", backgroundSize: "16px 16px" }}
     >
-      <div className="relative mx-auto h-full" style={{ width: WIDTH }}>
+      <div ref={box} className="relative mx-auto min-h-0 flex-1" style={{ width: WIDTH }}>
         {heads.map((h, i) => (
           <div key={h} className="absolute top-3.5 text-(length:--text-sm) font-medium text-fg-2" style={{ left: X[i] }}>
             {h}
@@ -245,6 +244,7 @@ function Canvas({ structure, map, selected, onSelect }: { structure: Structure; 
           </svg>
         )}
       </div>
+      <Legend items={legendOf(map.edges, dark, kindOf(map, selected) !== "sec")} />
     </section>
   );
 }
@@ -284,7 +284,7 @@ function Details({ structure, map, selected, copied, onSelect, onOpenPage, onOpe
   return (
     <aside aria-label="Details" className={`${card} flex w-64 shrink-0 flex-col gap-3.5 overflow-y-auto p-4`}>
       {!head ? (
-        <div className="text-fg-2">Choose a section, API route or collection in the map.</div>
+        <div className="text-fg-2">The whole app in {count(map.sections.length, "section", "sections")}. Choose a section, API route or collection in the map.</div>
       ) : (
         <>
           <div>
@@ -292,6 +292,7 @@ function Details({ structure, map, selected, copied, onSelect, onOpenPage, onOpe
             <h2 className="m-0 mt-0.5 truncate text-(length:--text-md) font-semibold">{head.title}</h2>
             {head.file && <div className={`${mono} break-all text-fg-2`}>{head.file}</div>}
           </div>
+          <p className="m-0 [overflow-wrap:anywhere]">{section ? `Groups ${count(section.pages.length, "page", "pages")} by the start of the URL.` : nodeSentence(structure, selected!)}</p>
           {section ? (
             <>
               <Section head={section.pages.length === 1 ? "Page" : count(section.pages.length, "page", "pages")}>
@@ -311,6 +312,7 @@ function Details({ structure, map, selected, copied, onSelect, onOpenPage, onOpe
       )}
       <div className="mt-auto flex flex-wrap gap-2">
         {head?.file && <Button onPress={() => onOpen(head.file!)}>Open in editor</Button>}
+        {selected?.startsWith("api:") && <Button onPress={() => onOpenPage(selected.slice(4))}>Show in graph</Button>}
         <Button variant="primary" onPress={onAsk}>
           {copied ? "Copied" : "Copy prompt"}
         </Button>
@@ -319,7 +321,7 @@ function Details({ structure, map, selected, copied, onSelect, onOpenPage, onOpe
   );
 }
 
-// The Map view: loading, empty and error as the graph, else the canvas and Details.
+// The map: loading, empty and error as the graph, else the canvas and Details.
 export function MapView({ structure, map, selected, copied, onSelect, onOpenPage, onOpen, onAsk, onRetry }: { structure: Structure; map: Loaded<StructureMap> | undefined; selected?: string; copied: boolean; onSelect: (key: string) => void; onOpenPage: (route: string) => void; onOpen: (file: string) => void; onAsk: () => void; onRetry: () => void }) {
   if (!map || map.state === "loading")
     return (

@@ -40,7 +40,7 @@ Everything runs on your own machine, and nothing merges, deploys or publishes wi
   <img alt="The Issues page: a running task of Claude Code at the top, then three errors and two warnings (an API key in the Git history, anyone can update posts, the Payload secret falls back to a fixed text), with Copy for your agent and Ignore" src="docs/screenshots/issues-light.png">
 </picture>
 
-**Structure** shows every route with the components and data it uses, read from the code with the TypeScript compiler. Select an API route or collection to see the path to it, file by file, and where it crosses from the browser to the server. **Map** shows the whole app at once.
+**Structure** opens on a map of the whole app. Open a page to see the components and data it uses, read from the code with the TypeScript compiler. Select an API route or collection to see the path to it, file by file, and where it crosses from the browser to the server.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/structure-dark.png">
