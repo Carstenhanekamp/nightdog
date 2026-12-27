@@ -416,9 +416,7 @@ export function VisitorsPage({ project }: { project: Project }) {
               </>
             )}
           </div>
-          <aside className="flex max-w-[320px] min-w-0 flex-[1_1_280px] flex-col gap-3">
-            {connection}
-          </aside>
+          {connection && <aside className="flex max-w-[320px] min-w-0 flex-[1_1_280px] flex-col gap-3">{connection}</aside>}
         </div>
       )}
       {setup && d && load.state === "ready" && (
