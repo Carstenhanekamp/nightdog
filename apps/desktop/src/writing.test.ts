@@ -1,6 +1,6 @@
 import type { StructureRoute } from "@rigora/protocol";
 import { expect, it } from "vitest";
-import { draftPrompt, fillPrompt, postPath, setupPrompt } from "./Blog.tsx";
+import { draftPrompt, fillPrompt, postPath, setupPrompt } from "./Writing.tsx";
 
 const route = (path: string, collections: string[]): StructureRoute => ({ path, kind: "page", file: "", client: false, layouts: [], components: [], apis: [], collections });
 
@@ -26,7 +26,7 @@ it("asks Claude only for what the post can have, naming it by id and quoting Pay
   expect(bare).not.toContain("Negeer");
   expect(bare).toContain("no page route");
   expect(bare).not.toContain("featured photo");
-  expect(draftPrompt("Shop", "posts", [post])).not.toContain("Negeer");
+  expect(draftPrompt("Shop", "posts", 3)).toContain("which posts exist (3)");
 });
 
 it("asks for a blog the screen will find, and publishes nothing", () => {

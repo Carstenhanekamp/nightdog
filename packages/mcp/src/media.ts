@@ -181,9 +181,9 @@ export async function readMediaFile(root: string, collections: Collection[], whe
   return mediaDoc((await one(root, collections, where, q.collection, secret, http)).m, q.id, true);
 }
 
-// Alt-tekst opslaan: on the file itself, with its own updatedAt check (as the Blog's featured image).
+// Alt-tekst opslaan: on the file itself, with its own updatedAt check (also from a post's featured photo).
 export async function saveMediaAlt(root: string, collections: Collection[], where: ContentWhere, q: { collection: string; id: string; alt: unknown; base: unknown }, secret?: PayloadSecret, http?: Http): Promise<BlogMedia> {
-  return saveAltOn((await one(root, collections, where, q.collection, secret, http)).m, q.id, { alt: q.alt, base: q.base }, true, "the photo");
+  return saveAltOn((await one(root, collections, where, q.collection, secret, http)).m, q.id, { alt: q.alt, base: q.base }, true);
 }
 
 // Verwijderen, only after the user confirmed it (decision 0090): the usage is checked again right before, without the

@@ -1,6 +1,6 @@
 ---
 status: approved
-step: build
+step: test
 branch: feat/one-content-screen
 ---
 

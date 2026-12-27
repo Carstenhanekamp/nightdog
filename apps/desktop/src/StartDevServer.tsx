@@ -2,7 +2,7 @@ import { Button } from "@rigora/ui";
 import { useEffect, useRef, useState } from "react";
 import { call } from "./sidecar.ts";
 
-// Content and Blog read Payload through the project's own dev server: start it here, the same way Echte pagina does,
+// Content reads Payload through the project's own dev server: start it here, the same way Echte pagina does,
 // instead of sending the user to a terminal. Then the screen loads again, unless the server came up elsewhere.
 export function StartDevServer({ expected, onReady }: { expected: string; onReady: () => void }) {
   const [busy, setBusy] = useState(false);

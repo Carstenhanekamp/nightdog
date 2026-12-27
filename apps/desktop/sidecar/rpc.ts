@@ -2,7 +2,7 @@ import { baseRef, cachedRun, changedFiles, cloneRepo, createBranch, fetchedAt, f
 import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inboxKey, isInside, newMemoryFile, noteOf, readConfig, readGitUser, readIgnored, readMemory, readProject, setIgnored, withIgnored, withLoad, writeJson, writeText } from "@rigora/core";
 import { cacheDir, ProjectIndex } from "@rigora/index";
 import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@rigora/mcp";
-import { createDraft, listMedia, readBlog, readChoices, readMedia, readPost, readTemplates, saveAlt, savePost } from "@rigora/mcp";
+import { createDraft, readTemplates } from "@rigora/mcp";
 import { contentTargets, deleteRecord, duplicateRecord, findLive, linkLive, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "@rigora/mcp";
 import { createContentFile, readContentFile, readContentFiles, saveContentFile } from "@rigora/mcp";
 import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "@rigora/mcp";
@@ -443,19 +443,10 @@ const methods: Record<string, Handler> = {
     if (!index) return null;
     return readDataModel(dir, index.structure().collections, typeof params?.compare === "string" && params.compare ? params.compare : undefined);
   },
-  // Blog (plan 0023): the UI reads the login from the OS keychain and sends it with every call; only the JWT stays in memory.
-  "blog.get": async (params) => (root && index ? readBlog(root, index.structure().collections, secretOf(params?.secret), undefined, targetOf(params)) : null),
-  "blog.post": async (params) => readPost(projectRoot(), blogCollections(), String(params?.id ?? ""), secretOf(params?.secret), undefined, targetOf(params)),
   "blog.templates": async () => readTemplates(projectRoot()),
-  // Nieuwe post: always a draft (plan 0024).
-  "blog.create": async (params) => createDraft(projectRoot(), blogCollections(), { template: String(params?.template ?? ""), title: String(params?.title ?? "") }, secretOf(params?.secret), undefined, undefined, targetOf(params)),
-  "blog.save": async (params) => savePost(projectRoot(), blogCollections(), String(params?.id ?? ""), { fields: params?.fields, base: String(params?.base ?? ""), publish: params?.publish === true }, secretOf(params?.secret), undefined, targetOf(params)),
-  // Category, tags, author and featured image (plan 0042), with the same login; the alt text only on a click.
-  "blog.choices": async (params) => readChoices(projectRoot(), blogCollections(), secretOf(params?.secret), undefined, targetOf(params)),
-  "blog.media": async (params) => readMedia(projectRoot(), blogCollections(), String(params?.id ?? ""), secretOf(params?.secret), undefined, targetOf(params)),
-  "blog.mediaList": async (params) => listMedia(projectRoot(), blogCollections(), typeof params?.search === "string" ? params.search : undefined, secretOf(params?.secret), undefined, targetOf(params)),
-  "blog.alt": async (params) => saveAlt(projectRoot(), blogCollections(), String(params?.id ?? ""), { alt: params?.alt, base: params?.base }, secretOf(params?.secret), undefined, targetOf(params)),
-  // Content (plan 0034, decision 0036): like Blog, the UI sends the login from the keychain with every call.
+  // New post: always a draft (plan 0024). empty: without a template's text.
+  "blog.create": async (params) => createDraft(projectRoot(), blogCollections(), { template: String(params?.template ?? ""), empty: params?.empty === true, title: String(params?.title ?? "") }, secretOf(params?.secret), undefined, undefined, targetOf(params)),
+  // Content (plan 0034, decision 0036): the UI reads the login from the OS keychain and sends it with every call; only the JWT stays in memory.
   // target: the dev server, or production or staging at their https address from Hosting.
   "content.targets": async () => contentTargets(projectRoot()),
   // The live Payload on one of the project's domains, and the click that makes it production in Hosting (decision 0081).
@@ -492,13 +483,13 @@ const methods: Record<string, Handler> = {
   "content.delete": async (params) =>
     deleteRecord(projectRoot(), blogCollections(), targetOf(params), { collection: String(params?.collection ?? ""), id: String(params?.id ?? ""), base: typeof params?.base === "string" ? params.base : undefined }, secretOf(params?.secret)),
   "content.record": async (params) => readRecord(projectRoot(), blogCollections(), targetOf(params), { collection: String(params?.collection ?? ""), id: String(params?.id ?? "") }, secretOf(params?.secret)),
-  // Only from a click on Opslaan, Publiceren or Offline halen; never a delete.
+  // Only from a click on Save, Save as draft, Publish or Unpublish; never a delete.
   "content.save": async (params) =>
     saveRecord(
       projectRoot(),
       blogCollections(),
       targetOf(params),
-      { collection: String(params?.collection ?? ""), id: typeof params?.id === "string" && params.id ? params.id : undefined, values: params?.values && typeof params.values === "object" ? params.values : {}, base: typeof params?.base === "string" ? params.base : undefined, publish: params?.publish === "publish" || params?.publish === "unpublish" ? params.publish : undefined },
+      { collection: String(params?.collection ?? ""), id: typeof params?.id === "string" && params.id ? params.id : undefined, values: params?.values && typeof params.values === "object" ? params.values : {}, base: typeof params?.base === "string" ? params.base : undefined, publish: params?.publish === "publish" || params?.publish === "unpublish" ? params.publish : undefined, asDraft: params?.asDraft === true },
       secretOf(params?.secret),
     ),
   // Photos for an upload field (plan 0057); an upload only from a click on Uploaden.
@@ -564,7 +555,7 @@ const methods: Record<string, Handler> = {
   },
   // Focus keyword of one page (board VindPaginas); "" removes it.
   "findability.keyword": async (params) => setKeyword(projectRoot(), params?.site, params?.path, params?.keyword),
-  // { path } → { site, keyword } of the first site, also for a page not crawled yet (board Blog: a draft's focus keyword).
+  // { path } → { site, keyword } of the first site, also for a page not crawled yet (a post in the writing view).
   "findability.keywordOf": async (params) => {
     const dir = projectRoot();
     const { site } = await readFindability(dir);

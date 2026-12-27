@@ -3,7 +3,7 @@ import { cellText } from "@rigora/mcp/content-fields";
 import type { Content, ContentPage, ContentTarget, DataModel, DataTable, Field, FieldChange, IndexStatus, Policy, Project } from "@rigora/protocol";
 import { Button, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
 import { Fragment, useEffect, useRef, useState } from "react";
-import type { Secret } from "./Blog.tsx";
+import type { Secret } from "./PayloadLogin.tsx";
 import { openFile } from "./editor.ts";
 import type { GitLoad } from "./Git.tsx";
 import { placeOf, remember, storedLogin, type Target, targetLabel } from "./payloadPlace.ts";

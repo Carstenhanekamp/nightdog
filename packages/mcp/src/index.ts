@@ -570,7 +570,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_blog",
     {
       description:
-        "Blog posts of the project's own Payload, read through its running local dev server: without post, one line per post with status, date, slug and title; with post (slug or id), its excerpt, meta description, SEO and GEO checks, updatedAt and the body as Markdown; with templates, the templates for new posts. Read only. Uses the login from Rigora's Blog screen when there is one, else shows what Payload shows anyone.",
+        "Blog posts of the project's own Payload, read through its running local dev server: without post, one line per post with status, date, slug and title; with post (slug or id), its excerpt, meta description, SEO and GEO checks, updatedAt and the body as Markdown; with templates, the templates for new posts. Read only. Uses the login from Rigora's Content screen when there is one, else shows what Payload shows anyone.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         post: z.string().optional().describe('Slug or id of one post, for example "facturen-automatisch-versturen"'),
@@ -597,7 +597,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_blog_draft",
     {
       description:
-        "Write a blog draft in the project's own Payload, through its local dev server, with the login from Rigora's Blog screen. Without post: a new draft from a template (see rigora_blog with templates). With post (slug or id) and base (its updatedAt from rigora_blog): saves the given fields as a new draft version; a published post's live version stays as it is. body is the whole text as Markdown; keep `<!-- type n -->` lines as they are, each alone on its line. Never publishes: going live needs a click on Rigora's Blog screen.",
+        "Write a blog draft in the project's own Payload, through its local dev server, with the login from Rigora's Content screen. Without post: a new draft from a template (see rigora_blog with templates). With post (slug or id) and base (its updatedAt from rigora_blog): saves the given fields as a new draft version; a published post's live version stays as it is. body is the whole text as Markdown; keep `<!-- type n -->` lines as they are, each alone on its line. Never publishes: going live needs a click on Rigora's Content screen.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         post: z.string().optional().describe("Slug or id of the post to edit; leave out for a new draft"),
@@ -628,7 +628,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_content",
     {
       description:
-        "Records of the project's own Payload CMS, read through its running local dev server. Without collection: one line per collection with its record count. With collection (slug): 50 records per page, newest first (a global: its one document), one short line each (id, title and up to three fields). With collection and id: that record with every field and its full updatedAt. With media: the photos of an upload collection (collection, else the first): counts of unused files, files without alt text and large files, then 50 per page (id, file name, size, how often used). Markdown and MDX files under content/ (also without Payload) are listed too: pass the folder as collection (content/blog) for its files and a file's path as id for its frontmatter and text. Read only. Uses the login from Rigora's Content or Blog screen when there is one, else shows what Payload shows anyone.",
+        "Records of the project's own Payload CMS, read through its running local dev server. Without collection: one line per collection with its record count. With collection (slug): 50 records per page, newest first (a global: its one document), one short line each (id, title and up to three fields). With collection and id: that record with every field and its full updatedAt. With media: the photos of an upload collection (collection, else the first): counts of unused files, files without alt text and large files, then 50 per page (id, file name, size, how often used). Markdown and MDX files under content/ (also without Payload) are listed too: pass the folder as collection (content/blog) for its files and a file's path as id for its frontmatter and text. Read only. Uses the login from Rigora's Content screen when there is one, else shows what Payload shows anyone.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         collection: z.string().optional().describe('Collection slug, for example "customers", or a content folder, for example "content/blog"'),
@@ -1007,7 +1007,7 @@ export { contentTargets, findLive, linkLive } from "./payloadPlaces.ts";
 export { deleteRecord, duplicateRecord, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "./content.ts";
 export { createContentFile, readContentFile, readContentFiles, saveContentFile, type ContentFileSave } from "./contentFiles.ts";
 export { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "./media.ts";
-export { createDraft, formatBlog, formatPost, listMedia, readBlog, readChoices, readMedia, readPost, readTemplates, saveAlt, savePost } from "./blog.ts";
+export { createDraft, formatBlog, formatPost, readBlog, readPost, readTemplates, savePost } from "./blog.ts";
 export { applyStaging, deployToStaging, planStaging, type StagingChoice, type StagingPlan, type StagingStep } from "./staging.ts";
 export { folderOf, readSteps, renderSkill, saveSteps, templateSteps } from "./skills.ts";
 export { addEnvironment, finishMove, formatHosting, KINDS, kindLabel, markMoveStep, MOVE_STEPS, moveDns, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove, TARGETS, targetLabel } from "./hosting.ts";
