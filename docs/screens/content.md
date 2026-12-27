@@ -1,6 +1,8 @@
 # Content
 
-The records of the project's own Payload CMS: every collection with its count, the records in a table, and a form for its fields, photos and long text. A blog post opens in a writing view. Rigora reads and saves through Payload's REST API with your own Payload account, so Payload's access rules, hooks and validation apply.
+Content in the project's own Payload CMS, or in Markdown and MDX files in the repository (see *Content in files*). A project with both has a *Payload* and *Files* switch in the top bar.
+
+In Payload: every collection with its count, the records in a table, and a form for its fields, photos and long text. A blog post opens in a writing view. Rigora reads and saves through Payload's REST API with your own Payload account, so Payload's access rules, hooks and validation apply.
 
 ## Before you start
 
@@ -83,6 +85,19 @@ Short answer first.
 
 The first Payload collection with a rich text field and a slug like `posts`, `blog` or `articles`. Fields are found by name: `title`, `slug`, `excerpt` (or `intro`, `summary`, `description`), the rich text field, a `meta` or `seo` group with `description`, and `publishedAt` or `date`. Category: `category`, `categories` or `categorie`; tags: `tags`, `tag` or `keywords`; author: `author`, `authors` or `auteur`; each a relationship to one collection or a select, tags also a text with `hasMany`. The featured image: an upload field (`heroImage`, `featuredImage`, `image`, `coverImage`, `cover` or `thumbnail`, else the first). Fields that are read only or hidden in the collection file are never shown or saved. The login goes to the `users` collection.
 
+## Content in files
+
+The Markdown and MDX files under `content/` and `src/content/`, one folder per collection, newest first (the date in the frontmatter, else the last change). They come from the base branch on GitHub as last fetched, or from Rigora's open pull request for that file. *Refresh* asks GitHub again.
+
+- **A file** opens in the same writing view as a post: title, text, date, author, tags, the description as meta description, and the SEO and GEO checks. *More fields* holds the rest of the frontmatter; nested values show read only. A focus keyword is not kept for files, because Rigora does not know which page a file gives.
+- **Save as pull request** makes a branch with only this file changed and opens a draft pull request; the next save of the same file goes to the same one (*Save to pull request*). Your own folder and branch do not change, and Rigora never merges it. Cmd/Ctrl+S does the same.
+- Only what you changed is written: the other fields, comments, quotes and paragraphs stay as they were, character for character. Rigora writes a paragraph that you did change in its own Markdown (`_italic_`, `**bold**`), and a `<` or `{` you type as the character itself.
+- Code blocks, tables, images, nested lists, task lists, footnotes, HTML, and MDX imports and components show as a fixed block with the start of their text. It can move or go; edit it under *Source*.
+- **Source** shows the whole file as it is, for the fixed blocks and for frontmatter that is not there yet. A file Rigora cannot take apart and put together unchanged (TOML frontmatter, a tag that is not closed) opens as source only. Save or revert before you switch.
+- When the file changed on GitHub after you opened it, nothing is saved. Copy your change and choose *Revert*.
+- **Add to …** makes a new file with a title, the file name from that title and the frontmatter fields of the other files in the folder, as a pull request. *Write with your agent* copies a request for a new file instead, and *ask your agent* in an empty text a request to write that file.
+- Without a GitHub remote, or when `gh` cannot reach the repository, the files show but saving is off, with the reason.
+
 ## Not yet
 
 - Localized fields, labels from a function or a constant, limits from a constant, custom `validate` functions before the save, and a preview of a draft (Payload's live preview).
@@ -96,6 +111,7 @@ The first Payload collection with a rich text field and a slug like `posts`, `bl
 ## MCP
 
 - `rigora_content` leaves out auth collections (`users` and others with `auth`). It gives one line per collection with its record count (a global says `global`); with `collection` (slug) 50 records per page (a global: its fields, one per line) as short lines (id, title, up to three fields, `updatedAt`); `page` and `search` page and filter; `id` shows one record with every field and its full `updatedAt`. It is read only (it never duplicates, restores or deletes) and uses the dev server only, with the login from this screen when there is one; without it, it shows what Payload shows anyone. On in the Design profile, and in Content tasks Rigora starts.
+- `rigora_content` also lists the Markdown and MDX files under `content/` and `src/content/`, one line per folder, also in a project without Payload and without a dev server. `collection` with the folder (`content/blog`) gives its files, 50 per page, newest first; `id` with a file's path gives its frontmatter and text (up to 4,000 characters), with MDX and HTML as `<!-- mdx 1 -->` lines. It reads the base branch as last fetched, or Rigora's open pull request for that file, and says which; without a GitHub remote or an answer from `gh` it reads the working folder. Read only.
 - `rigora_content_draft` saves changed text, number, select and date fields, and fills empty rich text (not rows, blocks, groups or links) of one stored record or global as a new draft version: only for collections with drafts, not with scheduled publishing, never accounts, with `base` (the `updatedAt` from `rigora_content`) so a newer save is never overwritten, and after the same checks as the screen's *Save*. It never publishes, creates or deletes. Off in every profile until you switch it on, and always off in tasks Rigora starts.
 - `rigora_blog` gives one line per post; with `post` (slug or id) its fields (category, tags, author and featured image as ids or values on one line), checks, `updatedAt` and the start of the text as Markdown; with `templates` the templates. It is read only. It uses the login from this screen when there is one; without it, it shows what Payload shows anyone.
 - `rigora_blog_draft` lets an AI tool write drafts. It is off by default in every profile; switch it on for this project on the MCP screen. It refuses collections without drafts and collections with scheduled publishing (`schedulePublish`), where a draft could go live without a click. Without `post` it makes a new draft from a `template`; with `post` and `base` (the `updatedAt` it read) it saves the fields it gives (`title`, `slug`, `excerpt`, `description`, `body` as the whole Markdown text, and in `extra` the category, tags or author by field name, checked like the screen's) as a new draft version. The featured image is set on the screen only. A published post's live version stays as it is, and the tool never publishes: that is a click on *Publish*. When the post changed since `base`, or a `<!-- … -->` line is broken, nothing is saved. The answer is one line with what changed and the new `updatedAt`.

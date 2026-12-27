@@ -27,6 +27,7 @@ import {
   RootNode,
   TabNode,
   TextNode,
+  type EditorConfig,
   type ElementNode,
   type LexicalEditor,
   type LexicalNode,
@@ -39,7 +40,7 @@ import {
 
 const KEPT = /^<!-- \S+ \d+ -->$/;
 const BOLD = 1, ITALIC = 2, CODE = 16;
-const LEVELS = ["h1", "h2", "h3", "h4", "h5", "h6"]; // every level, so a stored heading keeps its own; the save picks what the collection allows
+export const LEVELS = ["h1", "h2", "h3", "h4", "h5", "h6"]; // every level, so a stored heading keeps its own; the save picks what the collection allows
 const LOAD = "rigora-load";
 
 type SerializedKept = SerializedLexicalNode & { line: string };
@@ -73,17 +74,17 @@ export class KeptNode extends DecoratorNode<null> {
   updateDOM() {
     return false;
   }
-  createDOM(_config: unknown, editor: LexicalEditor) {
+  createDOM(config: EditorConfig, editor: LexicalEditor) {
     const key = this.getKey();
     const type = /^<!-- (\S+) \d+ -->$/.exec(this.__line)?.[1] ?? "text";
-    const name = type.charAt(0).toUpperCase() + type.slice(1);
+    const name = type === "mdx" ? "MDX" : type.charAt(0).toUpperCase() + type.slice(1);
     const el = document.createElement("div");
     el.className = "my-2 flex min-h-9 select-none flex-wrap items-center gap-x-1 rounded-(--radius-sm) border border-line bg-surface px-3 text-(length:--text-ui) text-fg-2 data-selected:ring-2 data-selected:ring-accent-4";
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", `${name}, fixed block`);
     const text = document.createElement("span");
-    text.className = "mr-auto min-w-0 truncate";
-    text.textContent = `${name} · in Payload`;
+    text.className = "min-w-0 flex-1 basis-32 truncate";
+    text.textContent = `${name} · ${config.theme.kept?.(this.__line) ?? "in Payload"}`; // kept: what a fixed block is, when not Payload's
     el.append(text);
     for (const [label, by] of [["Move up", -1], ["Move down", 1], ["Remove", 0]] as const) {
       const button = document.createElement("button");

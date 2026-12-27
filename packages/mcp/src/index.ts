@@ -15,6 +15,7 @@ import { AGENT_WORKFLOW, registerCommands } from "./commands.ts";
 import { formatSecurity, readSecurity, reportFindings, scanSecurity } from "./security.ts";
 import { formatDataModel, readDataModel } from "./datamodel.ts";
 import { contentDraftAnswer, formatContent, formatDoc, formatRecords, readContent, readRecord, readRecords } from "./content.ts";
+import { formatContentFile, formatContentFiles, readContentFile, readContentFiles } from "./contentFiles.ts";
 import { formatMedia, readMediaSummary } from "./media.ts";
 import { blogDraftAnswer, blogSecret, line, formatBlog, formatPost, formatTemplates, readBlog, readPost, readTemplates } from "./blog.ts";
 import { formatHosting, readHosting } from "./hosting.ts";
@@ -627,25 +628,34 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_content",
     {
       description:
-        "Records of the project's own Payload CMS, read through its running local dev server. Without collection: one line per collection with its record count. With collection (slug): 50 records per page, newest first (a global: its one document), one short line each (id, title and up to three fields). With collection and id: that record with every field and its full updatedAt. With media: the photos of an upload collection (collection, else the first): counts of unused files, files without alt text and large files, then 50 per page (id, file name, size, how often used). Read only. Uses the login from Rigora's Content screen when there is one, else shows what Payload shows anyone.",
+        "Records of the project's own Payload CMS, read through its running local dev server. Without collection: one line per collection with its record count. With collection (slug): 50 records per page, newest first (a global: its one document), one short line each (id, title and up to three fields). With collection and id: that record with every field and its full updatedAt. With media: the photos of an upload collection (collection, else the first): counts of unused files, files without alt text and large files, then 50 per page (id, file name, size, how often used). Markdown and MDX files under content/ (also without Payload) are listed too: pass the folder as collection (content/blog) for its files and a file's path as id for its frontmatter and text. Read only. Uses the login from Rigora's Content screen when there is one, else shows what Payload shows anyone.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
-        collection: z.string().optional().describe('Collection slug, for example "customers"'),
+        collection: z.string().optional().describe('Collection slug, for example "customers", or a content folder, for example "content/blog"'),
         page: z.number().int().min(1).optional().describe("Page of 50, default 1"),
-        search: z.string().optional().describe("Words in the record's title field"),
-        id: z.string().optional().describe("One record's id: all its fields"),
+        search: z.string().optional().describe("Words in the title"),
+        id: z.string().optional().describe("One record's id, or a file's path: all its fields"),
         media: z.boolean().optional().describe("The media library: files of an upload collection and where they are used"),
       },
     },
     async ({ path, collection, page, search, id, media }) => {
       try {
+        const isFile = (v = "") => /^(content\/|src\/content(\/|$))/.test(v);
+        if (isFile(id)) return text(formatContentFile(await readContentFile((await readProject(resolve(cwd, path ?? "."))).path, id!)));
+        const folder = async (root: string) => text(formatContentFiles(await readContentFiles(root), collection!.replace(/\/$/, ""), page, search));
+        if (isFile(collection)) return await folder((await readProject(resolve(cwd, path ?? "."))).path);
         const [project, all] = await withIndex(cwd, path, (project, index) => [project, index.structure().collections] as const);
+        if (collection === "content" && !all.some((c) => c.slug === collection)) return await folder(project.path); // files directly in content/
         const collections = all.filter((c) => !c.auth && c.slug !== "users"); // no accounts through MCP
         const secret = await blogSecret(project.path);
         const content = await readContent(project.path, collections, "local", secret, undefined, true);
         // The usage also reads accounts (an avatar is a use), but answers only counts.
         if (media && content.state === "ready") return text(formatMedia(await readMediaSummary(project.path, all, "local", { collection }, secret), page, !!secret));
-        if (!collection || content.state !== "ready") return text(formatContent(content));
+        if (!collection) {
+          const files = await readContentFiles(project.path);
+          return text([...(content.state === "none" && files.collections.length ? [] : [formatContent(content)]), ...(files.collections.length ? [formatContentFiles(files)] : [])].join("\n"));
+        }
+        if (content.state !== "ready") return text(formatContent(content));
         const c = content.collections.find((x) => x.slug === collection);
         if (!c) return text(`No collection ${collection}. Known: ${content.collections.map((x) => x.slug).join(", ")}.`);
         if (c.global || id) return text(formatDoc(c, await readRecord(project.path, collections, "local", { collection, id: c.global ? collection : id! }, secret)));
@@ -997,6 +1007,7 @@ export { AUDITS, formatSecurity, leaksOutdated, onScan, placeOf, readSecurity, r
 export { formatDataModel, readDataModel } from "./datamodel.ts";
 export { contentTargets, findLive, linkLive } from "./payloadPlaces.ts";
 export { deleteRecord, duplicateRecord, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "./content.ts";
+export { createContentFile, readContentFile, readContentFiles, saveContentFile, type ContentFileSave } from "./contentFiles.ts";
 export { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "./media.ts";
 export { createDraft, formatBlog, formatPost, readBlog, readPost, readTemplates, savePost } from "./blog.ts";
 export { applyStaging, deployToStaging, planStaging, type StagingChoice, type StagingPlan, type StagingStep } from "./staging.ts";

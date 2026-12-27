@@ -97,6 +97,7 @@ export function Writing({
   onSave,
   onFail,
   onAsk,
+  peek,
 }: {
   project: Project;
   tasks: Tasks;
@@ -113,6 +114,7 @@ export function Writing({
   onSave: () => void;
   onFail: (message?: string) => void;
   onAsk?: () => void;
+  peek?: (line: string) => string | undefined; // content in a file: what a fixed block of the text is
 }) {
   const own = (name?: string) => fields.find((f) => f.name === name && editable(f));
   const [title, intro, slug] = [own(map.title), own(map.excerpt), own(map.slug)];
@@ -135,7 +137,7 @@ export function Writing({
     slug: map.slug && string(value(map.slug)),
     excerpt: map.excerpt && string(value(map.excerpt)),
     description: seo && described,
-    body: text,
+    body: title ? text : text.replace(/^# .*$/m, ""), // without a title field the first H1 is the title
   });
   const id = doc.id == null ? "" : String(doc.id); // none yet: a new record
   const image = map.extras?.find((e) => e.role === "image");
@@ -161,7 +163,7 @@ export function Writing({
       <div className="relative flex min-w-0 flex-col @3xl:flex-1 @3xl:overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col px-6 py-6 @3xl:px-10">
           {title && (
-            <label>
+            <label className={intro ? undefined : "mb-4"}>
               <span className="sr-only">Title</span>
               <input value={string(value(title.name))} onChange={(e) => onEdit(title.name, e.target.value)} placeholder="Title" className="w-full border-0 bg-transparent p-0 text-2xl font-semibold tracking-tight outline-none" />
               {wrong(title.name)}
@@ -177,7 +179,7 @@ export function Writing({
           {/* Payload 2's Slate, or a read-only field: shown, not edited */}
           {editable(body) && (value(body.name) == null || typeof value(body.name) === "string") ? (
             <>
-              <RichText large label="Text" value={value(body.name)} onChange={(v) => onEdit(body.name, v)} ask={onAsk} />
+              <RichText large label="Text" value={value(body.name)} onChange={(v) => onEdit(body.name, v)} ask={onAsk} peek={peek} />
               {wrong(body.name)}
             </>
           ) : (
@@ -188,6 +190,7 @@ export function Writing({
       </div>
 
       <aside aria-label="Details" className="relative border-t border-line @3xl:w-[280px] @3xl:shrink-0 @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l">
+        {(slug || extras.length > 0) && (
         <Section title="Post">
           {slug && (
             <label className="block">
@@ -199,6 +202,7 @@ export function Writing({
           )}
           {extras.map(field)}
         </Section>
+        )}
         <Section title="Search engines and AI">
           <div className="flex gap-5">
             <Score name="SEO" value={blogScore(checks, "seo")} />

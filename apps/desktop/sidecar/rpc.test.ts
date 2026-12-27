@@ -12,7 +12,7 @@ afterAll(closeIndex);
 const fixture = join(import.meta.dirname, "..", "..", "..", "fixtures", "example-shop");
 
 it("answers structure questions with null before a project is open", async () => {
-  for (const [method, params] of [["structure.get", {}], ["structure.graph", { route: "/" }], ["structure.paths", { collection: "products" }], ["structure.map", {}]] as const)
+  for (const [method, params] of [["structure.get", {}], ["structure.graph", { route: "/" }], ["structure.paths", { collection: "products" }], ["structure.map", {}], ["content.files", {}]] as const)
     expect(JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 2, method, params })))!).result).toBeNull();
 });
 

@@ -42,13 +42,16 @@ const icon = (d: string) => (
 
 // A rich text field (plan 0080): what you type is what is saved, over the same Markdown string as before.
 // ask: the request for the user's agent, offered while the text is empty.
-export function RichText({ value, label, large = false, onChange, ask }: { value: unknown; label: string; large?: boolean; onChange: (markdown: string) => void; ask?: () => void }) {
+// peek: what a fixed block says, in a file (else it says "in Payload").
+export function RichText({ value, label, large = false, onChange, ask, peek }: { value: unknown; label: string; large?: boolean; onChange: (markdown: string) => void; ask?: () => void; peek?: (line: string) => string | undefined }) {
   const text = typeof value === "string" ? value : "";
   const root = useRef<HTMLDivElement>(null);
   const doc = useRef<RichTextDoc>(undefined);
   const said = useRef(text); // what the editor and the form agree on
   const latest = useRef(onChange);
   latest.current = onChange;
+  const peeks = useRef(peek);
+  peeks.current = peek;
   const [on, setOn] = useState<Active>({ style: "p", bold: false, italic: false, code: false, empty: !text.trim() });
   const [linking, setLinking] = useState<string>();
   const [problem, setProblem] = useState(false);
@@ -56,7 +59,7 @@ export function RichText({ value, label, large = false, onChange, ask }: { value
   const id = useId();
 
   useLayoutEffect(() => {
-    const d = createRichText({ theme, onChange: (md) => latest.current((said.current = md)), onError: console.error });
+    const d = createRichText({ theme: { ...theme, ...(peek && { kept: (line: string) => peeks.current?.(line) ?? "as written" }) }, onChange: (md) => latest.current((said.current = md)), onError: console.error });
     doc.current = d;
     d.editor.setRootElement(root.current);
     d.load(said.current);
