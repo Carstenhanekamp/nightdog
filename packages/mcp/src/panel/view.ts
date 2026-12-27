@@ -1,7 +1,8 @@
 /// <reference lib="dom" />
 import { App } from "@modelcontextprotocol/ext-apps";
 import { NOT_SHOWN } from "../issueText.ts";
-import type { IssuePanel } from "./data.ts";
+import { stemOf } from "../taskPrompt.ts";
+import type { IssuePanel, PanelIssue } from "./data.ts";
 import { type Act, type Block, type Detail, follows, followText, ICON_TEXT, type Icon, MAX_PICKS, MORE, type Row, screen, type Screen, start, startText, toStart, type Ui } from "./model.ts";
 
 // The panel in the chat (plan 0077): draws what model.ts says and passes clicks on. Text from outside only through textContent.
@@ -35,11 +36,11 @@ async function ask(args: Ask): Promise<IssuePanel | undefined> {
 }
 // A list replaces the list; a look at a task only the task.
 const take = (next: IssuePanel | undefined) => {
-  if (next) data = next.list || !data ? next : { ...data, folder: next.folder, task: next.task, scanning: next.scanning };
+  if (next) data = next.list || !data ? next : { ...data, at: next.at, folder: next.folder, task: next.task, scanning: next.scanning };
 };
-async function look() {
+async function look(back = false) {
   clearTimeout(timer);
-  if (follows(data, ui) && document.visibilityState === "visible") {
+  if ((follows(data, ui) || (back && data?.task && !ui.busy)) && document.visibilityState === "visible") {
     const scanned = data?.scanning && !data.task && !ui.sent;
     take(await ask(data?.task ? { task: data.task.id, ...(ui.told ? { keys: data.task.rows.map((r) => r.key).slice(0, 100), since: ui.told.at } : {}) } : scanned ? {} : { keys: ui.sent!.keys, since: ui.sent!.at }));
     if (scanned && !data?.scanning) take(await ask({ list: true }));
@@ -52,17 +53,16 @@ function plan() {
   clearTimeout(timer);
   if (follows(data, ui)) timer = setTimeout(() => void look(), EVERY);
 }
-document.addEventListener("visibilitychange", () => void look());
+document.addEventListener("visibilitychange", () => void look(true));
 
 // ---- Clicks
 
-async function send(text: string): Promise<boolean> {
-  try {
-    return !(await app.sendMessage({ role: "user", content: [{ type: "text", text }] })).isError;
-  } catch {
-    return false;
-  }
-}
+// Not every chat answers this. No answer is no refusal: the panel then waits for the task, with the text to copy.
+const send = (text: string): Promise<boolean> =>
+  Promise.race([
+    app.sendMessage({ role: "user", content: [{ type: "text", text }] }).then((r) => !r.isError, () => false),
+    new Promise<true>((r) => setTimeout(() => r(true), 3000)),
+  ]);
 async function copy(text: string) {
   // The clipboard is closed to most views, so select the text as a second way.
   const ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
@@ -75,10 +75,10 @@ async function copy(text: string) {
   area.remove();
   return done;
 }
+const noTask = () => !!ui.lost?.startsWith("No task"); // an old chat: the task is no longer kept
 const reset = async () => {
-  ui = start();
-  if (data) data = { ...data, task: undefined };
-  take(await ask({ list: true }));
+  const next = await ask({ list: true, task: undefined });
+  if (next) [data, ui] = [next, { ...start(), busy: ui.busy }]; // only now: until then the old screen is still true
 };
 
 const acts: Record<Act, (arg?: string) => void | Promise<void>> = {
@@ -91,7 +91,7 @@ const acts: Record<Act, (arg?: string) => void | Promise<void>> = {
   },
   follow: async (id) => take(await ask({ task: id })),
   scan: async () => take(await ask({ scan: true, list: true })),
-  retry: async () => take(await ask(data?.task ? { task: data.task.id } : { list: !!data || !asked.task })),
+  retry: async () => (noTask() ? reset() : take(await ask(data?.task ? { task: data.task.id } : { list: !!data || !asked.task }))),
   again: reset,
   stop: async () => take(await ask({ task: data!.task!.id, stop: true })),
   start: async () => {
@@ -99,10 +99,14 @@ const acts: Record<Act, (arg?: string) => void | Promise<void>> = {
     const [was, old] = [toStart(data!, ui), data!];
     const next = await ask({ list: true, keys: ui.picked });
     if (!next) return;
-    const gone = was.filter((i) => !next.issues.some((n) => n.key === i.key));
-    data = { ...next, issues: [...next.issues, ...gone, ...old.issues.filter((i) => ui.gone.includes(i.key))] };
-    const now = toStart(data, ui).filter((i) => !gone.includes(i));
-    if (now.length < was.length) return void Object.assign(ui, { gone: [...ui.gone, ...gone.map((i) => i.key)], open: undefined });
+    const find = (k: string) => next.issues.find((n) => n.key === k) ?? next.issues.find((n) => stemOf(n.key) === stemOf(k)); // a new commit gives a failed build a new key
+    const gone = old.issues.filter((i) => ui.picked.includes(i.key) && !find(i.key));
+    const renew = (keys: string[]) => [...new Set(keys.map((k) => find(k)?.key ?? k))];
+    Object.assign(ui, { picked: renew(ui.picked), did: renew(ui.did), gone: gone.map((i) => i.key) });
+    data = { ...next, issues: [...next.issues, ...gone] };
+    const now = toStart(data, ui);
+    const names = (list: PanelIssue[]) => list.map((i) => stemOf(i.key)).join("\n");
+    if (names(now) !== names(was)) return void (ui.open = undefined); // not the plan the user saw: show it first
     const text = startText(data, ui);
     const at = data.at;
     if (await send(text)) Object.assign(ui, { sent: { at, text, keys: now.map((i) => i.key) }, open: undefined });
@@ -115,7 +119,7 @@ const acts: Record<Act, (arg?: string) => void | Promise<void>> = {
 };
 // A message about the task that is open. Not taken by the chat: the text to copy.
 async function nudge(act: "go-on" | "try" | "check") {
-  const text = followText(act, data!.task!.id);
+  const text = followText(act, data!.task!.id, data!.path);
   const [at, was] = [Date.now(), JSON.stringify(data!.task)];
   if (await send(text)) ui.told = { at, act, was };
   else Object.assign(ui, { refused: text, open: null });
@@ -274,6 +278,7 @@ app.ontoolresult = async (r) => {
   draw();
   // Opened again: the task that came from this list, or a fresh list.
   if (Date.now() - data.at > OLD) take(await ask(data.task ? { task: data.task.id } : { list: true, keys: data.issues.map((i) => i.key).slice(0, 100), since: data.at }));
+  if (noTask()) await reset();
   draw();
   plan();
 };

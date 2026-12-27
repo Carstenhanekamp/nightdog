@@ -9,6 +9,7 @@ import type { IssuePanel, PanelIssue, PanelLine, PanelRow, PanelTask } from "./d
 export const MAX_PICKS = 8; // a task has at most eight steps, and each issue is one
 export const FIRST = 5;
 export const MORE = 10;
+const SOON = 600_000; // ms: an agent often asks for the check right after it says it is done
 const PATIENCE = 20_000; // ms after Start before the panel offers another way
 
 export interface Ui {
@@ -149,7 +150,7 @@ export const toStart = (d: IssuePanel, ui: Ui) => pickedOf(d, ui).filter((i) => 
 
 function plan(d: IssuePanel, ui: Ui): Screen {
   const rows = pickedOf(d, ui).map((i): Row => {
-    if (ui.gone.includes(i.key)) return { id: i.key, name: i.title, icon: "gone", detail: { title: "This one is already gone", sub: i.title, lead: "Rigora read the project again and it is no longer in the list, so your agent leaves it alone." } };
+    if (ui.gone.includes(i.key)) return { id: i.key, name: i.title, icon: "off", detail: { title: "No longer in the list", sub: i.title, lead: "Rigora read the project again. This one is solved, ignored, or Rigora can't see it right now, so your agent leaves it alone." } };
     if (!canPick(i, ui)) return { id: i.key, name: i.title, icon: "off", detail: { title: i.title, sub: i.block?.task ? `Already in task ${i.block.task}` : TAG[i.block!.why], lead: "This changed since you picked it, so your agent leaves it alone here." } };
     return { id: i.key, name: i.title, icon: "wait", detail: { title: i.title, warn: i.severity === "warning", blocks: [...agentDoes(i.text), ...(i.block?.why === "you" ? [] : youDo(i.text)), ...thenCheck(i.text)] } };
   });
@@ -170,7 +171,7 @@ function waiting(d: IssuePanel, ui: Ui, now: number): Screen {
   return {
     step: 2,
     rows,
-    free: { title: "Waiting for your agent", lead: "Your chat has the message. Your agent may ask you to confirm it there." },
+    free: { title: "Waiting for your agent", lead: "Rigora sent it to your chat. Your agent may ask you to confirm it there." },
     note: ui.copied ? "Copied" : "Not started yet",
     buttons: now - ui.sent!.at < PATIENCE ? [] : [{ act: "again", label: "Pick again", light: true }, { act: "copy", label: "Copy text" }],
   };
@@ -178,13 +179,13 @@ function waiting(d: IssuePanel, ui: Ui, now: number): Screen {
 
 // One step per issue: only then a number of finished steps says which issue is done.
 const matches = (t: PanelTask) => t.steps === t.rows.length;
-const stop = (t: PanelTask): Button[] => (t.own || t.state === "plan" ? [] : [{ act: "stop", label: "Stop", light: true }]); // the app stops what it started itself
+const stop = (t: PanelTask): Button[] => (t.own || !["queue", "run", "check"].includes(t.state) ? [] : [{ act: "stop", label: "Stop", light: true }]); // the app stops what it started itself
 const byUser = (t: PanelTask) => t.state === "stopped" || !!t.note?.startsWith("you stopped");
 const working = (t: PanelTask) => ["queue", "run", "check", "plan"].includes(t.state);
-export const follows = (d: IssuePanel | undefined, ui: Ui) => !!d?.scanning || (d?.task ? working(d.task) || !!d.task.checking || !!ui.told : !!ui.sent && !ui.refused);
+export const follows = (d: IssuePanel | undefined, ui: Ui) => !!d?.scanning || (d?.task ? working(d.task) || !!d.task.checking || !!ui.told || (!d.task.checks && d.task.state === "done" && d.at - d.task.updated < SOON) : !!ui.sent && !ui.refused);
 
 function ofTask(t: PanelTask): Screen {
-  if (byUser(t)) return work(t, "stopped");
+  if (byUser(t) && !t.merged) return work(t, "stopped");
   if (t.state === "failed") return work(t, "failed");
   if (t.checking || t.state === "check") return work(t, "checking");
   if (t.checks) return proof(t);
@@ -195,7 +196,7 @@ function ofTask(t: PanelTask): Screen {
 function work(t: PanelTask, how: "run" | "checking" | "stopped" | "failed" | "unchecked"): Screen {
   const [n, one] = [t.rows.length, matches(t)];
   const all = how === "checking" || how === "unchecked";
-  const done = all ? n : one ? t.done : 0;
+  const done = how === "unchecked" || (all && t.state !== "run") ? n : one ? t.done : 0; // the agent can ask for a check halfway
   const rows = t.rows.map((r, k): Row => {
     const fin = k < done;
     const mine = one && k === done && (how === "run" || how === "failed") && t.state !== "queue";
@@ -222,7 +223,7 @@ function work(t: PanelTask, how: "run" | "checking" | "stopped" | "failed" | "un
           ? { title: "Not checked yet", lead: "Your agent says it is done. Rigora has not checked the work, so nothing here is proven." }
           : { title: "Checks by Rigora", sub: how === "checking" ? "Rigora checks the work" : "Waiting for its turn", lead: "Rigora does this itself, after your agent is done: the checks your project has, such as typecheck and build. Then it looks for each problem once more." },
     });
-  const count = one ? `${t.done} of ${n} done` : t.steps ? `Step ${Math.min(t.done + 1, t.steps)} of ${t.steps}` : "Your agent works on this";
+  const count = t.state === "queue" ? "Not started yet" : one ? `${t.done} of ${n} done` : t.steps ? `Step ${Math.min(t.done + 1, t.steps)} of ${t.steps}` : "Your agent works on this";
   const next: Record<typeof how, Pick<Screen, "note" | "buttons" | "open" | "free">> = {
     run: { note: count, open: busy ?? (one && done >= n ? "checks" : undefined), buttons: stop(t) },
     checking: { note: "Checking", open: "checks", buttons: stop(t) },
@@ -239,6 +240,7 @@ function laterText(key: string): { lead: string; next?: string } {
   if (key.startsWith("scanner:gitleaks:")) return { lead: "The old key stays in your project's history, so Rigora can't tell from this branch. That is why you switched it off." };
   if (/^(findability|domain):/.test(key)) return { lead: "Rigora reads this on your live site, and this change is not live.", next: "You merge it. Rigora reads your site again after it goes live." };
   if (key.startsWith("git:")) return { lead: "Rigora reads this from GitHub, after the change is pushed.", next: "The next run on GitHub shows whether it passes." };
+  if (key.startsWith("scanner:") && !/^scanner:(semgrep|osv):/.test(key)) return { lead: "A review found this, and Rigora can't repeat that review by itself.", next: "Ask for the review again." };
   return { lead: "Rigora could not look for this one again: the scanner is missing or failed, or the problem was only in files that are not pushed." };
 }
 
@@ -303,7 +305,7 @@ export function startText(d: IssuePanel, ui: Ui): string {
   const did = issues.flatMap((i, n) => (i.block?.why === "you" ? [n + 1] : []));
   // Every key goes whole and the last lines always; the titles get the room that is left.
   const write = (title: number) => [
-    `The user pressed Start in Rigora's panel, after seeing the plan for ${issues.length === 1 ? "this issue" : `these ${issues.length} issues`} of ${promptData(d.path, 300)}:`,
+    `The user pressed Start in Rigora's panel, after seeing the plan for ${issues.length === 1 ? "this issue" : `these ${issues.length} issues`} of ${promptData(d.path, 400)}. Give that folder as path in every Rigora call.`,
     ...issues.map((i, n) => `${n + 1}. ${promptData(i.title, title)}, key ${promptData(i.key, KEY_MAX)}`),
     ...(did.length ? [`The user pressed "I did these steps" for ${list(did.map(String))}. Never ask for the value of a key or password.`] : []),
     `Work on a branch of its own. Open one task with rigora_task: these keys in issues and one step per issue, both in this order. rigora_list_issues with these keys gives the plan. Report each step when that issue is done.`,
@@ -311,9 +313,9 @@ export function startText(d: IssuePanel, ui: Ui): string {
   ].join("\n");
   return [200, 100, 50, 0].map(write).find((t) => t.length <= 8000)!;
 }
-export const followText = (act: "go-on" | "try" | "check", id: string) =>
-  ({
+export const followText = (act: "go-on" | "try" | "check", id: string, path: string) =>
+  `${{
     "go-on": `The user pressed "Let your agent go on" in Rigora's panel. Solve what rigora_check found on task ${id}, then call rigora_check again and show the result with rigora_show_issues.`,
     try: `The user pressed "Try again" in Rigora's panel. Rigora task ${id} failed. Read it with rigora_task and open a new task for the same issues, with one step per issue. Call rigora_check before you say it is done, and show the result with rigora_show_issues.`,
     check: `The user pressed "Ask for the check" in Rigora's panel. Call rigora_check on task ${id}, and show the result with rigora_show_issues.`,
-  })[act];
+  }[act]} Give ${promptData(path, 400)} as path in every Rigora call.`;

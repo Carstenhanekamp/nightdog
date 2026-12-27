@@ -49,7 +49,8 @@ async function read(cwd: string, a: PanelAsk, readList: ReadList): Promise<Issue
   if (!a.list) return { ...none, list: false, ...about, ...scanning };
   const { issues, checks, tasks: now } = await readList();
   const open = issues.filter((i) => !i.ignored);
-  const some = open.filter((i, n) => n < LIST || a.keys?.includes(i.key)); // what was picked is never cut off, else it would look solved
+  const wanted = new Set(a.keys?.map(stemOf));
+  const some = open.filter((i, n) => n < LIST || wanted.has(stemOf(i.key))); // what was picked is never cut off, else it would look solved
   return {
     path,
     at,
@@ -101,7 +102,9 @@ async function lines(root: string, i: Issue): Promise<PanelLine[] | undefined> {
 }
 
 function taskOf(t: ClaudeTask, now: number): PanelTask {
-  const about: TaskIssue[] = t.about?.length ? t.about : t.issues.map((k) => ({ key: k, keys: [k], title: k, severity: "warning" })); // opened by the app or an older version
+  // What the task has no title of stands there by its key: opened by the app or an older version, or gone from the list when the agent opened it.
+  const known = new Set((t.about ?? []).flatMap((i) => i.keys));
+  const about: TaskIssue[] = [...(t.about ?? []), ...t.issues.filter((k) => !known.has(k)).map((k): TaskIssue => ({ key: k, keys: [k], title: k, severity: "warning" }))];
   const result = new Map(outcomesOf(t.problems ?? [], about).map((o) => [o.key, o]));
   return {
     id: t.id,

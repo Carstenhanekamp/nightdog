@@ -112,6 +112,9 @@ it("finds the task the agent opened after Start, follows it and stops it", async
   await reportTask(root, id, { start: true, steps: ["Posts"], step: 0 }, "test");
   const found = await ask({ keys: [KEY], since });
   expect(found).toMatchObject({ list: false, issues: [], task: { id, state: "run", steps: 1, done: 0, rows: [{ title: "Anyone can change posts" }] } });
+  // An issue the task names but had no title of does not fall out of the proof.
+  const two = await addTask(root, "Two", "Two.", [KEY, "git:ci-failed:main:abcdef1"], undefined, [{ key: KEY, keys: [KEY], title: "Posts", severity: "error" }]);
+  expect((await ask({ task: two.id })).task!.rows.map((r) => r.key)).toEqual([KEY, "git:ci-failed:main:abcdef1"]);
   // What is later is not gone, and an error with a password stays away.
   await recordCheck(root, id, { open: ["login failed: password=hunter2"], checks: [{ name: "build", ok: true }], problems: [{ key: KEY, state: "later" }] });
   const checked = (await ask({ task: id })).task!;

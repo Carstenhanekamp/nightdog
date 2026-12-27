@@ -42,7 +42,7 @@ it("shows the plan, and what changed since the list was read", () => {
   const s = screen(panel(), ui({ step: "plan", picked: [posts.key, pages.key] }));
   expect([icons(s), acts(s), s.note]).toEqual([["wait", "wait"], ["back", "start"], "On its own branch. You merge it yourself."]);
   const gone = screen(panel(), ui({ step: "plan", picked: [posts.key, pages.key], gone: [posts.key] }));
-  expect([icons(gone), gone.open, gone.note]).toEqual([["gone", "wait"], posts.key, "1 change left"]);
+  expect([icons(gone), gone.open, gone.note]).toEqual([["off", "wait"], posts.key, "1 change left"]);
   const taken = panel({ issues: [{ ...posts, block: { why: "task", task: "t9" } }] });
   expect(screen(taken, ui({ step: "plan", picked: [posts.key] })).buttons[1].off).toBe(true);
 });
@@ -124,5 +124,20 @@ it("sends keys and titles as quoted data, below the limit of the chat", () => {
   expect(most).toMatch(/The user merges it\.$/);
   for (const i of deep) expect(most).toContain(i.key);
   expect(startText(panel(), ui({ picked: [leak.key], did: [leak.key] }))).toContain('pressed "I did these steps"');
-  for (const act of ["go-on", "try", "check"] as const) expect(followText(act, "t1")).toContain("t1");
+  for (const act of ["go-on", "try", "check"] as const) expect(followText(act, "t1", "/p")).toMatch(/t1.*"\/p" as path/s);
+});
+
+it("says only what is known: a check halfway, a task that waits, one that is merged", () => {
+  const half = screen(task({ done: 1, steps: 2, checking: true }), ui());
+  expect(icons(half)).toEqual(["done", "wait", "busy"]);
+  expect(screen(task({ state: "queue", steps: 0 }), ui()).note).toBe("Not started yet");
+  // Looked at again after the work was done: nothing to stop.
+  expect(acts(screen(task({ state: "draft", checking: true }), ui()))).toEqual([]);
+  const merged = screen(task({ state: "stopped", merged: true, checks: [{ name: "build", ok: true }], rows: [row(posts, { state: "gone" })] }), ui());
+  expect(all(merged)).not.toContain("merged nothing");
+  expect(all(screen(task({ checks: [{ name: "build", ok: true }], rows: [{ ...row(pages, { state: "later" }), key: "scanner:security-review:x:a.ts:1" }] }), ui()))).toContain("Ask for the review again");
+  // Done without a check: look for a while, then stop asking.
+  const at = 10_000_000;
+  expect([1000, 700_000].map((ago) => follows({ ...task({ state: "done", updated: at - ago }), at }, ui()))).toEqual([true, false]);
+  expect(screen(panel(), ui({ step: "plan", picked: [posts.key], gone: [posts.key] })).rows[0]).toMatchObject({ icon: "off", detail: { title: "No longer in the list" } });
 });
