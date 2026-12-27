@@ -110,6 +110,16 @@ describe("documentation", () => {
     "not links": "[x](www.example.com) [y](me@example.com) f[i](j) [TODO](fix) [z](docs/my_file.md:12)",
     "links in a heading": "[x](#foo-bar) [y](#foobar-x) [z](#10---x)\n\n## [Foo](https://x/(y)) bar\n## [`foobar` x](https://y)\n## [[1.0] - x](https://x)",
     "words with a slash": "Call `api/orders`; the `client/server` split.",
+    "said right above the list": "The following files were removed:\n\n- `lib/a.ts`\n- x\n  - `lib/a.ts`",
+    "said in bold above the list": "**Removed**\n\n- `lib/a.ts`",
+    "said two headings up": "## Removed\n\n### Files\n\n- `lib/a.ts`",
+    "struck out": "~~`lib/a.ts`~~ and _DEPRECATED_: `lib/a.ts`",
+    "an arrow": "`lib/a.ts` → `lib/b.ts`, `lib/a.ts` -> `lib/b.ts`",
+    "a move": "`lib/a.ts` was merged into `lib/b.ts`. We migrated from `lib/a.ts` to that.\n\n```sh\ngit mv lib/a.ts lib/b.ts\n```\n\n```diff\n- lib/a.ts\n```",
+    "a planned folder in a tree": "```\n.\n├── components/\n├── hooks/\n├── lib/\n├── packages/\n└── new/   # planned\n    └── x.ts\n```",
+    "a comment right under a text": "- [A](README.md)\n<!--\n- [B](b.md)\n\n```\n-->\n\nText [x](#later)\n<!--\n\n[B](b.md)\n-->\n## Later",
+    "a new project over several blocks": "## Start\n\n```sh\nmkdir my-app; cd my-app\n```\n\nThen\n\n```sh\nnpm run zap\n```\n\n## Or\n\nCreate one with `npm create foo@latest`. Then run `npm run zap`.",
+    "words in a heading that are no tag": "[a](#tomap-mapstring-number) [b](#shop) [c](#routemethodhandler) [d](#a--b)\n\n### toMap(): Map<string, number>\n# Shop [![CI][ci]][ci-url]\n### route\\[method](handler)\n### a &rarr; b",
     "a file to make": "Create `lib/a.ts` with your data.",
     "tools": "`pnpm svelte-kit sync`, `pnpm ncu`, `pnpm acme`, `pnpm rollup`, `yarn policies`",
   };
@@ -130,6 +140,9 @@ describe("documentation", () => {
     for (const [text, found] of [
       ["`lib/a.ts` is used to load orders.", "removed README.md:1 lib/a.ts"],
       ["`lib/a.ts` holds the orders. Never use the raw client. [Old](https://x.example/removed)", "removed README.md:1 lib/a.ts"],
+      ["These are the files:\n\n- `lib/a.ts`\n\nRemoved:\n\n- x", "removed README.md:3 lib/a.ts"],
+      ["## Removed\n\nx\n\n## Now\n\nRun `node lib/a.ts`", "removed README.md:7 lib/a.ts"],
+      ["```sh\ngit clone x\n```\n\n## Work\n\n`pnpm zap`", "command README.md:7 pnpm zap"],
       ["Never edit `lib/a.ts` by hand.", "removed README.md:1 lib/a.ts"],
       ["One paragraph is\nabout `lib/a.ts#L10`.", "removed README.md:2 lib/a.ts"],
       ["```sh\npnpm install && pnpm zap\n```", "command README.md:2 pnpm zap"],
@@ -137,6 +150,16 @@ describe("documentation", () => {
       ["<img\n  src='nope.png'>", "link README.md:1 nope.png"],
     ])
       expect(await short(check({ "README.md": text, ...pkg }, o)), text).toEqual([found]);
+  });
+
+  it("knows what Claude Code reads along", async () => {
+    expect(await short(check({ "CLAUDE.md": "@AGENTS.md\n\nSee @docs/deploy.md, and mail me@docs.md. `@docs/x.md`", "AGENTS.md": "x" }))).toEqual(["link CLAUDE.md:3 @docs/deploy.md"]);
+  });
+
+  it("asks more of a name in docs/, and sees a site by its links", async () => {
+    const o = { removed: ["server.js", "lib/a.ts", "docs/gone.md", "docs/setup.md"], files: ["docs/one.md", "docs/two.mdx", "docs/three.md", "docs/setup-js.md"] };
+    const site = "[1](./one) [2](./two) [3](three) [x](./examples/basic) [y](#made) [z](gone.md) [s](./setup.md)";
+    expect(await short(check({ "docs/a.md": `\`server.js\` and \`lib/a.ts\`\n\n${site}` }, o))).toEqual(["removed docs/a.md:1 lib/a.ts", "link docs/a.md:3 gone.md"]);
   });
 
   it("does not check a page about a moment for deleted files", async () => {

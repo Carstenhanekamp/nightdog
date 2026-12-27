@@ -6,13 +6,16 @@ import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { git } from "./verifyTask.ts";
+import { promisify } from "node:util";
 
 // The documentation check (plan 0074): what the rules in @rigora/checks need, from Git or from the folder. Only reads; no network.
 
 // partly: why some deleted files are not known. error: the check did not run.
 export type DocsReport = { issues: Issue[]; docs: number; at: number; partly?: string; error?: string };
 
+// A partial clone fetches what it misses by itself; this check asks no network, so Git may not.
+const env = () => ({ ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" });
+const git = (cwd: string, args: string[]) => promisify(execFile)("git", args, { cwd, maxBuffer: 64 * 1024 * 1024, env: env() });
 const out = (cwd: string, args: string[]) => git(cwd, args).then((r) => r.stdout, () => undefined);
 const names = (z: string | undefined) => (z ?? "").split("\0").map((f) => f.trim() && f).filter(Boolean);
 const isLink = (path: string) => lstat(path).then((s) => s.isSymbolicLink(), () => false);
@@ -98,7 +101,7 @@ async function readBlobs(top: string, ids: string[]): Promise<Map<string, string
   const texts = new Map<string, string>();
   if (!ids.length) return texts;
   const all = await new Promise<Buffer>((done, fail) => {
-    const child = execFile("git", ["cat-file", "--batch"], { cwd: top, encoding: "buffer", maxBuffer: 512 * 1024 * 1024 }, (e, stdout) => (e ? fail(e) : done(stdout)));
+    const child = execFile("git", ["cat-file", "--batch"], { cwd: top, env: env(), encoding: "buffer", maxBuffer: 512 * 1024 * 1024 }, (e, stdout) => (e ? fail(e) : done(stdout)));
     child.stdin?.on("error", () => {});
     child.stdin?.end([...new Set(ids)].join("\n") + "\n");
   });
@@ -121,7 +124,7 @@ async function deletedIn(top: string): Promise<{ paths: string[]; partly?: strin
   const head = (await out(top, ["rev-parse", "HEAD"]))?.trim();
   if (!head) return { paths: [] }; // no commit yet
   const why = (reason: string) => `older deleted files are not known: ${reason}`;
-  const answer = (d: Deleted) => ({ paths: d.paths, ...(d.stopped && { partly: why("the history is too long to read") }) });
+  const answer = (d: Deleted) => ({ paths: d.paths, ...(d.stopped && { partly: why("the history could not be read in full") }) });
   // One file per repository, shared by its worktrees.
   const home = (await out(top, ["rev-parse", "--path-format=absolute", "--git-common-dir"]))?.trim() ?? top;
   const file = join(cacheDir(), `docs-deleted-${createHash("sha256").update(home).digest("hex").slice(0, 16)}.json`);
@@ -132,7 +135,7 @@ async function deletedIn(top: string): Promise<{ paths: string[]; partly?: strin
   const known = kept.find((k) => k.head === head && !(k.stopped && Date.now() - k.stopped > RETRY));
   if (known && !shallow) return answer(known);
   // Newest first, so what came before it was stopped is the part that matters most.
-  const log = await new Promise<{ text: string; stopped: boolean }>((done) => execFile("git", ["log", "-z", "--no-renames", "--diff-filter=D", "--name-only", "--format="], { cwd: top, timeout: 10_000, maxBuffer: 64 * 1024 * 1024 }, (e, stdout) => done({ text: e ? stdout.slice(0, stdout.lastIndexOf("\0") + 1) : stdout, stopped: !!e })));
+  const log = await new Promise<{ text: string; stopped: boolean }>((done) => execFile("git", ["log", "-z", "--no-show-signature", "--no-renames", "--diff-filter=D", "--name-only", "--format="], { cwd: top, env: env(), timeout: 10_000, maxBuffer: 64 * 1024 * 1024 }, (e, stdout) => done({ text: e ? stdout.slice(0, stdout.lastIndexOf("\0") + 1) : stdout, stopped: !!e })));
   const found: Deleted = { head, paths: [...new Set(names(log.text))], ...(log.stopped && { stopped: Date.now() }) };
   if (shallow) return { paths: found.paths, partly: why("this clone has only a part of the history") };
   await writeJson(file, [found, ...kept.filter((k) => k.head !== head)].slice(0, 4)).catch(() => {});
@@ -144,14 +147,16 @@ async function withoutIgnored(source: Source, found: DocsFinding[]): Promise<Doc
   const paths = [...new Set(found.flatMap((f) => (f.path && !f.path.includes("\0") ? [f.path] : [])))];
   if (!source.git || !paths.length) return found;
   const ignored = new Set<string>();
-  // Over stdin, so names need no quoting and no limit. No match gives code 1, a path Git refuses 128: then each on its own.
+  // Over stdin, so names need no quoting and no limit. No match gives code 1, a path Git refuses 128: then in halves, until that
+  // path is alone. It lies behind a link that is itself ignored, mostly, so it says nothing sure.
   const ask = async (list: string[]): Promise<void> => {
     const r = await new Promise<string | undefined>((done) => {
-      const child = execFile("git", ["check-ignore", "-z", "--stdin", "--no-index"], { cwd: source.top, maxBuffer: 16 * 1024 * 1024 }, (e, stdout) => done(!e || e.code === 1 ? stdout : undefined));
+      const child = execFile("git", ["check-ignore", "-z", "--stdin", "--no-index"], { cwd: source.top, env: env(), maxBuffer: 16 * 1024 * 1024 }, (e, stdout) => done(!e || e.code === 1 ? stdout : undefined));
       child.stdin?.on("error", () => {}); // Git stopped before it read everything
       child.stdin?.end(list.flatMap((p) => [`./${p}`, `./${p}/`]).join("\0")); // "./": a name that starts with ":" means something to Git; with "/" too: "dist/" in .gitignore says nothing about a "dist" that is not on the disk
     });
-    if (r === undefined && list.length > 1) for (const p of list) await ask([p]);
+    if (r === undefined && list.length === 1) ignored.add(list[0]);
+    else if (r === undefined) for (const half of [list.slice(0, list.length >> 1), list.slice(list.length >> 1)]) await ask(half);
     for (const p of names(r)) ignored.add(p.replace(/^\.\//, "").replace(/\/$/, ""));
   };
   await ask(paths);

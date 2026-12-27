@@ -6,6 +6,8 @@ export interface Block {
   line: number; // of its first line, from 1
   text: string;
   heading: string; // the heading it stands under, or its own
+  above: string; // the headings that one stands under
+  intro: string; // "These were removed:" or **Removed**, right before the list or code block it is about
   fence?: string;
   prose: string; // the text with code, comments and escaped brackets blanked; every place stays the same
   code: { text: string; line: number; at: number }[]; // at: its place in prose
@@ -28,15 +30,27 @@ const FENCE = /^(`{3,})\s*([^`]*)$|^(~{3,})\s*(.*)$/;
 export function parseDocs(text: string): Block[] {
   const out: Block[] = [];
   const all = text.replace(/^\uFEFF/, "").split(/\r\n?|\n/);
+  const headings: { level: number; text: string }[] = [];
   let heading = "";
-  let block: { line: number; lines: string[] } | undefined;
-  const close = (isHeading = false) => {
+  let above = "";
+  // Each counts for what stands deeper: a paragraph for the list after it, an item for the items in it.
+  let intros: { level: number; text: string }[] = [];
+  const introAt = (level: number) => (intros = intros.filter((x) => x.level < level)).map((x) => x.text).join("\n");
+  let block: { line: number; lines: string[]; level: number } | undefined;
+  const close = (depth = 0) => {
     if (!block) return;
     const t = block.lines.join("\n");
     const { prose, code } = scan(t);
-    if (isHeading) heading = t.replace(/^[\s>#]*/, "");
+    if (depth) {
+      while (headings.length && headings.at(-1)!.level >= depth) headings.pop();
+      above = headings.map((h) => h.text).join("\n");
+      headings.push({ level: depth, text: (heading = t.replace(/^[\s>#]*/, "")) });
+      intros = [];
+    }
+    const intro = introAt(block.level);
+    if (/:\s*$|^\s*(\*\*|__)[^*_]{1,200}(\*\*|__)\s*$/.test(t.slice(-300))) intros.push({ level: block.level, text: t.slice(-1000) });
     const line = lineFrom(t, block.line);
-    out.push({ line: block.line, text: t, heading, prose, code: code.map((c) => ({ ...c, line: line(c.at) })), ...(isHeading && { isHeading }) });
+    out.push({ line: block.line, text: t, heading, above, intro, prose, code: code.map((c) => ({ ...c, line: line(c.at) })), ...(depth && { isHeading: true }) });
     block = undefined;
   };
   // Frontmatter is for tools, not for readers.
@@ -86,13 +100,14 @@ export function parseDocs(text: string): Block[] {
         }
         const ended = i < all.length && all[i].replace(/^[\s>]+/, "").startsWith(mark);
         if (!ended) i--;
-        out.push({ line: from + 1, text: lines.join("\n"), heading, fence: (f[2] ?? f[4] ?? "").trim().split(/[\s{,:]/)[0], prose: "", code: [] });
+        out.push({ line: from + 1, text: lines.join("\n"), heading, above, intro: introAt(list - 0.25), fence: (f[2] ?? f[4] ?? "").trim().split(/[\s{,:]/)[0], prose: "", code: [] });
         blank = true;
         continue;
       }
       // Blocks that a blank line does not end.
       const raw = /^<(!--|pre\b|script\b|style\b)/i.exec(content)?.[1].toLowerCase();
-      if (raw && !block) {
+      if (raw) {
+        close();
         const end = raw === "!--" ? "-->" : `</${raw}`;
         const start = i;
         if (!content.toLowerCase().includes(end)) while (++i < all.length && !all[i].toLowerCase().includes(end));
@@ -105,13 +120,13 @@ export function parseDocs(text: string): Block[] {
       }
     }
     blank = false;
-    const hash = /^\s{0,3}#{1,6}(\s|$)/.test(inner);
+    const hash = /^\s{0,3}(#{1,6})(\s|$)/.exec(inner)?.[1].length ?? 0;
     if (hash || /^\s*\|/.test(inner)) close(); // a heading or a table row stands on its own
-    (block ??= { line: i + 1, lines: [] }).lines.push(line);
+    (block ??= { line: i + 1, lines: [], level: inner === rest ? base - 0.5 : indent }).lines.push(line);
     if (hash || /^\s*\|/.test(inner)) close(hash);
     else if (/^\s{0,3}(=+|-{2,})\s*$/.test(inner) && block.lines.length > 1) {
       block.lines.pop();
-      close(true);
+      close(/=/.test(inner) ? 1 : 2);
     }
   }
   close();
@@ -180,7 +195,7 @@ function closing(text: string, from: number, n: number): number {
 }
 
 const ENTITY: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", "#39": "'" };
-const plain = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, "$1").replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_, e: string) => ENTITY[e]);
+const plain = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, "$1").replace(/&(#?\w{2,20});/g, (all, e: string) => ENTITY[e] ?? all);
 
 export function linksIn(b: Block): { href: string; line: number }[] {
   const found: { href: string; at: number }[] = [];
@@ -229,6 +244,8 @@ export function anchorsOf(text: string): Set<string> {
   }
   return out;
 }
+// Map<string, number> is no tag, so GitHub shows it.
+const TAG = /(?<!\\)<\/?[a-z][\w-]{0,50}(?:\s{1,9}[\w:@.-]{1,50}(?:\s?=\s?(?:"[^"]{0,500}"|'[^']{0,500}'|[^\s"'=<>`]{1,500}))?){0,20}\s{0,9}\/?>/gi;
 // The words of the heading as they are shown.
 function shown(h: string): string {
   let out = "";
@@ -236,13 +253,14 @@ function shown(h: string): string {
   const outside = (s: string) =>
     plain(
       s
-        .replace(/!\[[^[\]]{0,500}\]\([^()\s]{0,1000}\)/g, "")
-        .replace(/\](?:\((?:[^()]|\([^()]{0,300}\)){0,1000}\)|\[[^[\]]{0,300}\])/g, "") // the slug has no "[" anyway
+        .replace(/!\[[^[\]]{0,500}\](?:\([^()]{0,1000}\)|\[[^[\]]{0,300}\])/g, "")
+        .replace(/(?<!\\\[[^[\]]{0,200})\](?:\((?:[^()]|\([^()]{0,300}\)){0,1000}\)|\[[^[\]]{0,300}\])/g, "") // the slug has no "[" anyway
         .replace(/<(https?:[^<>\s]{1,1000})>/gi, "$1")
         .replace(/<!--.{0,500}?-->/g, "")
-        .replace(/(?<!\\)<\/?[a-z][^<>]{0,500}>/gi, "")
+        .replace(TAG, "")
         .replace(/\{\s{0,9}(?:\/\*\s?)?#[^{}]{0,300}\}/g, "")
         .replace(/(?<!\\)\*/g, "")
+        .replace(/&(?!(?:amp|lt|gt|quot|apos|nbsp);)#?\w{2,20};/g, "") // &rarr; is a mark, and marks are not in a slug
         .replace(/(?<![\w\\])_{1,3}(?=\S)|(?<=[^\s\\])_{1,3}(?!\w)/g, ""),
     );
   for (let i = h.indexOf("`"); i >= 0; i = h.indexOf("`", i)) {

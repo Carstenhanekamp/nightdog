@@ -29,6 +29,8 @@ A throwaway prototype (not in this repo) ran over real versions of this repo and
 
 The built version, measured again: 2 findings on `3ea274b`, 0 on `main`, 33 in the 54 packages and no warning in the 115 steps of `main`, as the prototype. Then a reviewer wrote about 340 small documents to break it. That found many false findings these repositories do not have: a renamed file ("`middleware.ts` was renamed to `proxy.ts`"), `pnpm 9` as a command, headings with code in them, a page about a moment. The rules were rewritten for them; of the cases that must stay quiet 6 still speak, all rare or open to debate, such as a tool that is not installed. Each group is a test now.
 
+A second reviewer ran it on 67 public repositories with their history and read what it said: about 566 findings, nearly all from one docs site it did not recognise, and 24 bare file names in `docs/` that were all wrong. After the last changes 58 are left, in 18 of the 67; the 24 in Strapi and 7 in Fastify are true, and most of the others look right. Of 64 mistakes written on purpose about 40 are found; the rest is missed on purpose (a text with *never* or *old* in it, a `Makefile`, `pnpm --filter`).
+
 What this changed in the proposal:
 
 1. **"It does not exist" is not enough.** This repo's docs name `vercel.json`, `src/app` and `pnpm dev` all the time: they are about the *user's* project. A path is only reported with evidence that it should be here (decision 0112).
@@ -51,10 +53,11 @@ Reads `README.md`, `AGENTS.md` and `CLAUDE.md` in the project folder and `docs/*
 Never reported:
 
 - A path that never existed, outside a folder list: `apps/web` in `docs/screens/onboarding.md`.
-- Placeholders (`<name>`, `NNNN`, `[slug]` as an example), globs, web addresses, routes (`/api/orders`), package names, and what `.gitignore` covers (`.env.local`, `dist/`).
+- Placeholders (`<name>`, `NNNN`, `path/to/x`), globs, web addresses, routes (`/api/orders`), package names, and what `.gitignore` covers (`.env.local`, `dist/`).
 - A text that says so itself, in English or Dutch. *Planned*, *renamed*, *removed* and the like count for the whole paragraph and for all under a heading; *never*, *without*, *instead of* and the like for their own sentence. This does not count for links.
 - A path that exists in another folder, and deleted files in pages about a moment (`docs/adr/`, `docs/plans/`, release notes, migration guides).
-- Commands after a `cd` to a folder that is not here, and scripts of a `package.json` the page itself shows.
+- A bare file name in `docs/`: nearly always a file of the reader.
+- Commands after a `cd` to a folder that is not here or after making a new project, up to the next heading, and scripts of a `package.json` the page itself shows.
 - Footnotes (`[^1]:`) and links inside code.
 
 How it decides:
@@ -63,8 +66,9 @@ How it decides:
 - **What was deleted** comes from one `git log --diff-filter=D`, kept per commit in Rigora's cache folder and stopped after 10 seconds.
 - **A shallow clone, or a log that was stopped**: `removed` knows less. The other rules work as always, and *Checks* says *Partly checked: older deleted files are not known*.
 - **Slow pages**: lines over 5,000 characters, pages over 1 MB and trees over 30 levels deep are left out, so no text can stop the app.
+- **No network**: Git may not fetch what a partial clone misses. `rigora_check` then says the documentation could not be checked.
 - **No Git**: the folder is walked, without `removed`.
-- **A docs site** is recognised by its config file (MkDocs, Sphinx, MyST, Docusaurus, Mintlify, VitePress, Starlight and the like). Such a tool makes its own pages and headings.
+- **A docs site** is recognised by its config file (MkDocs, Sphinx, MyST, Docusaurus, Mintlify, VitePress, Starlight and the like), or by at least three links such as `./setup` for `setup.md`, which work nowhere else. Such a tool makes its own pages and headings.
 
 ## Part 2: in `rigora_check`
 

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 import { detectProblems } from "./detect.ts";
 import { newDocsIssues, readDocsReport, readDocumentation } from "./docs.ts";
@@ -128,4 +129,18 @@ it("reads a project in a folder its repository ignores", async () => {
   const { root, put, commit } = repo();
   put(".gitignore", "sites/\n"), put("README.md", "x\n"), commit(), put("sites/shop/README.md", "[a](nope.md)\n");
   expect(await readDocsReport(join(root, "sites", "shop"))).toMatchObject({ docs: 1, issues: [{ key: "docs:link:README.md:nope.md" }] });
+});
+
+it("reads the history of someone who shows signatures, and never fetches", async () => {
+  const { root, git, put, commit } = repo();
+  put("README.md", "Uses `src/old.ts`.\n"), put("src/old.ts", ""), put("src/b.ts", ""), commit(), rmSync(join(root, "src/old.ts")), commit();
+  git("config", "log.showSignature", "true");
+  expect(await keys(root)).toEqual(["removed:README.md:src/old.ts"]);
+  git("config", "uploadpack.allowFilter", "true"), put("README.md", "Uses `src/b.ts`.\n"), commit();
+  const clone = join(mkdtempSync(join(tmpdir(), "rigora-docs-")), "c");
+  git("clone", "-q", "--filter=blob:none", pathToFileURL(root).href, clone);
+  const missing = () => execFileSync("git", ["rev-list", "--objects", "--all", "--missing=print"], { cwd: clone, encoding: "utf8" }).split("\n").filter((l) => l.startsWith("?")).length;
+  const before = missing();
+  await newDocsIssues(clone, "HEAD~1").catch(() => {});
+  expect([before > 0, missing()]).toEqual([true, before]);
 });
