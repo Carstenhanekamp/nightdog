@@ -34,7 +34,7 @@ The private repo may use this repo's published packages and Docker image. This r
 
 ```
 apps/desktop        Tauri: src-tauri (Rust) and src (React)
-apps/server         planned, not built yet: same core as a service, with web dashboard (Docker)
+apps/server         planned, not built yet: same core as a service (Docker); the desktop app connects to it
 packages/core       data model: project, site, environment, issue
 packages/index      project index (ts-morph, Next.js, Payload)
 packages/checks     SEO, GEO and technical rules, scores
