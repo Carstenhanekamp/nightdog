@@ -11,6 +11,8 @@ it("reads what documentation uses", () => {
   expect(html("## Two\n#### Four\n---\n> said\n")).toBe("<h2>Two</h2><h3>Four</h3><hr/><div>said</div>");
   expect(html("- a\n1. b\n- [x] c\n")).toMatch(/a<\/span>.*1\.<\/span>.*Done.*c<\/span>/);
   expect(html("- a\n  goes on\n- b\n\n> one\n> two\n\nafter")).toBe("<div><span aria-hidden=\"true\"></span><span>a goes on</span></div><div><span aria-hidden=\"true\"></span><span>b</span></div><div>one two</div><p>after</p>");
+  expect(html("> [!NOTE]\n> ```sh\n> pnpm dev\n>   x\n> ```\n> Then.\n> - a\n> - b\n\n## Next")).toBe("<div>[!NOTE]</div><pre>pnpm dev\n  x</pre><div>Then.</div><div>- a</div><div>- b</div><h2>Next</h2>");
+  expect(html("> ```\n> x\nafter")).toBe("<pre>x</pre><p>after</p>");
   expect(html("[TO FILL IN]")).toBe("<p><span>[TO FILL IN]</span></p>");
 });
 

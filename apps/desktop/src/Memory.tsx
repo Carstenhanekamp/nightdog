@@ -25,6 +25,7 @@ const done = (i: MemoryItem) => i.status === "done";
 type Mode = "read" | "split" | "edit";
 type Tab = "memory" | "docs" | "plans";
 const tabOf = (kind: MemoryItem["kind"]): Tab => (kind === "plan" ? "plans" : kind === "doc" ? "docs" : "memory");
+const tabOfId = (id: string): Tab => (id.startsWith(".rigora/plans/") ? "plans" : id === "AGENTS.md" || id.startsWith(".rigora/") ? "memory" : "docs");
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const LABEL: Record<Tab, string> = { memory: "Memory", docs: "Documentation", plans: "Plans" };
 const NONE: Record<Tab, [string, string]> = {
@@ -84,6 +85,9 @@ export function MemoryPage({
   // A file that is gone (another branch, a rename) while it was asked for or has an edit: said so, never another file in its place.
   const wanted = selected[tab];
   const gone = memory && wanted && !shown.some((i) => i.id === wanted) && (wanted === focus?.id || allDrafts[key(wanted)]) ? wanted : undefined;
+  // Unsaved text of a file that is gone keeps a row, so it stays within reach.
+  const lost = memory ? Object.keys(allDrafts).filter((k) => k.startsWith(key(""))).map((k) => k.slice(key("").length)).filter((id) => tabOfId(id) === tab && !items.some((i) => i.id === id)) : [];
+  if (lost.length) groups.push(["No longer there", lost.map((id) => ({ id, kind: "doc", title: id.slice(id.lastIndexOf("/") + 1), path: id, load: "request", size: 0, date: 0 }))]);
   const current = gone ? undefined : (shown.find((i) => i.id === wanted) ?? shown[0]);
   const text = current && texts[current.id];
   const edit = current && allDrafts[key(current.id)];
@@ -100,7 +104,7 @@ export function MemoryPage({
   const [round, setRound] = useState(0);
   const again = () => setRound((n) => n + 1);
   useEffect(again, [load]);
-  useEffect(() => setFailed(undefined), [current?.id]);
+  useEffect(() => setFailed(undefined), [current?.id, dirty]);
   useEffect(() => {
     if (!current) return;
     let live = true;
@@ -207,7 +211,7 @@ export function MemoryPage({
                   </div>
                 )}
                 {list.map((i) => (
-                  <ItemButton key={i.id} item={i} selected={i.id === current?.id} failing={i.branch !== undefined && git.state === "ready" && git.git?.branches.find((b) => b.name === i.branch)?.ci === "failed"} onSelect={() => (setSelected((s) => ({ ...s, [tab]: i.id })), setNote(undefined))} />
+                  <ItemButton key={i.id} item={i} selected={i.id === (gone ?? current?.id)} failing={i.branch !== undefined && git.state === "ready" && git.git?.branches.find((b) => b.name === i.branch)?.ci === "failed"} onSelect={() => (setSelected((s) => ({ ...s, [tab]: i.id })), setNote(undefined))} />
                 ))}
                 {title === "Inbox" && list.length === 0 && <div className="px-2.5 pt-1 pb-2.5 text-(length:--text-sm) text-fg-2">No new notes. What Claude Code remembers locally about this project comes in here, so you can share it with the team.</div>}
               </div>
@@ -215,7 +219,7 @@ export function MemoryPage({
             {tab === "plans" && plans === 0 && items.every((i) => i.kind !== "plan") && <div className="px-2.5 py-2 text-(length:--text-sm) text-fg-2">No plans yet. A plan lives in .rigora/plans and starts at Design.</div>}
           </nav>
 
-          <section aria-label="Document" className={`${card} flex min-w-0 flex-1 flex-col overflow-hidden`}>
+          <section aria-label="Document" className={`${card} @container flex min-w-0 flex-1 flex-col overflow-hidden`}>
             {gone ? (
               <PanelState title="This file is no longer there" text={gone}>
                 {allDrafts[key(gone)] && <Button onPress={() => void navigator.clipboard.writeText(allDrafts[key(gone)].text)}>Copy your text</Button>}
@@ -302,12 +306,12 @@ export function MemoryPage({
                             onChange={(e) => setDraft(current.id, e.target.value)}
                             onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "s" && (e.preventDefault(), dirty && save())}
                             spellCheck={false}
-                            className={`block w-full flex-1 resize-none border-0 bg-transparent px-8 py-6 text-(length:--text-ui) leading-relaxed outline-none ${mono}`}
+                            className={`block w-full flex-1 resize-none border-0 bg-transparent px-8 py-6 @max-[640px]:px-4 text-(length:--text-ui) leading-relaxed outline-none ${mono}`}
                           />
                         </label>
                       )}
                       {(mode !== "edit" || current.kind === "inbox") && (
-                        <article key={current.id} className="min-w-0 flex-1 overflow-y-auto px-10 py-8">
+                        <article key={current.id} className={`min-w-0 flex-1 overflow-y-auto px-10 py-8 @max-[640px]:px-5 ${mode === "split" && current.kind !== "inbox" ? "@max-[520px]:hidden" : ""}`}>
                           <Markdown text={draft} linkOf={linkOf} />
                         </article>
                       )}

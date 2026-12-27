@@ -206,7 +206,8 @@ const HEAD = ["m-0 mb-4 text-2xl font-semibold tracking-tight", "m-0 mt-6 mb-2 t
 export function Markdown({ text, linkOf }: { text: string; linkOf?: LinkOf }) {
   const out: ReactNode[] = [];
   let para: string[] = [];
-  let code: { mark: string; indent: number; lines: string[] } | undefined;
+  let code: { mark: string; indent: number; lines: string[]; quoted: boolean } | undefined;
+  const inQuote = (l: string) => l.replace(/^\s*(?:>\s?)+/, "");
   let comment = false;
   let quoting = false;
   const push = (node: (key: number) => ReactNode) => out.push(node(out.length));
@@ -224,7 +225,10 @@ export function Markdown({ text, linkOf }: { text: string; linkOf?: LinkOf }) {
   const lines = body(text).split(/\r?\n/);
   for (let n = 0; n < lines.length; n++) {
     let line = lines[n];
+    // The end of a quote ends its code too.
+    if (code?.quoted && !/^\s*>/.test(line)) (block(code.lines), (code = undefined));
     if (code) {
+      if (code.quoted) line = inQuote(line);
       const end = line.trim();
       if (end.startsWith(code.mark) && end === end[0].repeat(end.length)) (block(code.lines), (code = undefined));
       else code.lines.push(line.slice(Math.min(code.indent, line.length - line.trimStart().length)));
@@ -243,7 +247,8 @@ export function Markdown({ text, linkOf }: { text: string; linkOf?: LinkOf }) {
     const fence = /^(?:(?:[-*+]|\d+[.)]|>)\s+)*(`{3,}|~{3,})([^`]*)$/.exec(l);
     if (fence) {
       flush();
-      code = { mark: fence[1], indent: line.indexOf(fence[1]), lines: [] };
+      const quoted = l.startsWith(">");
+      code = { mark: fence[1], indent: (quoted ? inQuote(line) : line).indexOf(fence[1]), lines: [], quoted };
       continue;
     }
     const hashes = /^#{1,6}(?=\s)/.exec(l)?.[0];
@@ -327,7 +332,7 @@ export function Markdown({ text, linkOf }: { text: string; linkOf?: LinkOf }) {
         </div>
       );
     } else if (quote) {
-      if (!quoting || !quote[1]) flush();
+      if (!quoting || !quote[1] || /^([-*+]|\d+[.)])\s/.test(quote[1])) flush(); // a list in a quote: a line each
       quoting = true;
       if (!quote[1]) continue;
       para.push(quote[1]);

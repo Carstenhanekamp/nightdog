@@ -198,7 +198,10 @@ async function memoryItem(dir: string, id: unknown) {
 // Never through a link out of the project, and never a file that reading as UTF-8 already changed: saving would lose its characters.
 async function mayWrite(dir: string, item: MemoryItem) {
   if (!(await isInside(dir, item.id))) throw new Error("This file is outside the project");
-  if (!isUtf8(await readFile(fileOf(dir, item)))) throw new Error("This file is not saved as UTF-8. Change it in your editor.");
+  await mustBeUtf8(dir, item);
+}
+async function mustBeUtf8(dir: string, item: MemoryItem) {
+  if (!isUtf8(await readFile(fileOf(dir, item)))) throw new Error("This file is not saved as UTF-8. Open it in your editor.");
 }
 const layouts = () => (index ? [...new Set(index.structure().routes.flatMap((r) => r.layouts))] : []);
 const listed = async (dir: string) => {
@@ -394,7 +397,12 @@ const methods: Record<string, Handler> = {
   "git.fetchedAt": async () => (root ? ((await fetchedAt(root)) ?? null) : null), // Verouderd after a failed Ophalen
   "user.get": async () => ({ name: await readGitUser() }),
   "memory.get": async () => (root ? listed(root) : null),
-  "memory.read": async (params) => (await memoryItem(projectRoot(), params?.id)).text,
+  "memory.read": async (params) => {
+    const dir = projectRoot();
+    const { item, text } = await memoryItem(dir, params?.id);
+    if (text.includes("\uFFFD")) await mustBeUtf8(dir, item);
+    return text;
+  },
   // base: the text the edit started from. When the file changed since (Claude Code moved a plan on), nothing is written.
   "memory.save": async (params) => {
     const dir = projectRoot();

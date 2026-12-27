@@ -33,7 +33,7 @@ The file opens in *Edit*. Like a save, it is not committed.
 
 *Read* shows tables, lists, code and links. A link to a page in the list opens it here and a web address opens in your browser; other links are plain text. Images show their description, and HTML is left out. A file with Windows line endings keeps them. A file that is not UTF-8 cannot be opened here, because a save would damage it; open it in your editor.
 
-When a file you are editing is deleted or renamed outside Rigora, your text stays: *Copy your text* or *Discard*.
+When a file you are editing is deleted or renamed outside Rigora, your text stays, under *No longer there*: *Copy your text* or *Discard*. In a narrow window *Side by side* shows only the text to edit.
 
 ## For AI tools
 

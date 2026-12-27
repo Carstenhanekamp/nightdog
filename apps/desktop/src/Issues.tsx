@@ -464,7 +464,7 @@ function IssueDetail({ issue: i, project, tasks, task, components, send, onOpenA
             Open Domains
           </Button>
         )}
-        {file && i.source === "docs" && (
+        {file && (i.source === "docs" || i.source === "memory") && (
           <Button variant="ghost" onPress={() => onOpenMemory(file, line)}>
             Open in Memory
           </Button>

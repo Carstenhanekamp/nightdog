@@ -53,8 +53,9 @@ export async function readDocs(root: string, files: string[]): Promise<{ items: 
       const got = (await isInside(root, id, true)) ? await Promise.all([readFile(file, "utf8"), stat(file)]).catch(() => undefined) : undefined;
       if (!got) return undefined;
       const [text, info] = got;
+      const start = text.replace(/^\uFEFF/, "");
       // A comment in a code block ("# install") is no heading. A README starts with its project's name, so it keeps its own.
-      const title = id.includes("/") ? frontmatter(text).title || heading(text.replace(/^(```|~~~)[\s\S]*?^\1/gm, ""))?.replace(/<\/?[a-z][^<>]*>/gi, "").replace(/`/g, "").trim() : undefined;
+      const title = id.includes("/") ? frontmatter(start).title || heading(start.replace(/^(```|~~~)[\s\S]*?^\1/gm, ""))?.replace(/<\/?[a-z][^<>]*>/gi, "").replace(/`/g, "").trim() : undefined;
       const item: MemoryItem = { id, kind: "doc", title: title || id.slice(id.lastIndexOf("/") + 1), path: id, load: "request", size: Buffer.byteLength(text), date: info.mtimeMs };
       return { item, text };
     }),

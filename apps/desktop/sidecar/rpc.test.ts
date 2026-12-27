@@ -138,7 +138,8 @@ it("never damages a file it cannot read as UTF-8, nor writes through a link out 
     const base = (await rpc("memory.read", { id })).result;
     return rpc("memory.save", { id, base, text: `${base}more\n` });
   };
-  expect((await change("docs/latin.md")).error.message).toContain("not saved as UTF-8");
+  expect((await rpc("memory.read", { id: "docs/latin.md" })).error.message).toContain("not saved as UTF-8");
+  expect((await rpc("memory.save", { id: "docs/latin.md", base: "# Caf\uFFFD\n", text: "x" })).error.message).toContain("not saved as UTF-8");
   expect(readFileSync(join(root, "docs", "latin.md")).equals(latin)).toBe(true);
   await change("docs/mixed.md"); // one Windows line in it does not make them all so
   expect(readFileSync(join(root, "docs", "mixed.md"), "utf8")).toContain("b\nc\nd\nmore\n");
