@@ -25,6 +25,7 @@ type Handler = (params: any, notify: Notify) => Promise<unknown>;
 
 let index: ProjectIndex | undefined;
 let root: string | undefined;
+let indexed: Promise<unknown> = Promise.resolve(); // settles with the first full read of the open project's files
 // GitHub answers are kept a minute unless the user asks for fresh data; local Git is read every time.
 const gh = cachedRun(ghRun);
 let opens = 0;
@@ -49,13 +50,22 @@ function startIndex(path: string, notify: Notify) {
     current = index = new ProjectIndex(path);
   } catch (error) {
     current = index = undefined;
+    indexed = Promise.resolve();
     return failed(error as Error);
   }
   send({ state: "indexing" });
-  current.update().then(() => {
+  indexed = current.update().then(() => {
     ready();
     current!.watch(ready, failed);
   }, failed);
+}
+
+// The routes for the recipes. An index that is still reading would say a file that is there is missing, and offer it again.
+async function routesOf(dir: string) {
+  await indexed;
+  if (dir !== root) throw new Error("Another project was opened");
+  if (status.state === "error") throw new Error(`The project could not be read: ${status.message}`);
+  return index?.structure().routes ?? [];
 }
 
 // Domain and page results older than a day are read again when the project opens (plan 0068), so no screen shows last month's answer
@@ -703,10 +713,10 @@ const methods: Record<string, Handler> = {
     return readVisitors(dir, layouts());
   },
   // Pakketten (plan 0022): get reads only; install applies the changes the user saw (same key), on their click.
-  "packages.get": async () => (root ? readPackages(root, index?.structure().routes ?? []) : null),
+  "packages.get": async () => (root ? readPackages(root, await routesOf(root)) : null),
   "packages.install": async (params) => {
     const dir = projectRoot();
-    return installRecipe(dir, String(params?.id ?? ""), String(params?.key ?? ""), index?.structure().routes ?? []);
+    return installRecipe(dir, String(params?.id ?? ""), String(params?.key ?? ""), await routesOf(dir));
   },
   "packages.retry": async (params) => retryExec(projectRoot(), String(params?.id ?? "")),
   // Eigen recept toevoegen (plan 0044): a starter file in .rigora/recipes/, never over an existing one; returns its path.
