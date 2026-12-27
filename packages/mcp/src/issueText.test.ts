@@ -26,7 +26,7 @@ it("keeps lines with a secret off the screen, and shows ordinary code", () => {
     'secret: process.env.PAYLOAD_SECRET || "abc",',
     'const apiKey = "abc"',
     "DB_PASSWORD=hunter2",
-    'stripe("sk_test_example0example0")',
+    `stripe("${"sk_" + "test_example0example0"}")`, // in parts: the secret scan reads this file too
     'url: "postgres://admin:hunter2@db.example.com/shop"',
     'id: "3f2b8c1e-9d4a-4e7b-8a1c-2b3c4d5e6f70"',
     'const x = "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MA=="',
@@ -39,7 +39,7 @@ it("keeps lines with a secret off the screen, and shows ordinary code", () => {
     'headers: { Authorization: "Basic abc" }',
     "fetch(`/api?key=abc123`)",
     "The admin password hunter2 is for staging.",
-    "curl -u admin:hunter2 https://example.com",
+    "curl -u " + "admin:hunter2 https://example.com",
   ];
   for (const l of secret) expect(holdsSecret(l), l).toBe(true);
   for (const l of ["update: () => true,", "fields: [],", "Orders are in `packages/orders/src/checkout-2026.ts`.", 'import { recommendations } from "../recommendation-engine/index";', "  upload: true,", '<Input type="email" />', "pass the user to the page", "compass: north,"]) expect(holdsSecret(l), l).toBe(false);

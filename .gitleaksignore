@@ -1,4 +1,7 @@
 # Made-up keys in unit tests, committed before they were replaced by "nepsleutel".repeat(3).
-# Only these two findings are ignored; the scan itself still covers the full history.
+# Only the findings below are ignored; the scan itself still covers the full history.
 af7ccfa0ad3ba962eface72d62fe0f896217924f:packages/adapters/src/bing.test.ts:generic-api-key:8
 f08b5bb81b569bfb17c61b5b54d3b32f237eef5d:packages/adapters/src/aitest.test.ts:generic-api-key:4
+# Made-up examples in the test of the filter that hides secrets, before they were written in parts.
+16f9ee7b3fcb2a19048e46bf5486e6ebee0e5b9f:packages/mcp/src/issueText.test.ts:stripe-access-token:27
+a833b320756b6fa191e8a60608f70b014edd3948:packages/mcp/src/issueText.test.ts:curl-auth-user:42
