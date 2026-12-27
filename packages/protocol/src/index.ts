@@ -802,6 +802,7 @@ export interface ContentCollection {
   global?: boolean; // a Payload global: one document, no list (plan 0059)
   drafts?: boolean; // versions.drafts in the file: saves can be drafts
   auth?: boolean; // its records are accounts: never deleted from Rigora
+  blog?: BlogMapping; // the posts collection: its records open in the writing view (plan 0080)
 }
 
 export type Content =

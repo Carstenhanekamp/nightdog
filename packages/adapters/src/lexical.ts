@@ -10,7 +10,7 @@ export type Lexical = { root: LexNode; [key: string]: unknown };
 const BOLD = 1, ITALIC = 2, CODE = 16;
 const MARKS: [number, string][] = [[ITALIC, "_"], [BOLD, "**"]]; // inside out; code is innermost
 const KEPT = /^<!-- (\S+) (\d+) -->$/;
-const PLACEHOLDER = /(?<!\\)<!-- \S+ \d+ -->/;
+const PLACEHOLDER = /(?:^|[^\\])(<!-- \S+ \d+ -->)/; // no lookbehind: the app's editor loads this file, also in an older WebKit
 const BLOCK_START = /^(#{1,6} |>|[-*+] |\d+[.)] |<!-- )/;
 
 const escape = (s: string) => s.replace(/[\\*_`[\]]/g, "\\$&").replace(/<!--/g, "\\<!--");
@@ -175,7 +175,7 @@ function checkPlaceholders(lines: string[], kept: LexNode[]) {
     const m = KEPT.exec(line);
     if (!m) {
       const stray = PLACEHOLDER.exec(line);
-      if (stray) throw new Error(`Put ${stray[0]} on a line of its own.`);
+      if (stray) throw new Error(`Put ${stray[1]} on a line of its own.`);
       continue;
     }
     const n = Number(m[2]);

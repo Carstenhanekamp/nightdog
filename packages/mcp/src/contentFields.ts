@@ -6,14 +6,15 @@ import type { Field } from "@rigora/protocol";
 // one collection, a group or array whose fields the index knows, and blocks with at least one known block type (plan
 // 0061). Json and fields that point to more than one collection are shown read only, to edit in Payload's admin.
 const EDITABLE = ["text", "textarea", "number", "checkbox", "select", "date", "email", "richText"];
-// shortcut: a select with hasMany is read only; add a multi-select when a project needs it.
+// With hasMany only a select whose options the index knows and a text (tags): shown as chips.
 // Fields that are read only or hidden in the collection config are never edited here either.
 export function editable(f: Field): boolean {
   if (f.readOnly || f.hidden) return false;
   if (f.type === "upload" || f.type === "relationship") return f.relationTo?.length === 1;
   if (f.type === "group" || f.type === "array") return !!f.fields?.some(editable);
   if (f.type === "blocks") return !!f.blocks?.length;
-  return EDITABLE.includes(f.type) && !f.list;
+  if (f.list) return f.type === "text" || (f.type === "select" && !!f.options?.length);
+  return EDITABLE.includes(f.type);
 }
 // The block type of a row of a blocks field; undefined: a type the index does not know (the row stays as it is).
 export const blockOf = (f: Field, row: unknown) => f.blocks?.find((b) => !!row && typeof row === "object" && b.slug === (row as { blockType?: unknown }).blockType);

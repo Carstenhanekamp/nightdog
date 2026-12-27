@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { sitesOf } from "./findability.ts";
 import { addEnvironment, readEnvironments } from "./hosting.ts";
 
-// Where the Content, Blog and Database screens reach the project's Payload (decisions 0036 and 0081): the dev server,
+// Where the Content, Media and Database screens reach the project's Payload (decisions 0036 and 0081): the dev server,
 // or production and staging at their https address from Hosting.
 
 // The dev server first, then production and staging when Hosting has an https address with a public name for them.

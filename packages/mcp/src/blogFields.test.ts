@@ -4,7 +4,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { blogDraftAnswer, cleanExtra, formatPost, listMedia, mappingOf, readBlog, readChoices, readMedia, readPost, saveAlt, saveDraft, savePost } from "./blog.ts";
+import { blogDraftAnswer, cleanExtra, formatPost, mappingOf, readBlog, readPost, saveDraft, savePost } from "./blog.ts";
+import { listMediaOf, readMediaOf } from "./content.ts";
+import { saveMediaAlt } from "./media.ts";
 
 // Plan 0042: category, tags, author and featured image of a post, on a recorded Payload.
 const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "fixtures", "payload", name), "utf8"));
@@ -142,53 +144,41 @@ it("refuses read-only, hidden and unknown fields, and values that do not fit the
   expect(() => cleanExtra({ name: "tags", role: "tags", type: "text", many: true }, Array(51).fill("x"))).toThrow();
 });
 
-it("offers the related records as choices, and select options as they are", async () => {
-  const root = project();
-  const { http, calls } = fakePayload();
-  expect(await readChoices(root, collections, secret, http)).toEqual({
-    categories: [{ value: 2, label: "Facturatie" }, { value: 3, label: "Nieuws" }],
-    authors: [{ value: 1, label: "Jij" }],
-  });
-  expect(calls.find((c) => c.url.includes("/api/categories"))?.url).toContain("limit=50");
-  expect(calls.find((c) => c.url.includes("/api/categories"))?.url).toContain("select%5Btitle%5D=true");
-  expect(calls.find((c) => c.url.includes("/api/users?"))?.url).toContain("select%5Bname%5D=true");
-});
-
 it("reads the featured image with its thumbnail only from the same Payload", async () => {
   const root = project();
   const { http, calls, setMedia } = fakePayload();
-  expect(await readMedia(root, collections, "5", secret, http)).toEqual({ id: 5, filename: "hero.png", width: 1600, height: 700, alt: "", updatedAt: "2026-12-01T10:00:00.000Z", thumb: "data:image/png;base64,iVBORw==" });
+  expect(await readMediaOf(root, collections, "local", { collection: "media", id: "5" }, secret, http)).toEqual({ id: 5, filename: "hero.png", width: 1600, height: 700, alt: "", updatedAt: "2026-12-01T10:00:00.000Z", thumb: "data:image/png;base64,iVBORw==" });
   expect(calls.find((c) => c.url.endsWith("hero-300x130.png"))?.auth).toBe("JWT jwt-1");
   // Elsewhere (cloud storage, another host) or not a plain image: no thumbnail, and nothing is fetched there.
   setMedia({ sizes: {}, thumbnailURL: "https://cdn.example.com/hero.png" });
-  expect((await readMedia(root, collections, "5", secret, http)).thumb).toBeUndefined();
+  expect((await readMediaOf(root, collections, "local", { collection: "media", id: "5" }, secret, http)).thumb).toBeUndefined();
   expect(calls.some((c) => c.url.startsWith("https://cdn.example.com"))).toBe(false);
   setMedia({ thumbnailURL: null, url: "/api/media/file/page.svg" });
-  expect((await readMedia(root, collections, "5", secret, http)).thumb).toBeUndefined();
+  expect((await readMediaOf(root, collections, "local", { collection: "media", id: "5" }, secret, http)).thumb).toBeUndefined();
   // A redirect is not followed; a body past 3 MB without content-length is cut off; other hosts in disguise are not asked.
   for (const url of ["/api/media/file/moved.png", "/api/media/file/huge.png", "//evil.example/x.png", "http://localhost:3005@evil.example/x.png"]) {
     setMedia({ url });
-    expect((await readMedia(root, collections, "5", secret, http)).thumb).toBeUndefined();
+    expect((await readMediaOf(root, collections, "local", { collection: "media", id: "5" }, secret, http)).thumb).toBeUndefined();
   }
   expect(calls.some((c) => c.url.includes("evil.example"))).toBe(false);
 
-  expect(await listMedia(root, collections, "team", secret, http)).toEqual([{ value: 5, label: "hero.png" }, { value: 6, label: "team.jpg" }]);
+  expect(await listMediaOf(root, collections, "local", { collection: "media", search: "team" }, secret, http)).toEqual([{ value: 5, label: "hero.png" }, { value: 6, label: "team.jpg" }]);
   expect(calls.at(-1)?.url).toContain("where%5Bfilename%5D%5Blike%5D=team");
 });
 
 it("saves the alt text on the media doc with its own conflict check", async () => {
   const root = project();
   const { http, calls } = fakePayload();
-  await expect(saveAlt(root, collections, "5", { alt: "Team", base: "2026-01-01T00:00:00.000Z" }, secret, http)).rejects.toThrow("open the post again");
+  await expect(saveMediaAlt(root, collections, "local", { collection: "media", id: "5", alt: "Team", base: "2026-01-01T00:00:00.000Z" }, secret, http)).rejects.toThrow("open the photo again");
   expect(calls.some((c) => c.method === "PATCH")).toBe(false);
-  const saved = await saveAlt(root, collections, "5", { alt: "Ons team op kantoor", base: "2026-12-01T10:00:00.000Z" }, secret, http);
+  const saved = await saveMediaAlt(root, collections, "local", { collection: "media", id: "5", alt: "Ons team op kantoor", base: "2026-12-01T10:00:00.000Z" }, secret, http);
   expect(calls.find((c) => c.method === "PATCH")).toMatchObject({ url: "http://localhost:3005/api/media/5?depth=0&draft=false", body: { alt: "Ons team op kantoor" } });
   expect(saved).toMatchObject({ alt: "Ons team op kantoor", updatedAt: "2026-12-14T11:00:00.000Z" });
 
   // A media collection whose alt field is read only: not editable, not saved.
   const locked = collections.map((c) => (c.slug === "media" ? { ...c, fields: [{ name: "alt", type: "text", readOnly: true }] } : c));
-  expect((await readMedia(root, locked, "5", secret, http)).alt).toBeUndefined();
-  await expect(saveAlt(root, locked, "5", { alt: "x", base: saved.updatedAt }, secret, http)).rejects.toThrow("no editable alt field");
+  expect((await readMediaOf(root, locked, "local", { collection: "media", id: "5" }, secret, http)).alt).toBeUndefined();
+  await expect(saveMediaAlt(root, locked, "local", { collection: "media", id: "5", alt: "x", base: saved.updatedAt }, secret, http)).rejects.toThrow("no editable alt field");
 });
 
 it("gives the mapping's extras to the screen", async () => {

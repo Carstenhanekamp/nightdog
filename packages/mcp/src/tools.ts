@@ -28,8 +28,8 @@ export const TOOLS: ToolMeta[] = [
   { name: "rigora_task", module: "Tasks", answer: "one line per task", profiles: ["design", "build", "ship"] },
   { name: "rigora_check", module: "Tasks", answer: "ready or not, then one line per check", profiles: ["build", "ship"] },
   { name: "rigora_check_domains", module: "Domains", answer: "one line per domain", profiles: ["ship"] },
-  { name: "rigora_blog", module: "Blog", answer: "one line per post", profiles: ["design"] },
-  { name: "rigora_blog_draft", module: "Blog", answer: "one line: what changed", profiles: [] }, // writes: off until the user switches it on
+  { name: "rigora_blog", module: "Content", answer: "one line per post", profiles: ["design"] },
+  { name: "rigora_blog_draft", module: "Content", answer: "one line: what changed", profiles: [] }, // writes: off until the user switches it on
   { name: "rigora_content", module: "Content", answer: "one line per collection · 50 records at a time", profiles: ["design"] },
   { name: "rigora_content_draft", module: "Content", answer: "one line: what changed", profiles: [] }, // writes: off until the user switches it on
   { name: "rigora_findability", module: "Findability", answer: "summary, then one line per problem", profiles: ["build", "ship"] },
