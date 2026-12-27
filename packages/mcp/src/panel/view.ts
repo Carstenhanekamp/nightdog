@@ -249,12 +249,19 @@ const larger = root.querySelector<HTMLButtonElement>(".lg")!;
 const canLarge = () => !!app.getHostContext()?.availableDisplayModes?.includes("fullscreen");
 // Only a click may ask for this, and the chat may say no.
 async function resize(to: boolean): Promise<boolean> {
-  const mode = await app.requestDisplayMode({ mode: to ? "fullscreen" : "inline" }).then((r) => r.mode, () => undefined);
-  if (mode) setLarge(mode === "fullscreen");
+  const answer = app.requestDisplayMode({ mode: to ? "fullscreen" : "inline" }).then((r) => setLarge(r.mode === "fullscreen"), () => {});
+  await Promise.race([answer, new Promise((r) => setTimeout(r, 3000))]); // a later answer still counts
   return large === to;
+}
+// Another number of rows fits: stay with the row that is open, not with the page of rows.
+function keepRow() {
+  if (ui.from === undefined) return;
+  ui.open = screen(data, ui).open ?? ui.open;
+  ui.from = undefined;
 }
 function setLarge(to: boolean) {
   if (to === large) return;
+  keepRow();
   large = to;
   document.documentElement.toggleAttribute("data-large", large);
   page.n = 0;
@@ -293,8 +300,10 @@ function paginate(pane: HTMLElement, row?: string) {
   if (all) next.textContent = "Read all";
   next.onclick = async () => {
     ui.open = row ?? ui.open; // who reads on keeps this row, also when the agent moves on
+    const of = page.of;
     if (all && (await resize(true))) return;
     refused ||= all;
+    if (page.of !== of) return; // the user went on to another row
     page.n = to ? page.n + 1 : 0;
     shown = "";
     draw();
@@ -302,7 +311,7 @@ function paginate(pane: HTMLElement, row?: string) {
 }
 
 function draw() {
-  ui.rows = large ? Math.max(ROWS_MIN, Math.floor((innerHeight - 110) / (matchMedia("(pointer: coarse), (max-width: 560px)").matches ? 45 : 31))) : undefined;
+  ui.rows = large ? Math.max(ROWS_MIN, matchMedia("(pointer: coarse), (max-width: 560px)").matches ? Math.floor((innerHeight - 116) / 45) : Math.floor((innerHeight - 110) / 31)) : undefined;
   larger.hidden = !canLarge();
   larger.ariaLabel = larger.title = large ? "Back to the chat" : "Open large";
   larger.querySelector("path")!.setAttribute("d", large ? "M12.5 5.5h-4v-4M1.5 8.5h4v4M8.5 5.5l4-4M5.5 8.5l-4 4" : "M8.5 1.5h4v4M5.5 12.5h-4v-4M12.5 1.5l-4 4M1.5 12.5l4-4");
@@ -352,10 +361,9 @@ function theme() {
   if (c?.theme) document.documentElement.dataset.theme = document.documentElement.style.colorScheme = c.theme;
   for (const [k, v] of Object.entries(c?.styles?.variables ?? {})) if (typeof v === "string") document.documentElement.style.setProperty(k, v);
 }
-app.onhostcontextchanged = () => {
+app.onhostcontextchanged = (changed) => {
   theme();
-  const mode = app.getHostContext()?.displayMode;
-  if (mode) setLarge(mode === "fullscreen");
+  if (changed.displayMode) setLarge(changed.displayMode === "fullscreen"); // only when this is what changed
   draw();
 };
 app.ontoolinput = (p) => void (asked = p.arguments ?? {});
@@ -364,6 +372,7 @@ addEventListener("resize", () => {
   const now = `${innerWidth} ${large ? innerHeight : ""}`; // in the chat the height only follows each drawing
   if (size === now) return;
   size = now;
+  if (large) keepRow();
   shown = "";
   draw();
 });

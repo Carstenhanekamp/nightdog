@@ -76,6 +76,7 @@ i { font-style: normal; }
 
 .d { grid-column: 2; grid-row: 1 / -1; align-self: start; padding: 4px 20px 0; min-width: 0; text-wrap: pretty; overflow-wrap: anywhere; }
 .d h3 { font-size: 16px; line-height: 1.35; font-weight: 600; letter-spacing: -0.012em; }
+:root:not([data-large]) .d h3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* the large view shows the whole title */
 .d mark { background: var(--mk); color: inherit; border-radius: 4px; padding: 1px 3px; margin: 0 -1px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .pt { margin-top: 2px; font-family: var(--mono); font-size: 11.5px; color: var(--sub); }
 .now { margin-top: 2px; color: var(--sub); }
@@ -112,7 +113,7 @@ i { font-style: normal; }
 .nx:hover { background: var(--act); }
 .d.on .q { margin-top: 6px; }
 .d.on li + li { margin-top: 0; }
-.d.on h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root:not([data-large]) .d.on h3 { -webkit-line-clamp: 1; }
 
 .sk { display: block; height: 9px; border-radius: 99px; background: var(--act); animation: wait 1.6s ease-in-out infinite; }
 .skr { padding: 0 12px; }
@@ -130,6 +131,7 @@ i { font-style: normal; }
   .op { padding-right: 12px; }
   .d { position: relative; margin-top: -34px; padding: 0 16px 18px 42px; pointer-events: none; }
   .d > * { pointer-events: auto; }
+  :root:not([data-large]) .d h3 { display: block; }
   .d > h3 { pointer-events: none; padding-right: 22px; font-size: 15px; }
   .rw.tag + .d > h3 { padding-right: 96px; }
   .d.free { margin-top: 0; padding: 12px 16px 18px; }
