@@ -5,10 +5,13 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
+import { domainSites, sitesOf } from "./findability.ts";
 import { oneLine } from "./taskPrompt.ts";
+import { readVisitorsConfig } from "./visitors.ts";
 import { basename, dirname, join, sep } from "node:path";
 import llmsTxt from "../../../recipes/llms-txt.json" with { type: "json" };
 import playwright from "../../../recipes/playwright.json" with { type: "json" };
+import goatcounter from "../../../recipes/goatcounter.json" with { type: "json" };
 import rybbit from "../../../recipes/rybbit.json" with { type: "json" };
 import sitemapRobots from "../../../recipes/sitemap-robots.json" with { type: "json" };
 
@@ -66,7 +69,7 @@ export function checkRecipe(r: any, own = false): Recipe {
   return r;
 }
 
-export const RECIPES: Recipe[] = [sitemapRobots, llmsTxt, playwright, rybbit].map((r) => checkRecipe(r));
+export const RECIPES: Recipe[] = [sitemapRobots, llmsTxt, playwright, goatcounter, rybbit].map((r) => checkRecipe(r));
 
 export type Refused = PackagesOverview["refused"][number];
 const builtIn = (id: string, name: string) => RECIPES.find((b) => b.id === id || b.name.toLowerCase() === name.trim().toLowerCase());
@@ -144,8 +147,10 @@ const mustBeInside = async (root: string, path: string) => {
 };
 type Pm = PackagesOverview["packageManager"];
 
-// {{src}}, {{name}}, {{routes}} (static pages as a JSON array), {{routeLinks}} (the same as a Markdown list) and {{devCommand}}.
-function varsOf(root: string, pkg: Record<string, any>, routes: Route[], pm: Pm): Record<string, string> {
+// {{src}}, {{name}}, {{routes}} (static pages as a JSON array), {{routeLinks}} (the same as a Markdown list), {{devCommand}},
+// {{goatcounter}} (the connected address as a JSON string, or "") and {{hosts}} (the production domains as a JSON array, without www).
+async function varsOf(root: string, pkg: Record<string, any>, routes: Route[], pm: Pm): Promise<Record<string, string>> {
+  const [visitors, { production }, domains] = await Promise.all([readVisitorsConfig(root), sitesOf(root), domainSites(root)]);
   const pages = [...new Set(routes.filter((r) => r.kind === "page" && !r.path.includes("[")).map((r) => r.path))].sort();
   return {
     src: existsSync(join(root, "src", "app")) ? "src/" : "",
@@ -153,6 +158,8 @@ function varsOf(root: string, pkg: Record<string, any>, routes: Route[], pm: Pm)
     routes: JSON.stringify(pages),
     routeLinks: pages.map((p) => `- [${p}](${p})`).join("\n"),
     devCommand: pm === "npm" || pm === "bun" ? `${pm} run dev` : `${pm} dev`,
+    goatcounter: JSON.stringify(visitors?.provider === "goatcounter" ? visitors.url : ""),
+    hosts: JSON.stringify([...new Set([...(production ? [production] : []), ...domains].map((s) => new URL(s).hostname.replace(/^www\./, "")))]),
   };
 }
 
@@ -190,7 +197,7 @@ export async function readPackages(root: string, routes: Route[] = [], recipes?:
   const pkg = JSON.parse(text);
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
   const pm = packageManager(root) as Pm;
-  const vars = varsOf(root, pkg, routes, pm);
+  const vars = await varsOf(root, pkg, routes, pm);
   const fill = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m);
   const own = recipes ? { recipes: [], refused: [] } : await projectRecipes(root);
   const refused = [...own.refused];
@@ -312,7 +319,7 @@ export function formatPackages(o: PackagesOverview, id?: string): string {
     if (!r) throw new Error(`No recipe ${id}. Call without an id for the list.`);
     const from = r.file ? `, from the project (${r.file})` : "";
     if (r.installed) return oneLine(`${r.name}${from}: installed (${r.found}).`);
-    return [`${r.name} (${r.category}${from}) would:`, ...r.changes.map((c) => `- ${changeLine(c)}`), "Installing is a click in Rigora's Packages screen."].map(oneLine).join("\n");
+    return [`${r.name} (${r.category}${from}) would:`, ...r.changes.map((c) => `- ${changeLine(c)}`), "Installing is a click on Setup in Rigora."].map(oneLine).join("\n");
   }
   const width = Math.max(...o.recipes.map((r) => r.id.length));
   const own = o.recipes.filter((r) => r.file).length;

@@ -1,0 +1,58 @@
+{
+  "id": "goatcounter",
+  "name": "GoatCounter tracking",
+  "category": "Analytics",
+  "detect": {
+    "files": [
+      "{{src}}components/GoatCounter.tsx"
+    ]
+  },
+  "files": [
+    {
+      "path": "{{src}}components/GoatCounter.tsx",
+      "lines": [
+        "\"use client\";",
+        "",
+        "import { usePathname } from \"next/navigation\";",
+        "import Script from \"next/script\";",
+        "import { useEffect, useState } from \"react\";",
+        "",
+        "// Your GoatCounter address, such as \"https://mycode.goatcounter.com\". Without one nothing loads.",
+        "const ADDRESS: string = {{goatcounter}};",
+        "// Only visits to these domains count, with or without www. Empty: every domain, except localhost.",
+        "const HOSTS: string[] = {{hosts}};",
+        "",
+        "type Counter = { goatcounter?: { count?: (page: object) => void } };",
+        "",
+        "export function GoatCounter() {",
+        "  const path = usePathname();",
+        "  const [counts, setCounts] = useState(false);",
+        "  useEffect(() => setCounts(HOSTS.length === 0 || HOSTS.includes(location.hostname.replace(/^www\\./, \"\"))), []);",
+        "  // The script counts the page it loads on. Links inside the app do not load it again, so those are counted here.",
+        "  useEffect(() => {",
+        "    (window as Window & Counter).goatcounter?.count?.({ path, referrer: \"\", title: \"\" });",
+        "  }, [path]);",
+        "  if (!ADDRESS) return null;",
+        "  return (",
+        "    <>",
+        "      <meta name=\"goatcounter\" content={ADDRESS} />",
+        "      {counts && (",
+        "        <Script",
+        "          src=\"https://gc.zgo.at/count.v5.js\"",
+        "          integrity=\"sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ\"",
+        "          crossOrigin=\"anonymous\"",
+        "          data-goatcounter={`${ADDRESS}/count`}",
+        "          strategy=\"afterInteractive\"",
+        "        />",
+        "      )}",
+        "    </>",
+        "  );",
+        "}"
+      ]
+    }
+  ],
+  "manual": [
+    "Put <GoatCounter /> in the body of your root layout",
+    "Check ADDRESS and HOSTS at the top of the component: your GoatCounter address and the domains that count"
+  ]
+}

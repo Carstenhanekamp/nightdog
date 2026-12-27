@@ -10,11 +10,11 @@ export type MenuAction =
   | { kind: "recent"; path: string }
   | { kind: "task"; id: string } // a row in the menu bar panel (plan 0068)
   | { kind: "issue"; key: string }
-  | { kind: "open" | "feature" | "editor" | "reindex" | "scan" | "deploy" | "shortcuts" | "docs" | "report" };
+  | { kind: "open" | "editor" | "reindex" | "scan" | "deploy" | "shortcuts" | "docs" | "report" };
 
 const SCREENS = ["overview", "issues", "git", "findability"];
 const THEMES: Theme[] = ["light", "dark", "system"];
-const PLAIN = ["open", "feature", "editor", "reindex", "scan", "deploy", "shortcuts", "docs", "report"] as const;
+const PLAIN = ["open", "editor", "reindex", "scan", "deploy", "shortcuts", "docs", "report"] as const;
 
 export function parseMenu(id: string): MenuAction | undefined {
   const colon = id.indexOf(":");

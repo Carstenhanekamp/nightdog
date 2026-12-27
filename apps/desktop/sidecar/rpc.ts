@@ -7,10 +7,10 @@ import { contentTargets, deleteRecord, duplicateRecord, findLive, linkLive, list
 import { createContentFile, readContentFile, readContentFiles, saveContentFile } from "@rigora/mcp";
 import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "@rigora/mcp";
 import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, testAi } from "@rigora/mcp";
-import { connectVisitors, disconnectVisitors, readVisitors } from "@rigora/mcp";
+import { connectVisitors, disconnectVisitors, readVisitorDetails, readVisitors, readVisitorsSite } from "@rigora/mcp";
 import { addRecipe, installRecipe, readPackages, retryExec } from "@rigora/mcp";
 import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
-import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, runChecksOnce, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, startFeature, syncAgents, updateMcpConfig } from "@rigora/mcp";
+import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, syncAgents, updateMcpConfig } from "@rigora/mcp";
 import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@rigora/protocol";
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
@@ -26,6 +26,7 @@ type Handler = (params: any, notify: Notify) => Promise<unknown>;
 
 let index: ProjectIndex | undefined;
 let root: string | undefined;
+let indexed: Promise<unknown> = Promise.resolve(); // settles with the first full read of the open project's files
 // GitHub answers are kept a minute unless the user asks for fresh data; local Git is read every time.
 const gh = cachedRun(ghRun);
 let opens = 0;
@@ -50,13 +51,22 @@ function startIndex(path: string, notify: Notify) {
     current = index = new ProjectIndex(path);
   } catch (error) {
     current = index = undefined;
+    indexed = Promise.resolve();
     return failed(error as Error);
   }
   send({ state: "indexing" });
-  current.update().then(() => {
+  indexed = current.update().then(() => {
     ready();
     current!.watch(ready, failed);
   }, failed);
+}
+
+// The routes for the recipes. An index that is still reading would say a file that is there is missing, and offer it again.
+async function routesOf(dir: string) {
+  await indexed;
+  if (dir !== root) throw new Error("Another project was opened");
+  if (status.state === "error") throw new Error(`The project could not be read: ${status.message}`);
+  return index?.structure().routes ?? [];
 }
 
 // Domain and page results older than a day are read again when the project opens (plan 0068), so no screen shows last month's answer
@@ -586,16 +596,6 @@ const methods: Record<string, Handler> = {
   // Instellingen: one cheap request with the key; the UI stores it in the keychain only after this answers.
   "keys.test": async (params) => testKey(String(params?.service ?? ""), String(params?.key ?? "")),
   "workflow.get": async () => (root ? readWorkflow(root, await readGitOverview(root, gh).catch(() => undefined)) : null),
-  "workflow.run": async (params) => {
-    const dir = projectRoot();
-    return runChecksOnce(dir, await readGitOverview(dir, gh).catch(() => undefined), String(params?.plan ?? ""));
-  },
-  // Nieuwe feature (plan 0037): makes and switches to the branch, then writes the plan; answers with the plan's path.
-  "workflow.feature": async (params) => {
-    const plan = await startFeature(projectRoot(), String(params?.title ?? ""));
-    gh.clear();
-    return plan;
-  },
   "workflow.syncAgents": async () => {
     const dir = projectRoot();
     await syncAgents(dir);
@@ -705,6 +705,8 @@ const methods: Record<string, Handler> = {
   },
   // Visitors (plan 0021): the key comes from the app's keychain with each call and is never kept here.
   "visitors.get": async (params) => (root ? readVisitors(root, layouts(), typeof params?.key === "string" ? params.key : undefined, params?.days) : null),
+  "visitors.details": async (params) => readVisitorDetails(projectRoot(), String(params?.key ?? ""), params?.days),
+  "visitors.site": async () => readVisitorsSite(projectRoot()),
   "visitors.connect": async (params) => connectVisitors(projectRoot(), layouts(), params ?? {}, params?.days),
   "visitors.disconnect": async () => {
     const dir = projectRoot();
@@ -712,10 +714,10 @@ const methods: Record<string, Handler> = {
     return readVisitors(dir, layouts());
   },
   // Pakketten (plan 0022): get reads only; install applies the changes the user saw (same key), on their click.
-  "packages.get": async () => (root ? readPackages(root, index?.structure().routes ?? []) : null),
+  "packages.get": async () => (root ? readPackages(root, await routesOf(root)) : null),
   "packages.install": async (params) => {
     const dir = projectRoot();
-    return installRecipe(dir, String(params?.id ?? ""), String(params?.key ?? ""), index?.structure().routes ?? []);
+    return installRecipe(dir, String(params?.id ?? ""), String(params?.key ?? ""), await routesOf(dir));
   },
   "packages.retry": async (params) => retryExec(projectRoot(), String(params?.id ?? "")),
   // Eigen recept toevoegen (plan 0044): a starter file in .rigora/recipes/, never over an existing one; returns its path.

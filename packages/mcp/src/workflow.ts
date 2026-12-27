@@ -1,12 +1,7 @@
-import { baseRef, CHECK_SCRIPTS, createBranch, readGit, runScript, scriptsOf, TEST_SCRIPTS, type RunScript, type ScriptResult } from "@rigora/adapters";
-import { frontmatter, newMemoryFile, readMemory, slugOf, writeJson, writeText } from "@rigora/core";
-import { cacheDir } from "@rigora/index";
+import { frontmatter, readMemory, writeText } from "@rigora/core";
 import type { CheckItem, Feature, GitOverview, StepId, WorkflowOverview } from "@rigora/protocol";
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { readCi } from "./ci.ts";
 import { skillOrder } from "./skills.ts";
 
@@ -14,10 +9,6 @@ import { skillOrder } from "./skills.ts";
 
 export const STEPS: StepId[] = ["design", "build", "check", "test", "ship"];
 export const stepLabel: Record<StepId, string> = { design: "Design", build: "Build", check: "Check", test: "Test", ship: "Ship" };
-
-const resultsFile = (root: string) => join(cacheDir(), `checks-${createHash("sha256").update(root).digest("hex").slice(0, 16)}.json`);
-type Results = Record<string, ScriptResult & { head: string; dirty?: boolean }>; // by branch + script; dirty: run with uncommitted changes
-const readResults = (root: string): Promise<Results> => readFile(resultsFile(root), "utf8").then(JSON.parse).catch(() => ({}));
 
 export async function readSkills(root: string): Promise<WorkflowOverview["skills"]> {
   const dir = join(root, ".claude", "skills");
@@ -75,30 +66,18 @@ function running(step: StepId | undefined, branch: string | undefined, git: GitO
   return b.ahead > 0 || !!b.pr || step === "design" || step === "build";
 }
 
-const scriptsFor = (step: StepId, scripts: string[]) => {
-  const wanted = step === "check" ? CHECK_SCRIPTS : step === "test" ? TEST_SCRIPTS : [];
-  return wanted.filter((s) => scripts.includes(s));
-};
-
-function checksOf(f: { step: StepId; status?: string; branch?: string }, git: GitOverview | null | undefined, scripts: string[], results: Results): CheckItem[] {
+function checksOf(f: { step: StepId; status?: string; branch?: string }, git: GitOverview | null | undefined): CheckItem[] {
   const b = git?.branches.find((x) => x.name === f.branch);
   const ci = b?.pr?.ci ?? b?.ci;
   const ciItem: CheckItem = { id: "ci", label: "CI", state: ci === "passed" ? "ok" : ci === "failed" ? "error" : ci === "running" ? "running" : "none", detail: ci ? { passed: "green", failed: "failed", running: "running" }[ci] : "no CI on this branch" };
-  const local = scriptsFor(f.step, scripts).map((s): CheckItem => {
-    const r = results[`${f.branch}\u0000${s}`];
-    const fresh = r && r.head === b?.head;
-    const note = r?.dirty ? " · with local changes" : "";
-    if (fresh) return { id: `script:${s}`, label: s, state: r.ok ? "ok" : "error", detail: (r.ok ? "passed" : (r.place ?? "failed")) + note, ...(r.ok ? {} : { output: r.tail }) };
-    return { id: `script:${s}`, label: s, state: "none", detail: b?.current ? "not run for this commit" : `not run · check out ${f.branch} in your working folder` };
-  });
   if (f.step === "design") return [{ id: "plan", label: "Plan approved", state: f.status === "approved" ? "ok" : "none", detail: f.status === "approved" ? "approved" : "waiting for you" }];
   if (f.step === "build")
     return [
       { id: "branch", label: "Own branch", state: b && b.name !== git?.defaultBranch ? "ok" : "none", detail: f.branch ?? "no branch yet" },
       { id: "commits", label: "Commits", state: b?.ahead ? "ok" : "none", detail: b ? `${b.ahead} commits` : "nothing yet" },
     ];
-  if (f.step === "check") return [...local, ciItem, { id: "review", label: "Review of the diff", state: "none", detail: "by you" }];
-  if (f.step === "test") return [...local, ciItem, { id: "staging", label: "By hand on staging", state: "none", detail: "by you" }];
+  if (f.step === "check") return [ciItem, { id: "review", label: "Review of the diff", state: "none", detail: "by you" }];
+  if (f.step === "test") return [ciItem, { id: "staging", label: "By hand on staging", state: "none", detail: "by you" }];
   return [
     { id: "pr", label: "Pull request", state: b?.pr ? "ok" : "none", detail: b?.pr ? `#${b.pr.number}${b.pr.draft ? " · draft" : ""}` : "no PR yet" },
     ciItem,
@@ -107,13 +86,13 @@ function checksOf(f: { step: StepId; status?: string; branch?: string }, git: Gi
 }
 
 export async function readWorkflow(root: string, git: GitOverview | null | undefined): Promise<WorkflowOverview> {
-  const [memory, skills, scripts, results, agents, ci] = await Promise.all([readMemory(root), readSkills(root), scriptsOf(root), readResults(root), readFile(join(root, "AGENTS.md"), "utf8").catch(() => undefined), readCi(root, git?.defaultBranch)]);
+  const [memory, skills, agents, ci] = await Promise.all([readMemory(root), readSkills(root), readFile(join(root, "AGENTS.md"), "utf8").catch(() => undefined), readCi(root, git?.defaultBranch)]);
   const features = memory.items
     .filter((i) => i.kind === "plan")
     .map((i) => ({ i, step: (STEPS.includes(i.step as StepId) ? i.step : "design") as StepId }))
     .filter(({ i, step }) => running(step, i.branch, git, i.status))
     .map(({ i, step }): Feature => {
-      const checks = checksOf({ step, status: i.status, branch: i.branch }, git, scripts, results);
+      const checks = checksOf({ step, status: i.status, branch: i.branch }, git);
       const b = git?.branches.find((x) => x.name === i.branch);
       const open = checks.filter((c) => c.state !== "ok").length;
       const note: Record<StepId, string | undefined> = {
@@ -131,52 +110,9 @@ export async function readWorkflow(root: string, git: GitOverview | null | undef
         step,
         steps: STEPS.map((s, n) => ({ id: s, state: n < at ? "done" : n === at ? "current" : "todo", ...(n <= at && note[s] ? { note: note[s] } : {}) })),
         checks,
-        checkedOut: !!b?.current,
       };
     });
   return { features, skills, agents: agentsState(agents, skills), ci };
-}
-
-// Nieuwe feature (plan 0037, decision 0052): branch feature/<slug> from the default branch, switched to, then its plan.
-// The branch comes first, so a name that is taken leaves no plan behind. Returns the plan's path.
-// A dirty working tree is refused: its changes (often the last feature's plan) would move along unnoticed.
-export async function startFeature(root: string, title: string): Promise<string> {
-  const slug = slugOf(title);
-  if (!slug) throw new Error("Give the feature a name with letters or digits");
-  const local = await readGit(root);
-  if (!local) throw new Error("Not a Git repository");
-  const git = (args: string[]) => promisify(execFile)("git", args, { cwd: root }).then((r) => r.stdout);
-  if ((await git(["status", "--porcelain"])).trim()) throw new Error("Commit or stash your changes first");
-  const from = await baseRef(root, local.defaultBranch);
-  const branch = `feature/${slug}`;
-  await createBranch(root, branch, from);
-  return newMemoryFile(root, "plan", title, branch);
-}
-
-// Runs the current step's scripts of the feature whose branch is checked out; the result counts for this commit only.
-export async function runChecks(root: string, git: GitOverview | null | undefined, plan: string, run?: RunScript): Promise<WorkflowOverview> {
-  const feature = (await readWorkflow(root, git)).features.find((f) => f.plan === plan);
-  if (!feature) throw new Error(`No running feature for ${plan}`);
-  const b = git?.branches.find((x) => x.name === feature.branch);
-  if (!b?.current) throw new Error(`Check out ${feature.branch ?? "this feature's branch"} in your working folder first; the checks run on what is there.`);
-  const scripts = scriptsFor(feature.step, await scriptsOf(root));
-  if (!scripts.length) throw new Error(`package.json has no script for ${stepLabel[feature.step]} (${(feature.step === "test" ? TEST_SCRIPTS : CHECK_SCRIPTS).join(", ")})`);
-  // The scripts check the working tree, not HEAD: say so when it has uncommitted changes.
-  const dirty = await promisify(execFile)("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: root }).then((r) => r.stdout.trim() !== "", () => false);
-  const fresh: Results = {};
-  for (const s of scripts) fresh[`${b.name}\u0000${s}`] = { ...(await runScript(root, s, run)), head: b.head, ...(dirty ? { dirty } : {}) }; // one after another: they share the machine
-  await writeJson(resultsFile(root), { ...(await readResults(root)), ...fresh }); // read again: another feature's run may have ended meanwhile
-  return readWorkflow(root, git);
-}
-
-// One run at a time per project: leaving the screen and coming back must not start a second test run next to the first.
-const inFlight = new Map<string, Promise<WorkflowOverview>>();
-export function runChecksOnce(root: string, git: GitOverview | null | undefined, plan: string, run?: RunScript): Promise<WorkflowOverview> {
-  const busy = inFlight.get(root);
-  if (busy) return busy;
-  const job = runChecks(root, git, plan, run).finally(() => inFlight.delete(root));
-  inFlight.set(root, job);
-  return job;
 }
 
 export function formatWorkflow(o: WorkflowOverview, feature?: string, template?: string): string {
@@ -187,7 +123,7 @@ export function formatWorkflow(o: WorkflowOverview, feature?: string, template?:
     return [
       `${pick.title} (${pick.branch ?? "no branch"}, ${pick.plan})`,
       `Step ${at}/5 ${stepLabel[pick.step]}: ${pick.steps.map((s) => `${stepLabel[s.id]} ${s.state === "done" ? "✓" : s.state === "current" ? "←" : "·"}`).join("  ")}`,
-      ...pick.checks.map((c) => `${{ ok: "ok   ", error: "FAIL ", running: "run  ", none: "-    " }[c.state]}${c.label}${c.detail ? `  ${c.detail}` : ""}${c.output ? `\n${c.output.split("\n").slice(-5).map((l) => `     ${l}`).join("\n")}` : ""}`),
+      ...pick.checks.map((c) => `${{ ok: "ok   ", error: "FAIL ", running: "run  ", none: "-    " }[c.state]}${c.label}${c.detail ? `  ${c.detail}` : ""}`),
     ].join("\n");
   }
   const agents = { synced: "in sync", outdated: "out of date", missing: "missing" }[o.agents];

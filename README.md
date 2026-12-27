@@ -68,7 +68,7 @@ Everything runs on your own machine, and nothing merges, deploys or publishes wi
 | | What you get |
 |---|---|
 | **Understand** | Routes, data paths, components and their near-duplicates, the data model (Payload, Prisma or Supabase), and the decisions in `.rigora/memory/` |
-| **Ship safely** | Git and environments, a staging wizard, workflows, hosting, domain checks, a security dashboard, and scans of any branch before you merge it |
+| **Ship safely** | Git and environments, a staging wizard, agent instructions, hosting, domain checks, a security dashboard, and scans of any branch before you merge it |
 | **Grow** | Findability (SEO and answers in AI search), visitor stats, content (with a blog editor) and media for Payload, and package updates |
 | **Work with AI** | A local MCP server with `rigora_` tools in three profiles (Design, Build, Ship), slash commands in Claude Code, tasks you can follow step by step, and `rigora_check` to judge the work |
 

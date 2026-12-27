@@ -7,7 +7,8 @@ import { errorOf, failReason, runPackage, runScript } from "./scripts.ts";
 it("runs a real script, and a signal ends the script's children too", async () => {
   const root = mkdtempSync(join(tmpdir(), "rigora-script-"));
   writeFileSync(join(root, "late.mjs"), `import { writeFileSync } from "node:fs"; console.log("bezig"); setTimeout(() => writeFileSync("late.txt", "x"), 4000);`);
-  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { ok: "node -e \"console.log('hoi')\"", late: "node late.mjs" } }));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { ok: "node -e \"console.log('hoi')\"", late: "node late.mjs", "bad;rm": "x" } }));
+  await expect(runScript(root, "bad;rm")).rejects.toThrow("Unknown script");
   expect(await runScript(root, "ok")).toMatchObject({ ok: true, tail: expect.stringContaining("hoi") });
 
   const stop = new AbortController();

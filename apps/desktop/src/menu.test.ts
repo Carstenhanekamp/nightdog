@@ -17,11 +17,10 @@ describe("parseMenu", () => {
     expect(parseMenu("task:tabc123")).toEqual({ kind: "task", id: "tabc123" });
     expect(parseMenu("issue:git:ci-failed:main:abc1234")).toEqual({ kind: "issue", key: "git:ci-failed:main:abc1234" });
     expect(parseMenu("scan")).toEqual({ kind: "scan" });
-    expect(parseMenu("feature")).toEqual({ kind: "feature" });
     expect(parseMenu("editor")).toEqual({ kind: "editor" });
   });
   it("ignores anything else", () => {
-    for (const id of ["", "screen:settings", "screen:", "theme:blue", "recent:", "task:", "issue:", "copy", "quit", "scan:now", "open:x"]) expect(parseMenu(id)).toBeUndefined();
+    for (const id of ["", "screen:settings", "screen:", "theme:blue", "recent:", "task:", "issue:", "copy", "feature", "quit", "scan:now", "open:x"]) expect(parseMenu(id)).toBeUndefined();
   });
   it("knows every id the Rust menu sends", () => {
     const rust = readFileSync(new URL("../src-tauri/src/menu.rs", import.meta.url), "utf8");
