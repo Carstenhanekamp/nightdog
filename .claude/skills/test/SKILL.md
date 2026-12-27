@@ -1,6 +1,6 @@
 ---
 name: test
-description: Use after checks pass in Rigora. Runs unit and end-to-end tests and lists what the maintainer should test by hand, including on Windows.
+description: Use after checks pass in Nightdog. Runs unit and end-to-end tests and lists what the maintainer should test by hand, including on Windows.
 ---
 
 # Test

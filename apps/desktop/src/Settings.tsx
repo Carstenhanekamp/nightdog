@@ -1,4 +1,4 @@
-import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, Switch, TopBar } from "@rigora/ui";
+import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, Switch, TopBar } from "@nightdog/ui";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -20,7 +20,7 @@ type Load = { state: "loading" } | { state: "ready"; set: Record<string, boolean
 
 const card = "rounded-(--radius-md) border border-line bg-bg";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)); // invoke rejects with a string
-export const REPO = "https://github.com/Carstenhanekamp/rigora";
+export const REPO = "https://github.com/Carstenhanekamp/nightdog";
 // A new section is one entry here and one line in SettingsPage (Meldingen goes after Koppelingen).
 const SECTIONS = [
   {
@@ -329,7 +329,7 @@ function About() {
   useEffect(() => void getVersion().then(setVersion, () => setVersion("unknown")), []);
   const open = (url: string) => void openUrl(url).catch((e) => setProblem(message(e)));
   return (
-    <Card title="Rigora" problem={problem}>
+    <Card title="Nightdog" problem={problem}>
       <Row label="Version">
         <span className="text-fg-2 tabular-nums">{version ?? "…"}</span>
       </Row>
@@ -338,7 +338,7 @@ function About() {
       </Row>
       <Row label="Source code">
         <Button variant="ghost" onPress={() => open(REPO)}>
-          <span className="font-(family-name:--font-mono)">github.com/Carstenhanekamp/rigora</span>
+          <span className="font-(family-name:--font-mono)">github.com/Carstenhanekamp/nightdog</span>
         </Button>
       </Row>
       <Row label="Report a problem">

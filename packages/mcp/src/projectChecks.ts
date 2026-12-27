@@ -1,4 +1,4 @@
-import type { CheckId, CheckRow, DomainsOverview, FindabilityReport, GitOverview, Issue, Project, SecurityOverview } from "@rigora/protocol";
+import type { CheckId, CheckRow, DomainsOverview, FindabilityReport, GitOverview, Issue, Project, SecurityOverview } from "@nightdog/protocol";
 import type { DocsReport } from "./docs.ts";
 import { AUDITS } from "./security.ts";
 import { CHECK_LABEL, checkOf } from "./taskPrompt.ts";

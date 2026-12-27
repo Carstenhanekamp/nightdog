@@ -2,9 +2,9 @@ import { execFile } from "node:child_process";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
-import type { AppFolder, Project } from "@rigora/protocol";
+import type { AppFolder, Project } from "@nightdog/protocol";
 
-export type { Framework, Project } from "@rigora/protocol";
+export type { Framework, Project } from "@nightdog/protocol";
 export { buildIssues, domainIssues, groupKeys, groupPackages, readIgnored, setIgnored, withIgnored } from "./issues.ts";
 export { isInside, writeJson, writeText } from "./write.ts";
 export { configFile, readConfig, updateConfig, updateConfigKeys } from "./config.ts";

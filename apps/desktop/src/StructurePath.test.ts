@@ -1,4 +1,4 @@
-import type { PathEdge, Structure, StructureRoute } from "@rigora/protocol";
+import type { PathEdge, Structure, StructureRoute } from "@nightdog/protocol";
 import { expect, it } from "vitest";
 import { legendOf, lightTo, nodeSentence, routeSentence, type GraphData } from "./StructurePath.tsx";
 

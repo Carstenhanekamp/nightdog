@@ -8,11 +8,11 @@ import { expect, it } from "vitest";
 import { createContentFile, formatContentFile, formatContentFiles, readContentFile, readContentFiles, saveContentFile } from "./contentFiles.ts";
 import { createMcpServer } from "./index.ts";
 
-const cache = (process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-files-")));
+const cache = (process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-files-")));
 Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: ["ignore", "pipe", "pipe"] }).toString();
-const temp = (name: string) => realpathSync.native(mkdtempSync(join(tmpdir(), `rigora-files-${name}-`)));
+const temp = (name: string) => realpathSync.native(mkdtempSync(join(tmpdir(), `nightdog-files-${name}-`)));
 const put = (root: string, path: string, text: string) => {
   mkdirSync(dirname(join(root, ...path.split("/"))), { recursive: true });
   writeFileSync(join(root, ...path.split("/")), text);
@@ -93,7 +93,7 @@ it("saves only what changed as a draft pull request, and leaves the user's folde
   const saved = await saveContentFile(root, { path: FIRST, base: file.base, values: { title: "First again" } }, gh);
 
   expect(saved).toMatchObject({ from: "pull", title: "First again", pull: { number: 7, url: "https://github.com/x/y/pull/7" } });
-  expect(saved.branch).toMatch(/^rigora\/content-first-[0-9a-f]{10}-[0-9a-f]{6}$/);
+  expect(saved.branch).toMatch(/^nightdog\/content-first-[0-9a-f]{10}-[0-9a-f]{6}$/);
   expect(git(origin, "show", `${saved.branch}:${FIRST}`)).toBe(FILES[FIRST].replace("title: First\n", "title: First again\n"));
   expect(git(origin, "diff", "--name-only", "main", saved.branch!).trim()).toBe(FIRST);
   expect(calls.find((c) => c[1] === "create")).toEqual(expect.arrayContaining(["--draft", "--base", "main"]));
@@ -167,7 +167,7 @@ it("leaves nothing behind when GitHub refuses", async () => {
   expect(stateOf(root)).toEqual(before);
 });
 
-it("never reads or pushes to a branch from a fork with a name like Rigora's", async () => {
+it("never reads or pushes to a branch from a fork with a name like Nightdog's", async () => {
   const { root, origin } = project();
   const { gh, pulls } = github(origin);
   const own = await saveContentFile(root, { path: FIRST, base: (await readContentFile(root, FIRST, gh)).base, body: "One." }, gh);
@@ -267,7 +267,7 @@ it("lists the newest 500 of a large folder and says so", async () => {
   expect(say.at(-1)).toBe("Next: page 3.");
 });
 
-it("answers through rigora_content without Payload, with clean and short text", async () => {
+it("answers through nightdog_content without Payload, with clean and short text", async () => {
   const root = temp("mcp");
   put(root, "package.json", "{}");
   put(root, FIRST, `---\ntitle: "Hi \\u202e there"\n---\n\n<Box />\n\n\u202eText ${"x".repeat(5000)}\n`);
@@ -275,8 +275,8 @@ it("answers through rigora_content without Payload, with clean and short text", 
   await createMcpServer(root, async () => undefined).connect(b);
   const client = new Client({ name: "test", version: "0.0.0" });
   await client.connect(a);
-  const say = async (args: Record<string, unknown>) => ((await client.callTool({ name: "rigora_content", arguments: args })).content as { text: string }[])[0].text;
-  expect(await say({})).toBe("1 content folder with Markdown or MDX files in the working folder (This project is not a Git repository, so Rigora cannot make a pull request.). Pass its path as collection for the files.\ncontent/blog  1");
+  const say = async (args: Record<string, unknown>) => ((await client.callTool({ name: "nightdog_content", arguments: args })).content as { text: string }[])[0].text;
+  expect(await say({})).toBe("1 content folder with Markdown or MDX files in the working folder (This project is not a Git repository, so Nightdog cannot make a pull request.). Pass its path as collection for the files.\ncontent/blog  1");
   expect(await say({ collection: "content/blog" })).toMatch(/^content\/blog: 1 file .*\ncontent\/blog\/first\.mdx · Hi {3}there · \d{4}-\d\d-\d\d$/);
   const one = await say({ id: FIRST });
   expect(one).toContain("title: Hi   there\n1 piece of MDX or HTML shows as <!-- mdx n -->.\n\n<!-- mdx 1 -->\n\nText xxx");

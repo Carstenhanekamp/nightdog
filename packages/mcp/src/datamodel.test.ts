@@ -9,7 +9,7 @@ const orders = (extra = "") => `import type { CollectionConfig } from "payload";
 export default { slug: "orders", fields: [{ name: "customer", type: "relationship", relationTo: "customers" }, { name: "total", type: "number" }${extra}] } satisfies CollectionConfig;`;
 
 it.each(["", "site"])("reads Prisma from disk, compares with a branch through git, and answers in short lines (folder in the repository: %j)", async (folder) => {
-  const repo = mkdtempSync(join(tmpdir(), "rigora-db-"));
+  const repo = mkdtempSync(join(tmpdir(), "nightdog-db-"));
   const root = join(repo, folder);
   mkdirSync(root, { recursive: true });
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "pipe" });

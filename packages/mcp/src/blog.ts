@@ -1,5 +1,5 @@
-import { fromMarkdown, payloadApi, PayloadError, readKeychain, secretOf, toMarkdown, type Http, type PayloadDoc, type PayloadSecret } from "@rigora/adapters";
-import type { Blog, BlogChoice, BlogExtra, BlogExtraValue, BlogFields, BlogMapping, BlogMedia, BlogPost, BlogPostDetail, BlogRef, BlogTemplate, Collection, Field } from "@rigora/protocol";
+import { fromMarkdown, payloadApi, PayloadError, readKeychain, secretOf, toMarkdown, type Http, type PayloadDoc, type PayloadSecret } from "@nightdog/adapters";
+import type { Blog, BlogChoice, BlogExtra, BlogExtraValue, BlogFields, BlogMapping, BlogMedia, BlogPost, BlogPostDetail, BlogRef, BlogTemplate, Collection, Field } from "@nightdog/protocol";
 import { readdir, readFile } from "node:fs/promises";
 import { payloadCollections, placeOf, type ContentWhere } from "./payloadPlaces.ts";
 import { join } from "node:path";
@@ -226,13 +226,13 @@ export async function saveAltOn(m: MediaApi, id: string, change: { alt: unknown;
   if (!m.alt) throw new Error("The media collection has no editable alt field; edit it in Payload");
   if (typeof change.alt !== "string" || change.alt.length > 1000) throw new Error("Alt text: not a valid value");
   const d = await m.docs.get(id);
-  if (!d.updatedAt) throw new Error("This photo has no change time, so Rigora cannot see whether someone else changed it. Edit it in Payload.");
+  if (!d.updatedAt) throw new Error("This photo has no change time, so Nightdog cannot see whether someone else changed it. Edit it in Payload.");
   if (d.updatedAt !== change.base) throw new Error(`This photo has changed in the meantime. Copy your alt text and open the photo again.`);
   if (d.alt !== change.alt) await m.docs.update(id, { alt: change.alt }, false);
   return mediaDoc(m, id, big);
 }
 
-// For `rigora mcp`: the login the Content screen put in the OS keychain (decision 0025). None on Windows (no reader).
+// For `nightdog mcp`: the login the Content screen put in the OS keychain (decision 0025). None on Windows (no reader).
 export async function blogSecret(projectPath: string, read: (name: string) => Promise<string | undefined> = readKeychain): Promise<PayloadSecret | undefined> {
   const stored = await read(await payloadKeyName(projectPath));
   try {
@@ -242,9 +242,9 @@ export async function blogSecret(projectPath: string, read: (name: string) => Pr
   }
 }
 
-// Built-in templates, then the project's own `.rigora/templates/blog/*.md`, which win by name.
+// Built-in templates, then the project's own `.nightdog/templates/blog/*.md`, which win by name.
 export async function readTemplates(root: string): Promise<BlogTemplate[]> {
-  const dir = join(root, ".rigora", "templates", "blog");
+  const dir = join(root, ".nightdog", "templates", "blog");
   const files = (await readdir(dir).catch(() => [] as string[])).filter((f) => /^[\w-]+\.md$/.test(f)).sort();
   const own = await Promise.all(files.map(async (f) => parseTemplate(f.slice(0, -3), await readFile(join(dir, f), "utf8"), "project")));
   const byName = new Map(Object.entries(BUILT_IN).map(([name, text]) => [name, parseTemplate(name, text, "built-in")]));
@@ -289,7 +289,7 @@ export async function createDraft(
   return detailOf(m, made);
 }
 
-// An AI's edit of a post (rigora_blog_draft): only as a draft version, after the same checks as the screen's save.
+// An AI's edit of a post (nightdog_blog_draft): only as a draft version, after the same checks as the screen's save.
 // The live version of a published post stays as it is; a collection without drafts is refused.
 export async function saveDraft(
   root: string,
@@ -305,7 +305,7 @@ export async function saveDraft(
   for (const k of ["title", "slug", "excerpt", "description", "body"] as const) if (typeof given[k] === "string" && now.fields[k] !== undefined) fields[k] = given[k]!;
   // Category, tags and author by field name, checked by savePost; the featured image only on the Content screen.
   const image = postsCollection(collections) && mappingOf(postsCollection(collections)!).extras?.find((e) => e.role === "image")?.name;
-  if (extra && image && image in extra) throw new Error(`${image} is the featured image; pick it on Rigora's Content screen.`);
+  if (extra && image && image in extra) throw new Error(`${image} is the featured image; pick it on Nightdog's Content screen.`);
   if (extra) fields.extra = { ...now.fields.extra, ...extra };
   const changed = [
     ...(["title", "slug", "excerpt", "description", "body"] as const).filter((k) => fields[k] !== now.fields[k]),
@@ -315,7 +315,7 @@ export async function saveDraft(
   return { post: await savePost(root, collections, id, { fields, base, publish: false }, secret, http), changed };
 }
 
-// rigora_blog_draft: every branch answers in one short line (plan 0024, decision 0025).
+// nightdog_blog_draft: every branch answers in one short line (plan 0024, decision 0025).
 export async function blogDraftAnswer(
   root: string,
   collections: Collection[],
@@ -323,10 +323,10 @@ export async function blogDraftAnswer(
   secret?: PayloadSecret,
   http?: Http,
 ): Promise<string> {
-  if (!secret) return "No Payload login for MCP: sign in once on Rigora's Content screen (on Windows MCP cannot read the keychain yet).";
+  if (!secret) return "No Payload login for MCP: sign in once on Nightdog's Content screen (on Windows MCP cannot read the keychain yet).";
   const c = postsCollection(collections);
   if (!c) return formatBlog({ state: "none" });
-  if (await schedules(root, c)) return `${c.slug} uses scheduled publishing, so a draft could go live without a click; edit it on Rigora's Content screen.`;
+  if (await schedules(root, c)) return `${c.slug} uses scheduled publishing, so a draft could go live without a click; edit it on Nightdog's Content screen.`;
   const { post, base, template, ...fields } = input;
   if (!post && fields.extra) return "extra is for editing: create the draft first, then pass post, base and extra.";
   if (!post) {
@@ -334,12 +334,12 @@ export async function blogDraftAnswer(
     if (t && needsTitle(t) && !fields.title?.trim()) return `Template ${t.name} has only an example title ("${t.title}"); pass title.`;
     return formatDraftSaved(await createDraft(root, collections, { template: template ?? "artikel", ...fields }, secret, http), [], true);
   }
-  if (!base) return "base is required when editing: pass the post's updatedAt from rigora_blog.";
+  if (!base) return "base is required when editing: pass the post's updatedAt from nightdog_blog.";
   const blog = await readBlog(root, collections, secret, http);
   if (blog.state !== "ready") return formatBlog(blog);
   const found = blog.posts.find((p) => p.slug === post || p.id === post);
-  if (!found) return `No post ${line(post, 80)}. Call rigora_blog for the list.`;
-  if (!blog.drafts) return `${c.slug} has no drafts, so a save would go live; that needs a click on Rigora's Content screen.`;
+  if (!found) return `No post ${line(post, 80)}. Call nightdog_blog for the list.`;
+  if (!blog.drafts) return `${c.slug} has no drafts, so a save would go live; that needs a click on Nightdog's Content screen.`;
   const { post: saved, changed } = await saveDraft(root, collections, found.id, { base, ...fields }, secret, http);
   return formatDraftSaved(saved, changed);
 }
@@ -352,7 +352,7 @@ export const text = (v: string) => v.replace(/[\u0000-\u0008\u000b-\u001f\u007f-
 export function formatBlog(b: Blog): string {
   if (b.state === "none") return "No blog found: no Payload collection with a rich text field and a name like posts, blog or articles.";
   if (b.state === "offline") return `Blog: collection ${b.collection}. No dev server answers on ${b.url}; start the project's dev server to read posts.`;
-  if (b.state === "login") return `Blog: collection ${b.collection} on ${b.url}. Payload only shows posts after a login; sign in once on Rigora's Content screen.`;
+  if (b.state === "login") return `Blog: collection ${b.collection} on ${b.url}. Payload only shows posts after a login; sign in once on Nightdog's Content screen.`;
   const drafts = b.posts.filter((p) => p.status === "draft").length;
   const MAX = 50;
   const width = Math.max(0, ...b.posts.map((p) => line(p.slug ?? p.id, 80).length)) + 2;
@@ -380,8 +380,8 @@ export function formatPost(p: BlogPostDetail): string {
 }
 
 export const formatTemplates = (list: BlogTemplate[]) =>
-  [`${list.length} templates for new posts (project templates in .rigora/templates/blog override built-ins by name):`, ...list.map((t) => `${t.name.padEnd(12)}${t.source === "project" ? "project " : "built-in"}  ${line(t.label, 40)}  ${line(t.title, 80)}`)].join("\n");
+  [`${list.length} templates for new posts (project templates in .nightdog/templates/blog override built-ins by name):`, ...list.map((t) => `${t.name.padEnd(12)}${t.source === "project" ? "project " : "built-in"}  ${line(t.label, 40)}  ${line(t.title, 80)}`)].join("\n");
 
 // One line on what changed, and the updatedAt to send as base next time.
 export const formatDraftSaved = (p: BlogPostDetail, changed: string[], created = false) =>
-  `${created ? "Created draft" : changed.length ? `Saved draft (${changed.join(", ")})` : "Nothing changed"}: ${line(p.slug ?? p.id, 80)} · id ${p.id} · updatedAt ${p.updatedAt} (pass as base next time). Publishing needs a click on Rigora's Content screen.`;
+  `${created ? "Created draft" : changed.length ? `Saved draft (${changed.join(", ")})` : "Nothing changed"}: ${line(p.slug ?? p.id, 80)} · id ${p.id} · updatedAt ${p.updatedAt} (pass as base next time). Publishing needs a click on Nightdog's Content screen.`;

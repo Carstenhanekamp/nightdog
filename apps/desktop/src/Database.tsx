@@ -1,7 +1,7 @@
-import { payloadKeyName } from "@rigora/mcp/blog-key";
-import { cellText } from "@rigora/mcp/content-fields";
-import type { Content, ContentPage, ContentTarget, DataModel, DataTable, Field, FieldChange, IndexStatus, Policy, Project } from "@rigora/protocol";
-import { Button, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
+import { payloadKeyName } from "@nightdog/mcp/blog-key";
+import { cellText } from "@nightdog/mcp/content-fields";
+import type { Content, ContentPage, ContentTarget, DataModel, DataTable, Field, FieldChange, IndexStatus, Policy, Project } from "@nightdog/protocol";
+import { Button, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@nightdog/ui";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { Secret } from "./PayloadLogin.tsx";
 import { openFile } from "./editor.ts";
@@ -47,7 +47,7 @@ const promptFor = (project: string, t: DataTable) =>
   [
     `I want to change ${kindLabel[t.kind].toLowerCase()} ${t.name} in ${project} (${t.file}).`,
     `Fields now: ${t.fields.map((f) => `${f.name} (${rules(f)})`).join(", ") || "none"}.`,
-    `${t.source === "supabase" ? "Change only the code, with a new migration in supabase/migrations; never edit an existing one, and keep row level security on" : "Change only the code (the schema and, if the project uses them, a migration)"}; do not touch the database itself. Use rigora_get_db_schema (table: "${t.name}") for the details. What I want to change:`,
+    `${t.source === "supabase" ? "Change only the code, with a new migration in supabase/migrations; never edit an existing one, and keep row level security on" : "Change only the code (the schema and, if the project uses them, a migration)"}; do not touch the database itself. Use nightdog_get_db_schema (table: "${t.name}") for the details. What I want to change:`,
   ].join("\n");
 const shortType = (f: Field) => (f.relationTo ? `→ ${f.relationTo[0]}${f.relationTo.length > 1 ? " …" : ""}` : f.type);
 
@@ -343,7 +343,7 @@ export function DatabasePage({ project, index, git, onLogin }: { project: Projec
               <Button onPress={showAll}>Show all tables</Button>
             </PanelState>
           ) : (
-            <PanelState title="No data model found" text="Rigora reads Payload collections, Prisma schemas (prisma/schema.prisma) and Supabase migrations (supabase/migrations). Add one and the diagram shows here." />
+            <PanelState title="No data model found" text="Nightdog reads Payload collections, Prisma schemas (prisma/schema.prisma) and Supabase migrations (supabase/migrations). Add one and the diagram shows here." />
           )}
         </Panel>
       ) : (
@@ -566,7 +566,7 @@ const TableLink = ({ name, current, onPick }: { name: string; current?: boolean;
 function AccessRules({ table, policies, changes, compareWith }: { table: DataTable; policies: Policy[]; changes: FieldChange[]; compareWith?: string }) {
   const state =
     table.rls === undefined
-      ? "Set by a do block or event trigger in the migrations, which Rigora cannot read."
+      ? "Set by a do block or event trigger in the migrations, which Nightdog cannot read."
       : !table.rls
         ? "Row level security is off."
         : policies.length

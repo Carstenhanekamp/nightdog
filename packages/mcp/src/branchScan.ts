@@ -1,7 +1,7 @@
-import { baseRef, readGit, runScanner, scannerPath, SCANNERS, type Exec, type Scanner } from "@rigora/adapters";
-import { writeJson } from "@rigora/core";
-import { cacheDir } from "@rigora/index";
-import type { BranchScan, Finding } from "@rigora/protocol";
+import { baseRef, readGit, runScanner, scannerPath, SCANNERS, type Exec, type Scanner } from "@nightdog/adapters";
+import { writeJson } from "@nightdog/core";
+import { cacheDir } from "@nightdog/index";
+import type { BranchScan, Finding } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

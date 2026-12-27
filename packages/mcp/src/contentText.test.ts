@@ -132,7 +132,7 @@ it.each([
   ["frontmatter that is no list of keys", "---\n{ title: a }\n---\nText\n"],
   ["a key that stands twice", "---\na: 1\na: 2\n---\nText\n"],
   ["TOML", '+++\ntitle = "a"\n+++\nText\n'],
-  ["a line like Rigora's own", "Text\n\n```\n<!-- mdx 1 -->\n```\n"],
+  ["a line like Nightdog's own", "Text\n\n```\n<!-- mdx 1 -->\n```\n"],
 ])("opens as plain text: %s", (_, text) => expect(parseFile(text, true)).toBeUndefined());
 
 // The lines that are not in the other text.

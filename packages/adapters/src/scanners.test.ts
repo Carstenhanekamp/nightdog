@@ -84,11 +84,11 @@ describe("installScanner", () => {
   const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
   const serve = (b: Buffer) => (async () => new Response(new Uint8Array(b))) as unknown as typeof fetch;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "rigora-tools-"));
-    process.env.RIGORA_TOOLS_DIR = dir;
+    dir = await mkdtemp(join(tmpdir(), "nightdog-tools-"));
+    process.env.NIGHTDOG_TOOLS_DIR = dir;
   });
   afterEach(async () => {
-    delete process.env.RIGORA_TOOLS_DIR;
+    delete process.env.NIGHTDOG_TOOLS_DIR;
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -109,7 +109,7 @@ describe("installScanner", () => {
     await installScanner("osv", { fetch: serve(bin), asset: { url: "https://example.test/osv-scanner", sha256: sha(bin), archive: false } });
     expect(await readFile(join(dir, "bin", exe("osv-scanner")), "utf8")).toBe("osv");
 
-    const src = await mkdtemp(join(tmpdir(), "rigora-src-"));
+    const src = await mkdtemp(join(tmpdir(), "nightdog-src-"));
     await writeFile(join(src, exe("gitleaks")), "gl");
     execFileSync("tar", ["-czf", join(src, "g.tar.gz"), "-C", src, exe("gitleaks")]);
     const archive = await readFile(join(src, "g.tar.gz"));

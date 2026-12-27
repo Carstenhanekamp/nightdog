@@ -1,5 +1,5 @@
-import { exampleNames, ghRun, type Run } from "@rigora/adapters";
-import type { HostTarget } from "@rigora/protocol";
+import { exampleNames, ghRun, type Run } from "@nightdog/adapters";
+import type { HostTarget } from "@nightdog/protocol";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -92,7 +92,7 @@ export async function applyStaging(root: string, plan: StagingPlan, choice: Stag
   // 2. Host target in the config.
   steps.push(
     await addEnvironment(root, { kind: "staging", target: choice.target, branch: choice.branch, ...(choice.url ? { url: choice.url } : {}) }).then(
-      (): StagingStep => ({ id: "target", label: "Hosting target", state: "done", detail: "saved in .rigora/config.json" }),
+      (): StagingStep => ({ id: "target", label: "Hosting target", state: "done", detail: "saved in .nightdog/config.json" }),
       (e): StagingStep => ({ id: "target", label: "Hosting target", state: "error", detail: (e as Error).message }),
     ),
   );

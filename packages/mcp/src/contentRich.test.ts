@@ -1,5 +1,5 @@
-import type { Http } from "@rigora/adapters";
-import type { Collection } from "@rigora/protocol";
+import type { Http } from "@nightdog/adapters";
+import type { Collection } from "@nightdog/protocol";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,7 +28,7 @@ const upload = { type: "upload", relationTo: "media", value: 5, version: 3 };
 const body = { root: { type: "root", direction: "ltr", format: "", indent: 0, version: 1, children: [text("Eerst."), upload, text("Daarna.")] } };
 
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), "rigora-rich-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-rich-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev -p 3006" } }));
   mkdirSync(join(root, "src", "collections"), { recursive: true });
   writeFileSync(join(root, "src", "collections", "Projects.ts"), `export const Projects = { slug: "projects", fields: [] };\n`);

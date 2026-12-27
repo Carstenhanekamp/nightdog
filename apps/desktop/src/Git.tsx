@@ -1,5 +1,5 @@
-import type { Ci, CiLog, Deployment, EnvKind, GitBranch, GitCommit, GitFile, GitOverview, GitPlaces, HostingOverview, HostTarget, Issue, Project, Who } from "@rigora/protocol";
-import { Badge, Button, Dialog, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
+import type { Ci, CiLog, Deployment, EnvKind, GitBranch, GitCommit, GitFile, GitOverview, GitPlaces, HostingOverview, HostTarget, Issue, Project, Who } from "@nightdog/protocol";
+import { Badge, Button, Dialog, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@nightdog/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { openUrl } from "./editor.ts";
 import { CiLogView, issuesPrompt, type LogLoad } from "./Issues.tsx";
@@ -7,7 +7,7 @@ import { useBusy } from "./running.ts";
 import { call } from "./sidecar.ts";
 import { isOffline, staleText } from "./states.ts";
 import { SendButton, TaskChip, taskOf, UpdateFolderButton, useTasks } from "./Tasks.tsx";
-import { promptData } from "@rigora/mcp/task-prompt";
+import { promptData } from "@nightdog/mcp/task-prompt";
 
 type Tasks = ReturnType<typeof useTasks>;
 
@@ -135,7 +135,7 @@ export function GitPage({ project, load, onRetry, onFetch }: { project: Project;
           {stale && !isOffline(stale.error) && <ErrorLine>Fetch failed: {stale.error}</ErrorLine>}
           <Places git={git} again={load} onChange={onRetry} />
           <Environments git={git} />
-          <Graph store={`rigora:git-hidden:${project.path}`} git={longer?.git ?? git} period={longer?.git ? period : "14"} onPeriod={setPeriod} picked={period} busy={!!longer?.busy} failed={longer?.error} project={project.name} tasks={tasks} />
+          <Graph store={`nightdog:git-hidden:${project.path}`} git={longer?.git ?? git} period={longer?.git ? period : "14"} onPeriod={setPeriod} picked={period} busy={!!longer?.busy} failed={longer?.error} project={project.name} tasks={tasks} />
           <Branches git={git} />
           {failing && <BuildFailed key={failing.name} b={failing} project={project.name} tasks={tasks} />}
         </div>
@@ -200,7 +200,7 @@ function Places({ git, again, onChange }: { git: GitOverview; again: unknown; on
                 </Button>
               ),
             )
-          : card("Production", undefined, "–", "Rigora cannot see what is live: your host does not tell GitHub")}
+          : card("Production", undefined, "–", "Nightdog cannot see what is live: your host does not tell GitHub")}
       </div>
       {failed && <ErrorLine>{failed}</ErrorLine>}
     </>

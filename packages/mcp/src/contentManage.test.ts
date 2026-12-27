@@ -1,5 +1,5 @@
-import type { Http } from "@rigora/adapters";
-import type { Collection } from "@rigora/protocol";
+import type { Http } from "@nightdog/adapters";
+import type { Collection } from "@nightdog/protocol";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ const secret = { email: "jij@example.com", password: "goed" };
 const at = "2026-12-01T10:00:00.000Z";
 
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), "rigora-manage-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-manage-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev -p 3007" } }));
   const calls: { method: string; url: URL; body?: any }[] = [];
   const http: Http = async (url, init) => {

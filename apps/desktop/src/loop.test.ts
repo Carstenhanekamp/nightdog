@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
-import type { CheckRow, ClaudeTask, Issue } from "@rigora/protocol";
-import { APPROVED, CHANGE, NO_ACCESS } from "@rigora/mcp/task-prompt";
+import type { CheckRow, ClaudeTask, Issue } from "@nightdog/protocol";
+import { APPROVED, CHANGE, NO_ACCESS } from "@nightdog/mcp/task-prompt";
 import { expect, it } from "vitest";
 import { nextStepOf, proofOf, solvesOf, stepsOf } from "./Fix.tsx";
-import { explain, hidesCode, needsYou } from "@rigora/mcp/issue-text";
+import { explain, hidesCode, needsYou } from "@nightdog/mcp/issue-text";
 import { issueOptions, issuesPrompt } from "./Issues.tsx";
 import { outcomeOf, outcomeText } from "./merged.ts";
 import { withLimits } from "./SendWindow.tsx";
@@ -50,7 +50,7 @@ it("keeps an issue with a ready fix or a plan from being sent twice", () => {
   expect(taskOf(load(task({ issues: ["git:ci-failed:main:abc1234"], state: "run" })), "git:ci-failed:next:def5678")).toBeUndefined();
 });
 
-it("says no longer detected only after Rigora looked", () => {
+it("says no longer detected only after Nightdog looked", () => {
   const checks: CheckRow[] = [{ id: "code", state: "ran", issues: 0, at: 50 }, { id: "domains", state: "ran", issues: 0, at: 200 }, { id: "osv", state: "failed", issues: 0, at: 200 }];
   const merged = (over: Partial<ClaudeTask>) => task({ state: "done", merged: "a", mergedAt: 100, ...over });
   const later = outcomeOf(merged({ issues: ["payload:secret:a", "scanner:osv:a"] }), [], checks);
@@ -78,12 +78,12 @@ it("shows where a task is, and never live on a guess", () => {
 
 it("always has one next step when the user is next, and gives the agent's part as a line (plan 0070)", () => {
   const next = (over: Partial<ClaudeTask>) => nextStepOf(task({ own: true, commit: "a", pr: "#1", ...over }));
-  expect(next({ id: "t1", state: "draft", note: "typecheck fails (a.ts:1) · 2 of 3 problems are still found" })).toMatchObject({ command: "Solve what rigora_check found on task t1, then call rigora_check again.", open: ["typecheck fails (a.ts:1)", "2 of 3 problems are still found"] });
+  expect(next({ id: "t1", state: "draft", note: "typecheck fails (a.ts:1) · 2 of 3 problems are still found" })).toMatchObject({ command: "Solve what nightdog_check found on task t1, then call nightdog_check again.", open: ["typecheck fails (a.ts:1)", "2 of 3 problems are still found"] });
   // An agent cannot give access to a repository.
   expect(next({ state: "draft", note: `lint fails · ${NO_ACCESS}` })).toMatchObject({ command: "gh auth login", open: ["lint fails", NO_ACCESS] });
-  expect(next({ state: "failed", note: "x" })?.command).toMatch(/failed\. Read it with rigora_task/);
+  expect(next({ state: "failed", note: "x" })?.command).toMatch(/failed\. Read it with nightdog_task/);
   expect(next({ state: "pr" })?.does).toBe("merge");
-  expect(next({ state: "pr", fresh: 1 })).toMatchObject({ command: expect.stringMatching(/^Call rigora_check/) }); // never merge what was not checked
+  expect(next({ state: "pr", fresh: 1 })).toMatchObject({ command: expect.stringMatching(/^Call nightdog_check/) }); // never merge what was not checked
   expect(next({ state: "pr", own: false, branch: "fix" })).toMatchObject({ title: "Read the pull request on GitHub, then merge it there" });
   expect([next({ state: "done" }), next({ state: "run" }), next({ state: "plan" }), next({ state: "done", merged: "a" }), next({ state: "stopped" })]).toEqual([undefined, undefined, undefined, undefined, undefined]);
 });

@@ -1,6 +1,6 @@
-import { sameHost, type Crawl, type Fetched } from "@rigora/checks";
+import { sameHost, type Crawl, type Fetched } from "@nightdog/checks";
 import { lookup } from "node:dns/promises";
-import type { FindSpeed } from "@rigora/protocol";
+import type { FindSpeed } from "@nightdog/protocol";
 
 // Vindbaarheid (plan 0020): fetches the live site like a crawler. Only GET requests to the site and PageSpeed Insights.
 
@@ -11,7 +11,7 @@ export interface Web {
 
 export const MAX_PAGES = 50;
 export const MAX_BODY = 2_000_000;
-const UA = "Mozilla/5.0 (compatible; Rigora)";
+const UA = "Mozilla/5.0 (compatible; Nightdog)";
 
 // Loopback, private, link-local and unique-local addresses: a redirect never goes there.
 export function isPrivate(ip: string): boolean {

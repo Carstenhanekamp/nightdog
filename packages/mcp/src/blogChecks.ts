@@ -1,4 +1,4 @@
-import type { BlogCheck, BlogFields } from "@rigora/protocol";
+import type { BlogCheck, BlogFields } from "@nightdog/protocol";
 
 // Page checks of a post (board Blog, "Zoekmachines en AI"), on its fields and Markdown body. No Node imports:
 // the writing view of Content runs these while the user types.

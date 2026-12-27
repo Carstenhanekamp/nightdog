@@ -9,7 +9,7 @@ const prList = readFileSync(join(import.meta.dirname, "..", "..", "..", "fixture
 
 // A small repo: main with two commits, a feature branch with one of yours and one by Claude Code.
 function repo() {
-  const dir = mkdtempSync(join(tmpdir(), "rigora-git-"));
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-git-"));
   let t = Math.floor(Date.now() / 1000) - 3600; // one commit per minute in the last hour, so the order is fixed
   const git = (...args: string[]) => {
     const date = `${(t += 60)} +0000`;
@@ -139,7 +139,7 @@ describe("git", () => {
 
   it("keeps unpushed commits on the default branch", async () => {
     const { dir, git } = repo();
-    const remote = mkdtempSync(join(tmpdir(), "rigora-remote-"));
+    const remote = mkdtempSync(join(tmpdir(), "nightdog-remote-"));
     execFileSync("git", ["init", "-q", "--bare", remote]);
     git("remote", "add", "origin", remote);
     git("push", "-q", "origin", "main");
@@ -160,7 +160,7 @@ describe("git", () => {
 
   it("shows the remote's commits when main is behind, or behind and ahead", async () => {
     const { dir, git } = repo();
-    const remote = mkdtempSync(join(tmpdir(), "rigora-remote-"));
+    const remote = mkdtempSync(join(tmpdir(), "nightdog-remote-"));
     execFileSync("git", ["init", "-q", "--bare", remote]);
     git("remote", "add", "origin", remote);
     writeFileSync(join(dir, "r.txt"), "remote");
@@ -180,7 +180,7 @@ describe("git", () => {
   });
 
   it("returns nothing outside a Git repo", async () => {
-    expect(await readGitOverview(mkdtempSync(join(tmpdir(), "rigora-nogit-")))).toBeUndefined();
+    expect(await readGitOverview(mkdtempSync(join(tmpdir(), "nightdog-nogit-")))).toBeUndefined();
   });
 
   it("joins pull requests and CI from GitHub", async () => {

@@ -1,4 +1,4 @@
-// Native menu bar on macOS (plan 0040, board MacMenubalk, decision 0063). macOS draws the bar; Rigora only
+// Native menu bar on macOS (plan 0040, board MacMenubalk, decision 0063). macOS draws the bar; Nightdog only
 // supplies the menus and their shortcuts. A click on one of our own items sends one `menu` event with the
 // item's id, and App.tsx (menu.ts) runs the same action as the shortcut or button. Windows and Linux keep
 // the window without a menu bar, with the shortcuts in JS.
@@ -51,18 +51,18 @@ pub mod mac {
             .build()?;
         let menu = MenuBuilder::new(app)
             .item(
-                &SubmenuBuilder::new(app, "Rigora")
-                    .about_with_text("About Rigora", None)
+                &SubmenuBuilder::new(app, "Nightdog")
+                    .about_with_text("About Nightdog", None)
                     .separator()
                     .item(&item("settings", "Settings…", "Cmd+,")?)
                     .separator()
                     .services_with_text("Services")
                     .separator()
-                    .hide_with_text("Hide Rigora")
+                    .hide_with_text("Hide Nightdog")
                     .hide_others_with_text("Hide Others")
                     .show_all_with_text("Show All")
                     .separator()
-                    .quit_with_text("Quit Rigora")
+                    .quit_with_text("Quit Nightdog")
                     .build()?,
             )
             .item(

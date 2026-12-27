@@ -1,5 +1,5 @@
-import type { AppFolder, ComponentInfo, GitOverview, IndexStatus, Issue, Memory, Project } from "@rigora/protocol";
-import { Button, Dialog, Palette, Panel, PanelSkeleton, PanelState, Sidebar, TopBar, type NavItem } from "@rigora/ui";
+import type { AppFolder, ComponentInfo, GitOverview, IndexStatus, Issue, Memory, Project } from "@nightdog/protocol";
+import { Button, Dialog, Palette, Panel, PanelSkeleton, PanelState, Sidebar, TopBar, type NavItem } from "@nightdog/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -15,7 +15,7 @@ import { isMac, matchShortcut, shortcutLabel, type ShortcutId } from "./shortcut
 import { runningText, useRunning } from "./running.ts";
 import { snapshotOf, useTraySync } from "./tray.ts";
 import { call, on } from "./sidecar.ts";
-import { keysOf } from "@rigora/mcp/task-prompt";
+import { keysOf } from "@nightdog/mcp/task-prompt";
 import { OpenTask, progress, TaskNews, useTasks } from "./Tasks.tsx";
 import { ComponentsPage, type ComponentsLoad } from "./Components.tsx";
 import { ContentPage } from "./Content.tsx";
@@ -224,7 +224,7 @@ function indexLine(index: IndexStatus | undefined, now: number, refresh: () => v
   if (index.state === "error") return { tone: "error", text: "Index failed", detail: "Click to try again", title: index.message, ...press } as const;
   const { files, indexedAt, changedAt } = index.summary;
   const detail = now - indexedAt < 10_000 ? "checked just now" : changedAt ? `changed ${ago(changedAt, now)}` : undefined;
-  if (partly) return { tone: "ok", text: "Partly read", detail: "not a Next.js project", title: "Rigora reads pages, components and data only in a Next.js project. Scans, Git and domains work. Click to reindex.", ...press } as const;
+  if (partly) return { tone: "ok", text: "Partly read", detail: "not a Next.js project", title: "Nightdog reads pages, components and data only in a Next.js project. Scans, Git and domains work. Click to reindex.", ...press } as const;
   return { tone: "ok", text: "Index up to date", detail, title: `${files.toLocaleString("en-GB")} ${files === 1 ? "file" : "files"}. Click to reindex.`, ...press } as const;
 }
 
@@ -234,7 +234,7 @@ export function App() {
   const [recent, setRecent] = useState(loadRecent);
   const [state, setState] = useState<State>({ status: "none" });
   // First run (plan 0039): no recent projects and the onboarding was never finished or skipped.
-  const [onboarding, setOnboarding] = useState<Step | undefined>(() => (recent.length === 0 && !localStorage.getItem("rigora.onboarded") ? 1 : undefined));
+  const [onboarding, setOnboarding] = useState<Step | undefined>(() => (recent.length === 0 && !localStorage.getItem("nightdog.onboarded") ? 1 : undefined));
   const [user, setUser] = useState<string>();
   const [index, setIndex] = useState<IndexStatus>();
   const opening = useRef(0);
@@ -505,7 +505,7 @@ export function App() {
     return (
       <>
         {chooseApp}
-        <Onboarding start={onboarding} state={state} index={index} onOpen={openProject} onDone={() => (localStorage.setItem("rigora.onboarded", "1"), setOnboarding(undefined), navigate("overview"))} />
+        <Onboarding start={onboarding} state={state} index={index} onOpen={openProject} onDone={() => (localStorage.setItem("nightdog.onboarded", "1"), setOnboarding(undefined), navigate("overview"))} />
       </>
     );
 

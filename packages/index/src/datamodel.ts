@@ -1,4 +1,4 @@
-import type { Collection, DataModel, DataTable, Field, FieldChange, Policy } from "@rigora/protocol";
+import type { Collection, DataModel, DataTable, Field, FieldChange, Policy } from "@nightdog/protocol";
 import { parseFile } from "./parse.ts";
 
 // Database (plans 0010 and 0072): Payload collections from the index, Prisma models and Supabase migrations, and the difference with another branch.

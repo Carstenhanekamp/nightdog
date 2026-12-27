@@ -1,8 +1,8 @@
-import { AI_PROVIDERS, askAi, BING_DAYS, BING_KEY, bingStats, crawlSite, domainOf, judgeAnswer, liveWeb, type Web } from "@rigora/adapters";
-import { buildReport, retitled, withKeywords, type SourceOf } from "@rigora/checks";
-import { readConfig, updateConfig, writeJson } from "@rigora/core";
-import { cacheDir, matchesRoute } from "@rigora/index";
-import type { AiAnswer, AiProvider, AiTestRun, BingStats, FindabilityOverview, FindabilityReport, FindIssue, StructureRoute } from "@rigora/protocol";
+import { AI_PROVIDERS, askAi, BING_DAYS, BING_KEY, bingStats, crawlSite, domainOf, judgeAnswer, liveWeb, type Web } from "@nightdog/adapters";
+import { buildReport, retitled, withKeywords, type SourceOf } from "@nightdog/checks";
+import { readConfig, updateConfig, writeJson } from "@nightdog/core";
+import { cacheDir, matchesRoute } from "@nightdog/index";
+import type { AiAnswer, AiProvider, AiTestRun, BingStats, FindabilityOverview, FindabilityReport, FindIssue, StructureRoute } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -311,19 +311,19 @@ export async function readBing(site: string, key: string, fetcher?: typeof fetch
   return stats;
 }
 
-// For rigora_findability: the key from the OS keychain, then the (cached) numbers; never throws.
+// For nightdog_findability: the key from the OS keychain, then the (cached) numbers; never throws.
 export async function bingLine(site: string, readKey: (name: string) => Promise<string | undefined>, fetcher?: typeof fetch): Promise<BingLine> {
   const key = await readKey(BING_KEY).catch(() => undefined);
   return key ? readBing(site, key, fetcher).catch((e: Error) => ({ state: "error" as const, message: e.message })) : undefined;
 }
 
-// undefined: no key on this computer (or Windows, where rigora mcp cannot read the keychain).
+// undefined: no key on this computer (or Windows, where nightdog mcp cannot read the keychain).
 export type BingLine = BingStats | { state: "error"; message: string } | undefined;
 const bingText = (b: BingLine) =>
   !b
     ? process.platform === "win32"
-      ? "Bing: not available in rigora mcp on Windows (it cannot read the keychain there); see the Findability screen."
-      : "Bing: no API key on this computer (set it in Rigora's Settings)."
+      ? "Bing: not available in nightdog mcp on Windows (it cannot read the keychain there); see the Findability screen."
+      : "Bing: no API key on this computer (set it in Nightdog's Settings)."
     : b.state === "error"
       ? `Bing: ${b.message}.`
       : b.state === "unverified"
@@ -342,7 +342,7 @@ const age = (at: number, now: number) => {
 };
 
 const AI_NAMES: Record<AiProvider, string> = { openai: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", anthropic: "Claude" };
-// The last test of the questions (decision 0031), read-only: tests run only on a click in Rigora.
+// The last test of the questions (decision 0031), read-only: tests run only on a click in Nightdog.
 function aiLine(run: AiTestRun, now: number): string {
   const all = run.results.flatMap((r) => r.answers).filter((a) => a && !a.error);
   const per = run.providers.map((p) => ((x) => `${AI_NAMES[p]} ${x.filter((a) => a.mentioned).length}/${x.length}`)(all.filter((a) => a.provider === p)));

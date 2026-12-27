@@ -1,6 +1,6 @@
-import { installOf, packageManager } from "@rigora/adapters";
-import { writeText } from "@rigora/core";
-import type { WorkflowOverview } from "@rigora/protocol";
+import { installOf, packageManager } from "@nightdog/adapters";
+import { writeText } from "@nightdog/core";
+import type { WorkflowOverview } from "@nightdog/protocol";
 import { existsSync } from "node:fs";
 import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
@@ -11,14 +11,14 @@ import { git } from "./verifyTask.ts";
 // The CI file (plan 0047): GitHub runs the project's own check scripts of Check and Test on every pull request.
 
 // GitHub only reads the repository's top folder. A project in a subfolder gets a file of its own there (decision 0079), so two apps never share one.
-export const ciPath = (folder: string) => [".github", "workflows", folder ? `rigora-${folder.replace(/[^\w.-]+/g, "-")}.yml` : "rigora.yml"];
+export const ciPath = (folder: string) => [".github", "workflows", folder ? `nightdog-${folder.replace(/[^\w.-]+/g, "-")}.yml` : "nightdog.yml"];
 async function repoOf(root: string): Promise<{ top: string; folder: string }> {
   const folder = await git(root, ["rev-parse", "--show-prefix"]).then((r) => r.stdout.replace(/\/?\r?\n$/, ""), () => ""); // always with /
   return { top: folder ? join(await realpath(root), ...folder.split("/").map(() => "..")) : root, folder };
 }
-const MARK = "# Made by Rigora";
-const COMMENT = "# From the checks of the Check and Test steps in .claude/skills. Rigora rewrites this file; change the steps instead.";
-const OLD_COMMENT = "# From the checks of the Checken and Testen steps in .claude/skills. Rigora rewrites this file; change the steps instead."; // before plan 0064
+const MARK = "# Made by Nightdog";
+const COMMENT = "# From the checks of the Check and Test steps in .claude/skills. Nightdog rewrites this file; change the steps instead.";
+const OLD_COMMENT = "# From the checks of the Checken and Testen steps in .claude/skills. Nightdog rewrites this file; change the steps instead."; // before plan 0064
 const SAFE = /^\w[\w:.-]*$/; // no leading dash (read as an option), no spaces or shell characters
 const q = JSON.stringify; // a JSON string is a valid double-quoted YAML scalar
 
@@ -51,7 +51,7 @@ export function ciYaml(i: CiInput): string {
   return [
     MARK,
     COMMENT,
-    `name: ${i.folder ? q(`rigora ${i.folder}`) : "rigora"}`,
+    `name: ${i.folder ? q(`nightdog ${i.folder}`) : "nightdog"}`,
     "",
     "on:",
     "  pull_request:",
@@ -95,15 +95,15 @@ export async function readCi(root: string, branch = "main"): Promise<WorkflowOve
   return { state, path: path.join("/"), ...(yaml ? { yaml } : {}) };
 }
 
-// Opslaan: only this one file, only when Rigora made it (or it is not there), and only the YAML the dialog showed. No commit (decision 0016).
+// Opslaan: only this one file, only when Nightdog made it (or it is not there), and only the YAML the dialog showed. No commit (decision 0016).
 export async function writeCi(root: string, branch: string, shown: string): Promise<void> {
   const ci = await readCi(root, branch);
-  if (ci.state === "foreign") throw new Error(`${ci.path} was not made by Rigora; Rigora does not overwrite it`);
+  if (ci.state === "foreign") throw new Error(`${ci.path} was not made by Nightdog; Nightdog does not overwrite it`);
   if (!ci.yaml) throw new Error("The Check and Test steps have no scripts from package.json");
   if (ci.yaml !== shown) throw new Error("The CI file has changed in the meantime; open it again");
   const { top, folder } = await repoOf(root);
   // A cloned repo can ship .github or .github/workflows as a link: never write outside the repository.
-  for (const d of [".github", join(".github", "workflows")]) if ((await lstat(join(top, d)).catch(() => undefined))?.isSymbolicLink()) throw new Error(`${d} is a link; Rigora does not write the CI file`);
+  for (const d of [".github", join(".github", "workflows")]) if ((await lstat(join(top, d)).catch(() => undefined))?.isSymbolicLink()) throw new Error(`${d} is a link; Nightdog does not write the CI file`);
   const file = join(top, ...ciPath(folder));
   await mkdir(dirname(file), { recursive: true });
   if (!(await realpath(dirname(file))).startsWith((await realpath(top)) + sep)) throw new Error("The CI file is outside the repository");

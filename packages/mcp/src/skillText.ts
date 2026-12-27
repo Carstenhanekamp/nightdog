@@ -1,4 +1,4 @@
-import type { WorkflowEditData, WorkflowStep } from "@rigora/protocol";
+import type { WorkflowEditData, WorkflowStep } from "@nightdog/protocol";
 
 // SKILL.md as fields and back (plan 0013). No Node imports: the edit screen uses it for its live preview.
 
@@ -139,7 +139,7 @@ export function templateSteps(catalog: WorkflowEditData["catalog"], kind: Templa
   const types = script("typecheck", "type-check", "check-types", "tsc");
   const build = t.build ? script("build") : [];
   return [
-    { folder: "design", name: "Design", when: "For every new feature, before any code is written", on: true, rules: ["Write a plan in .rigora/plans/ with the goal, screens, files and data model", "Reuse existing components; look them up with rigora_list_components", "Record real choices with rigora_log_decision", "Get the plan approved before you write code"], checks: [], approve: true, keep: keep() },
+    { folder: "design", name: "Design", when: "For every new feature, before any code is written", on: true, rules: ["Write a plan in .nightdog/plans/ with the goal, screens, files and data model", "Reuse existing components; look them up with nightdog_list_components", "Record real choices with nightdog_log_decision", "Get the plan approved before you write code"], checks: [], approve: true, keep: keep() },
     { folder: "build", name: "Build", when: "After an approved plan", on: true, rules: ["Make a branch of your own from main", "Commit in small steps with clear messages", "Update the step in the plan"], checks: [...(t.payloadTypes ? script("generate:types") : []), ...types], fail: "warn", approve: false, keep: keep() },
     { folder: "check", name: "Check", when: "After building, before anyone reviews the code", on: true, rules: ["Open a draft PR, so a preview is made", "Run the checks and the security scans", "Read the diff yourself before you offer it", ...(build.length ? [BUILD_RULE] : [])], checks: [...types, ...script("lint"), ...build, ...has("semgrep", "gitleaks", "osv", "security-review")], ...(build.length ? { fail: "warn" as const } : { fail: "fix" as const, tries: 3 }), approve: false, keep: keep() },
     { folder: "test", name: "Test", when: "After green checks, on the preview and on staging", on: true, rules: ["Run the unit tests", ...(t.e2e ? ["Run the e2e tests on staging"] : []), "Test the main flow by hand"], checks: [...script("test", "test:unit"), ...(t.e2e ? script("e2e", "test:e2e") : [])], fail: "fix", tries: 2, approve: false, keep: keep() },

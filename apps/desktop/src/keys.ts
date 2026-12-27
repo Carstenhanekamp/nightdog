@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 
 // The user's own API keys (plan 0027, decision 0029): per computer in the OS keychain, not per project.
-// The keychain names are the same as API_KEYS in @rigora/adapters; the MCP server reads them there.
+// The keychain names are the same as API_KEYS in @nightdog/adapters; the MCP server reads them there.
 export type KeyId = "pagespeed" | "bing" | "openai" | "gemini" | "perplexity" | "anthropic";
 
 export interface KeyService {
   id: KeyId;
   label: string;
-  purpose: string; // what Rigora uses it for, one short line
+  purpose: string; // what Nightdog uses it for, one short line
   keychain: string;
   console: { name: string; url: string };
   steps: string[]; // checked against each console on 2026-12-14
@@ -24,7 +24,7 @@ export const KEY_SERVICES: KeyService[] = [
     console: { name: "Google Cloud", url: "https://console.cloud.google.com/apis/library/pagespeedonline.googleapis.com" },
     steps: [
       "Sign in to the Google Cloud console with your Google account.",
-      "Open the project picker at the top and create a new project, for example ‘Rigora’.",
+      "Open the project picker at the top and create a new project, for example ‘Nightdog’.",
       "In ‘APIs & Services’ › ‘Library’, find the ‘PageSpeed Insights API’ and click ‘Enable’.",
       "Go to ‘APIs & Services’ › ‘Credentials’ and click ‘Create credentials’ › ‘API key’.",
       "Under ‘API restrictions’, choose only the ‘PageSpeed Insights API’ and create the key.",
@@ -59,7 +59,7 @@ export const KEY_SERVICES: KeyService[] = [
       "Sign in to the OpenAI Platform; the API is paid separately from ChatGPT Plus.",
       "Add credit to your account under ‘Settings’ › ‘Billing’.",
       "Open ‘API keys’ and click ‘Create new secret key’; the first time, OpenAI asks for your phone number.",
-      "Give the key a name, for example ‘Rigora’, and create it.",
+      "Give the key a name, for example ‘Nightdog’, and create it.",
       "Copy the key right away: it is shown only once.",
     ],
     paid: true,

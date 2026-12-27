@@ -1,4 +1,4 @@
-# Contributing to Rigora
+# Contributing to Nightdog
 
 Thanks for helping. A few rules keep the project healthy.
 

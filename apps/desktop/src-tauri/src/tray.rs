@@ -1,4 +1,4 @@
-// Rigora in the macOS menu bar (plan 0066, decision 0097). The main window sends what runs (`tray_state`); this
+// Nightdog in the macOS menu bar (plan 0066, decision 0097). The main window sends what runs (`tray_state`); this
 // sets the item's icon and title and passes the snapshot on to the panel, a small window of its own that is made
 // hidden at startup so a click shows it at once. macOS only, as the menu bar (decision 0063); elsewhere the
 // commands do nothing.
@@ -34,7 +34,7 @@ pub fn tray_hide(app: AppHandle) {
     let _ = app;
 }
 
-// Open Rigora, and with `menu` also run that menu action there (Claude tasks opens Issues).
+// Open Nightdog, and with `menu` also run that menu action there (Claude tasks opens Issues).
 #[tauri::command]
 pub fn tray_open(app: AppHandle, menu: Option<String>) {
     #[cfg(target_os = "macos")]
@@ -79,7 +79,7 @@ pub mod mac {
 
     pub fn install(app: &AppHandle) -> tauri::Result<()> {
         let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::default())
-            .title("Rigora activity")
+            .title("Nightdog activity")
             .inner_size(WIDTH, 120.0)
             .decorations(false)
             .transparent(true)
@@ -96,9 +96,9 @@ pub mod mac {
                 hide(&handle);
             }
         });
-        let icon = TrayIconBuilder::with_id("rigora")
+        let icon = TrayIconBuilder::with_id("nightdog")
             .icon_templated(ring(None))
-            .tooltip("Rigora")
+            .tooltip("Nightdog")
             .show_menu_on_left_click(false)
             .on_tray_icon_event(|tray, event| {
                 if let TrayIconEvent::Click { rect, button: MouseButton::Left, button_state: MouseButtonState::Down, .. } = event {

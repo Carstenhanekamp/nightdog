@@ -1,9 +1,9 @@
-import { findScripts, keyName, liveWeb, readDetails, readStats, VISITOR_PERIODS, type StatsGet, type Web } from "@rigora/adapters";
-import { readConfig, updateConfig } from "@rigora/core";
-import type { AnalyticsScript, VisitorDetails, VisitorsConfig, VisitorsOverview, VisitorsSite } from "@rigora/protocol";
+import { findScripts, keyName, liveWeb, readDetails, readStats, VISITOR_PERIODS, type StatsGet, type Web } from "@nightdog/adapters";
+import { readConfig, updateConfig } from "@nightdog/core";
+import type { AnalyticsScript, VisitorDetails, VisitorsConfig, VisitorsOverview, VisitorsSite } from "@nightdog/protocol";
 import { sitesOf } from "./findability.ts";
 
-// Visitors (plans 0021 and 0081): the user's own GoatCounter or Rybbit. Address and site ID in .rigora/config.json, the key never here.
+// Visitors (plans 0021 and 0081): the user's own GoatCounter or Rybbit. Address and site ID in .nightdog/config.json, the key never here.
 
 export const providerLabel: Record<AnalyticsScript["provider"], string> = {
   goatcounter: "GoatCounter",
@@ -82,11 +82,11 @@ const scriptLine = (scripts: AnalyticsScript[]) => (scripts.length ? `Tracking s
 
 // keyMissing: connected, but the key could not be read here.
 export function formatVisitors(o: VisitorsOverview, keyMissing = false, details?: VisitorDetails | null): string {
-  if (!o.config) return `Visitor stats not connected. ${scriptLine(o.scripts)} Connect GoatCounter or Rybbit on Rigora's Visitors screen.`;
+  if (!o.config) return `Visitor stats not connected. ${scriptLine(o.scripts)} Connect GoatCounter or Rybbit on Nightdog's Visitors screen.`;
   const goat = o.config.provider === "goatcounter";
   const head = `${goat ? "GoatCounter" : "Rybbit"} ${new URL(o.config.url).host}${goat ? "" : `, site ${o.config.site}`}`;
   if (o.error) return `${head}: ${o.error}.`;
-  if (!o.stats) return `${head}. ${keyMissing ? "The API key is not readable here (it stays in the OS keychain); open Visitors in Rigora." : "No numbers."} ${scriptLine(o.scripts)}`;
+  if (!o.stats) return `${head}. ${keyMissing ? "The API key is not readable here (it stays in the OS keychain); open Visitors in Nightdog." : "No numbers."} ${scriptLine(o.scripts)}`;
   const s = o.stats;
   const duration = s.duration ?? 0;
   return [

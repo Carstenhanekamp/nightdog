@@ -1,4 +1,4 @@
-import { Button } from "@rigora/ui";
+import { Button } from "@nightdog/ui";
 import { useEffect, useRef, useState } from "react";
 import { call } from "./sidecar.ts";
 
@@ -17,7 +17,7 @@ export function StartDevServer({ expected, onReady }: { expected: string; onRead
     try {
       const { url } = await call<{ url: string }>("devserver.open", { route: "/" });
       if (mine !== ticket.current) return;
-      if (new URL(url).origin !== new URL(expected).origin) setError(`The dev server runs on ${new URL(url).origin}; Rigora reads ${new URL(expected).origin}. Set the port in the dev script of package.json.`);
+      if (new URL(url).origin !== new URL(expected).origin) setError(`The dev server runs on ${new URL(url).origin}; Nightdog reads ${new URL(expected).origin}. Set the port in the dev script of package.json.`);
       else onReady();
     } catch (e) {
       if (mine === ticket.current) setError((e as Error).message);

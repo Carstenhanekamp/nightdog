@@ -22,7 +22,7 @@ function failAll(message: string) {
 }
 
 function start(): Promise<Child> {
-  const command = Command.sidecar("binaries/rigora");
+  const command = Command.sidecar("binaries/nightdog");
   command.stdout.on("data", (line: string) => {
     let msg: any;
     try {

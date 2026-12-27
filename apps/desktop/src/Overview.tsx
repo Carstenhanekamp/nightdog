@@ -1,5 +1,5 @@
-import type { EnvironmentConfig, EnvKind, GitOverview, IndexStatus, Issue, McpClient, McpOverview, MemoryItem, Project } from "@rigora/protocol";
-import { Badge, Button, PanelSkeleton, TopBar } from "@rigora/ui";
+import type { EnvironmentConfig, EnvKind, GitOverview, IndexStatus, Issue, McpClient, McpOverview, MemoryItem, Project } from "@nightdog/protocol";
+import { Badge, Button, PanelSkeleton, TopBar } from "@nightdog/ui";
 import { useEffect, useState } from "react";
 import { changeText } from "./activity.ts";
 import { openFile } from "./editor.ts";
@@ -10,7 +10,7 @@ import { areaLabel, PackagesButton, placeOf, SendIssues, SeverityIcon, type Issu
 import { profileLabel } from "./Mcp.tsx";
 import { call } from "./sidecar.ts";
 import { TaskChip, TasksCard, taskOf, useTasks } from "./Tasks.tsx";
-import { keysOf } from "@rigora/mcp/task-prompt";
+import { keysOf } from "@nightdog/mcp/task-prompt";
 
 const DAYS = 14;
 const CLAUDE = "#A855F7"; // data colour for Claude Code, as on the board

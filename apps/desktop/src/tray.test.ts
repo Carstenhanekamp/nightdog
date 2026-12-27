@@ -1,4 +1,4 @@
-import type { ClaudeTask } from "@rigora/protocol";
+import type { ClaudeTask } from "@nightdog/protocol";
 import { expect, it } from "vitest";
 import { cut, snapshotOf, trayTitle } from "./tray.ts";
 

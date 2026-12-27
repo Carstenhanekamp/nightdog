@@ -1,5 +1,5 @@
-import type { HostTarget } from "@rigora/protocol";
-import { Button, Dialog } from "@rigora/ui";
+import type { HostTarget } from "@nightdog/protocol";
+import { Button, Dialog } from "@nightdog/ui";
 import { useEffect, useState } from "react";
 import { call } from "./sidecar.ts";
 

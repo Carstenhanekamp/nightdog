@@ -1,4 +1,4 @@
-import type { NavItem, NavSection } from "@rigora/ui";
+import type { NavItem, NavSection } from "@nightdog/ui";
 
 // Section headings and order from the Main board. A new page goes in by adding its id here.
 const sections: { label: string; ids: string[] }[] = [

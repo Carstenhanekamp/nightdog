@@ -1,4 +1,4 @@
-import type { Memory, MemoryItem } from "@rigora/protocol";
+import type { Memory, MemoryItem } from "@nightdog/protocol";
 import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -74,8 +74,8 @@ export async function readMemory(root: string, handled: string[] = []): Promise<
   const agentsFile = join(root, "AGENTS.md");
   const agents = await Promise.all([readFile(agentsFile, "utf8"), stat(agentsFile)]).catch(() => undefined);
   const [decisions, plans, inbox] = await Promise.all([
-    readItems(join(root, ".rigora", "memory"), "decision", ".rigora/memory"),
-    readItems(join(root, ".rigora", "plans"), "plan", ".rigora/plans"),
+    readItems(join(root, ".nightdog", "memory"), "decision", ".nightdog/memory"),
+    readItems(join(root, ".nightdog", "plans"), "plan", ".nightdog/plans"),
     readItems(inboxDir(root), "inbox", ""),
   ]);
   const all = [
@@ -130,9 +130,9 @@ export const noteOf = (text: string) => {
 
 const dateOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-// NNNN-<slug>.md in .rigora/<folder> with a number one higher than the highest; returns the project path.
+// NNNN-<slug>.md in .nightdog/<folder> with a number one higher than the highest; returns the project path.
 async function writeNumbered(root: string, folder: "memory" | "plans", title: string, body: (n: string) => string): Promise<string> {
-  const dir = join(root, ".rigora", folder);
+  const dir = join(root, ".nightdog", folder);
   const slug = slugOf(title) || (folder === "memory" ? "decision" : "plan");
   // Two writers at once: the number is taken by whoever writes first, the other tries the next one.
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -142,17 +142,17 @@ async function writeNumbered(root: string, folder: "memory" | "plans", title: st
     try {
       await writeText(join(dir, file), body(n), true);
       // Another writer took the same number: give way and try again after a short random wait.
-      if ((await readdir(dir)).filter((f) => f.startsWith(`${n}-`)).length === 1) return `.rigora/${folder}/${file}`;
+      if ((await readdir(dir)).filter((f) => f.startsWith(`${n}-`)).length === 1) return `.nightdog/${folder}/${file}`;
       await rm(join(dir, file));
       await new Promise((r) => setTimeout(r, Math.random() * 30));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }
   }
-  throw new Error(`No free number found in .rigora/${folder}`);
+  throw new Error(`No free number found in .nightdog/${folder}`);
 }
 
-// Next decision, written by an AI tool through rigora_log_decision.
+// Next decision, written by an AI tool through nightdog_log_decision.
 export const logDecision = (root: string, d: { title: string; context: string; decision: string; consequences?: string }, today = new Date()): Promise<string> =>
   writeNumbered(root, "memory", d.title, (n) =>
     [`---`, `status: accepted`, `date: ${dateOf(today)}`, `---`, ``, `# ${n}: ${d.title.trim()}`, ``, `**Context.** ${d.context.trim()}`, ``, `**Decision.** ${d.decision.trim()}`, ...(d.consequences?.trim() ? [``, `**Consequences.** ${d.consequences.trim()}`] : []), ``].join("\n"),

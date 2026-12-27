@@ -1,12 +1,12 @@
 # Roadmap: first slices
 
-Each slice delivers data and adapter, MCP tool, screen and tests, and starts as a plan in `.rigora/plans/`. Numbers refer to the sections of the project document.
+Each slice delivers data and adapter, MCP tool, screen and tests, and starts as a plan in `.nightdog/plans/`. Numbers refer to the sections of the project document.
 
 ## MVP: foundation (macOS, own use, built locally)
 
 | # | Slice | Plan section | Canvas board |
 |---|---|---|---|
-| 0 | Skeleton: Tauri shell, sidecar with JSON-RPC, open a project, sidebar, empty Issues page, `rigora mcp` answers | 11.3 | Main, Login, Onboarding 1–4 |
+| 0 | Skeleton: Tauri shell, sidecar with JSON-RPC, open a project, sidebar, empty Issues page, `nightdog mcp` answers | 11.3 | Main, Login, Onboarding 1–4 |
 | 1 | Project index: watcher, ts-morph, Next.js routes, Payload collections, SQLite cache | 2.4 | none (data only) |
 | 2 | App structure | 3.1 | Structuur |
 | 3 | Components overview | 3.3 | Componenten |
@@ -25,7 +25,7 @@ Findability (5.1, 5.2), visitor stats (5.3), quick installer (4.4), blog editor 
 
 ## Later
 
-The paid agency edition, which lives in `rigora-cloud`.
+The paid agency edition, which lives in `nightdog-cloud`.
 
 ## Release track (parallel)
 

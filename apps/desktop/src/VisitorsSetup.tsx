@@ -1,5 +1,5 @@
-import type { PackagesOverview, VisitorsOverview, VisitorsSite } from "@rigora/protocol";
-import { Button, Dialog, ErrorLine } from "@rigora/ui";
+import type { PackagesOverview, VisitorsOverview, VisitorsSite } from "@nightdog/protocol";
+import { Button, Dialog, ErrorLine } from "@nightdog/ui";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { openUrl } from "./editor.ts";
 import { InstallDialog } from "./Recipes.tsx";

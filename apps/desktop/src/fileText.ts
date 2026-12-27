@@ -1,4 +1,4 @@
-import { fromMarkdown, toMarkdown } from "@rigora/adapters/lexical";
+import { fromMarkdown, toMarkdown } from "@nightdog/adapters/lexical";
 import { LEVELS } from "./richText.ts";
 
 // The text of a Markdown or MDX file for the rich text editor, and back (plan 0080, part 2). A paragraph the editor would write

@@ -50,11 +50,11 @@ build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4415853Z     ^[[90m140|^
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4416534Z     ^[[90m141|^[[39m   it("shows the remote's commits when main is behind, or behind and ah…
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4417211Z     ^[[90m   |^[[39m   ^[[31m^^[[39m
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4417927Z     ^[[90m142|^[[39m     ^[[35mconst^[[39m { dir^[[33m,^[[39m git } ^[[33m=^[[39m ^[[34mrepo^[[39m()^[[33m;^[[39m
-build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4419146Z     ^[[90m143|^[[39m     ^[[35mconst^[[39m remote ^[[33m=^[[39m ^[[34mmkdtempSync^[[39m(^[[34mjoin^[[39m(^[[34mtmpdir^[[39m()^[[33m,^[[39m ^[[32m"rigora-remote-"^[[39m))^[[33m;^[[39m
+build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4419146Z     ^[[90m143|^[[39m     ^[[35mconst^[[39m remote ^[[33m=^[[39m ^[[34mmkdtempSync^[[39m(^[[34mjoin^[[39m(^[[34mtmpdir^[[39m()^[[33m,^[[39m ^[[32m"nightdog-remote-"^[[39m))^[[33m;^[[39m
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4419903Z 
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4420280Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯^[[22m^[[39m
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4420622Z 
-build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4421280Z ^[[41m^[[1m FAIL ^[[22m^[[49m packages/mcp/src/index.test.ts^[[2m > ^[[22manswers rigora_project_info in four lines
+build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4421280Z ^[[41m^[[1m FAIL ^[[22m^[[49m packages/mcp/src/index.test.ts^[[2m > ^[[22manswers nightdog_project_info in four lines
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4422185Z ^[[31m^[[1mTestTimeoutError^[[22m: Test timed out in 5000ms.
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4423257Z If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".^[[39m
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4424254Z ^[[36m ^[[2m❯^[[22m packages/mcp/src/index.test.ts:^[[2m23:1^[[22m^[[39m
@@ -62,7 +62,7 @@ build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4469653Z     ^[[90m 21|^
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4469869Z 
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4470077Z     ^[[90m 22|^[[39m
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4532426Z ^[[2m Test Files ^[[22m ^[[1m^[[31m2 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m31 passed^[[39m^[[22m^[[90m (33)^[[39m
-build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4534327Z     ^[[90m 23|^[[39m ^[[34mit^[[39m(^[[32m"answers rigora_project_info in four lines"^[[39m^[[33m,^[[39m ^[[35masync^[[39m () ^[[33m=>^[[39m {
+build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4534327Z     ^[[90m 23|^[[39m ^[[34mit^[[39m(^[[32m"answers nightdog_project_info in four lines"^[[39m^[[33m,^[[39m ^[[35masync^[[39m () ^[[33m=>^[[39m {
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4538061Z ^[[2m      Tests ^[[22m ^[[1m^[[31m2 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m185 passed^[[39m^[[22m^[[2m | ^[[22m^[[33m2 skipped^[[39m^[[90m (189)^[[39m
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4538881Z     ^[[90m   |^[[39m ^[[31m^^[[39m
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.4539301Z ^[[2m   Start at ^[[22m 12:42:09
@@ -97,7 +97,7 @@ build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.9245999Z [command]"C:\Pr
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.9514326Z git version 2.56.1.windows.2
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.9567858Z Temporarily overriding HOME='D:\a\_temp\492bc145-361d-4532-b272-e2bb9c3d33b1' before making global git config changes
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.9568744Z Adding repository directory to the temporary git global config as a safe directory
-build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.9576447Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\rigora\rigora
+build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.9576447Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\nightdog\nightdog
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:37.9862589Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:38.0142197Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
 build (windows-latest)	UNKNOWN STEP	2026-12-14T12:42:38.4506890Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader

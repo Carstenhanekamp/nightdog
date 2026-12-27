@@ -1,4 +1,4 @@
-import type { FindBot } from "@rigora/protocol";
+import type { FindBot } from "@nightdog/protocol";
 
 // robots.txt as RFC 9309 reads it: groups of user-agents with allow and disallow rules; the longest match wins.
 export interface Robots {

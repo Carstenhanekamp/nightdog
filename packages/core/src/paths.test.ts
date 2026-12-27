@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { DataPath, PathHop } from "@rigora/protocol";
+import type { DataPath, PathHop } from "@nightdog/protocol";
 import { formatGap, formatMapSection, formatPath } from "./paths.ts";
 
 const hop = (kind: PathHop["kind"], name: string, side: PathHop["side"], extra: Partial<PathHop> = {}): PathHop => ({ kind, to: name, name, file: "f.ts", line: 3, side, ...extra });

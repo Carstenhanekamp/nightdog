@@ -1,12 +1,12 @@
-import type { Http } from "@rigora/adapters";
-import type { Collection } from "@rigora/protocol";
+import type { Http } from "@nightdog/adapters";
+import type { Collection } from "@nightdog/protocol";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { contentDraftAnswer, formatDoc, readContent } from "./content.ts";
 
-// Plan 0061: rigora_content_draft saves only a draft version, never live, never an account.
+// Plan 0061: nightdog_content_draft saves only a draft version, never live, never an account.
 const at = "2026-12-01T10:00:00.000Z";
 const collections: Collection[] = [
   { slug: "projects", file: "src/collections/Projects.ts", drafts: true, fields: [{ name: "title", type: "text" }, { name: "summary", type: "textarea" }, { name: "body", type: "richText" }] },
@@ -17,7 +17,7 @@ const collections: Collection[] = [
 const secret = { email: "jij@example.com", password: "goed" };
 
 function setup(body: unknown = { root: { type: "root", children: [{ type: "paragraph", children: [{ type: "text", text: "Al tekst" }] }] } }) {
-  const root = mkdtempSync(join(tmpdir(), "rigora-draft-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-draft-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev -p 3007" } }));
   mkdirSync(join(root, "src", "collections"), { recursive: true });
   writeFileSync(join(root, "src", "collections", "Events.ts"), `export const Events = { slug: "events", versions: { drafts: { schedulePublish: true } }, fields: [] };\n`);

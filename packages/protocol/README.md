@@ -1,6 +1,6 @@
-# @rigora/protocol
+# @nightdog/protocol
 
-API schemas and types shared by the desktop app, the server and anyone who wants to talk to a Rigora server.
+API schemas and types shared by the desktop app, the server and anyone who wants to talk to a Nightdog server.
 
 This package is licensed under MIT (see LICENSE), unlike the rest of the repository (AGPL-3.0-only), so other implementations can use it without copyleft questions.
 

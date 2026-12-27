@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Repo guard: keeps things out of this public AGPL repository that belong in the
-// private rigora-cloud repository. Runs locally (`pnpm guard`) and in CI.
+// private nightdog-cloud repository. Runs locally (`pnpm guard`) and in CI.
 // No dependencies, works on macOS, Windows and Linux.
 
 import { execFileSync } from "node:child_process";
@@ -45,11 +45,11 @@ function listFiles() {
 const files = listFiles().map((f) => f.split(sep).join("/"));
 
 // ---------------------------------------------------------------------------
-// 1. Paths that belong in rigora-cloud.
+// 1. Paths that belong in nightdog-cloud.
 
 const forbiddenPaths = [
-  [/^apps\/(web|website|site|marketing|account|accounts|billing|ops|admin)\//, "website, accounts, billing and cloud operations belong in rigora-cloud"],
-  [/^(infra|terraform|k8s|kubernetes|deploy\/cloud)\//, "cloud infrastructure belongs in rigora-cloud"],
+  [/^apps\/(web|website|site|marketing|account|accounts|billing|ops|admin)\//, "website, accounts, billing and cloud operations belong in nightdog-cloud"],
+  [/^(infra|terraform|k8s|kubernetes|deploy\/cloud)\//, "cloud infrastructure belongs in nightdog-cloud"],
   [/(^|\/)\.env(\.[^/]*)?$/, "never commit .env files; commit .env.example with placeholder values instead"],
   [/(^|\/)(id_rsa|id_ecdsa|id_ed25519)$/, "never commit private SSH keys"],
   [/\.(pem|p12|pfx|key|keystore|jks|mobileprovision)$/, "never commit keys or certificates"],
@@ -83,7 +83,7 @@ for (const file of files.filter((f) => f.endsWith("package.json"))) {
   }
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
     for (const name of Object.keys(pkg[field] ?? {})) {
-      if (forbiddenNpm.some((p) => p.test(name))) report(file, `payment package "${name}" belongs in rigora-cloud`);
+      if (forbiddenNpm.some((p) => p.test(name))) report(file, `payment package "${name}" belongs in nightdog-cloud`);
     }
   }
 }
@@ -92,7 +92,7 @@ for (const file of files.filter((f) => f.endsWith("Cargo.toml"))) {
   const text = readFileSync(join(root, file), "utf8");
   for (const line of text.split(/\r?\n/)) {
     const name = line.match(/^\s*([A-Za-z0-9_-]+)\s*=/)?.[1];
-    if (name && forbiddenCrates.some((p) => p.test(name))) report(file, `payment crate "${name}" belongs in rigora-cloud`);
+    if (name && forbiddenCrates.some((p) => p.test(name))) report(file, `payment crate "${name}" belongs in nightdog-cloud`);
   }
 }
 
@@ -103,7 +103,7 @@ const codeExt = /\.(ts|tsx|js|jsx|mjs|cjs|rs|json|toml|ya?ml|css|html|sh|ps1)$/;
 const codeDirs = /^(apps|packages|recipes|fixtures|scripts|\.github)\//;
 const selfFile = "scripts/guard.mjs";
 const contentRules = [
-  [/rigora-cloud|@rigora-cloud\//, "this repo never references rigora-cloud (one direction only)"],
+  [/(nightdog|rigora)-cloud/, "this repo never references nightdog-cloud (one direction only)"],
   [/\b(sk|rk)_live_[0-9A-Za-z]{10,}/, "live payment secret key"],
   [/\bwhsec_[0-9A-Za-z]{10,}/, "payment webhook secret"],
   [/-----BEGIN (RSA |EC |OPENSSH |)PRIVATE KEY-----/, "private key"],

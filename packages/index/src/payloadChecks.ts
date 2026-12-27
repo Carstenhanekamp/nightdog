@@ -1,4 +1,4 @@
-import type { Field, Issue } from "@rigora/protocol";
+import type { Field, Issue } from "@nightdog/protocol";
 import { Node, Project, SyntaxKind, type ObjectLiteralExpression, type SourceFile } from "ts-morph";
 import { arrayProp, configObjects, fieldsOf, stringProp } from "./parse.ts";
 

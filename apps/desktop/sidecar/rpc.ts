@@ -1,17 +1,17 @@
-import { baseRef, cachedRun, changedFiles, cloneRepo, createBranch, fetchedAt, fetchRemote, GhMissing, ghRun, GIT_PERIODS, installScanner, liveNet, liveWeb, readBranchDiff, readCiLog, readCommitDiff, readCommitFiles, readGit, readGitOverview, SCANNERS, scannerPath, secretOf, testKey, updateFolder } from "@rigora/adapters";
-import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inboxKey, isInside, newMemoryFile, noteOf, readConfig, readGitUser, readIgnored, readMemory, readProject, setIgnored, withIgnored, withLoad, writeJson, writeText } from "@rigora/core";
-import { cacheDir, ProjectIndex } from "@rigora/index";
-import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@rigora/mcp";
-import { createDraft, readTemplates } from "@rigora/mcp";
-import { contentTargets, deleteRecord, duplicateRecord, findLive, linkLive, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "@rigora/mcp";
-import { createContentFile, readContentFile, readContentFiles, saveContentFile } from "@rigora/mcp";
-import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "@rigora/mcp";
-import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, testAi } from "@rigora/mcp";
-import { connectVisitors, disconnectVisitors, readVisitorDetails, readVisitors, readVisitorsSite } from "@rigora/mcp";
-import { addRecipe, installRecipe, readPackages, retryExec } from "@rigora/mcp";
-import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
-import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, syncAgents, updateMcpConfig } from "@rigora/mcp";
-import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@rigora/protocol";
+import { baseRef, cachedRun, changedFiles, cloneRepo, createBranch, fetchedAt, fetchRemote, GhMissing, ghRun, GIT_PERIODS, installScanner, liveNet, liveWeb, readBranchDiff, readCiLog, readCommitDiff, readCommitFiles, readGit, readGitOverview, SCANNERS, scannerPath, secretOf, testKey, updateFolder } from "@nightdog/adapters";
+import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inboxKey, isInside, newMemoryFile, noteOf, readConfig, readGitUser, readIgnored, readMemory, readProject, setIgnored, withIgnored, withLoad, writeJson, writeText } from "@nightdog/core";
+import { cacheDir, ProjectIndex } from "@nightdog/index";
+import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@nightdog/mcp";
+import { createDraft, readTemplates } from "@nightdog/mcp";
+import { contentTargets, deleteRecord, duplicateRecord, findLive, linkLive, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "@nightdog/mcp";
+import { createContentFile, readContentFile, readContentFiles, saveContentFile } from "@nightdog/mcp";
+import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "@nightdog/mcp";
+import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, testAi } from "@nightdog/mcp";
+import { connectVisitors, disconnectVisitors, readVisitorDetails, readVisitors, readVisitorsSite } from "@nightdog/mcp";
+import { addRecipe, installRecipe, readPackages, retryExec } from "@nightdog/mcp";
+import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@nightdog/mcp";
+import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, syncAgents, updateMcpConfig } from "@nightdog/mcp";
+import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@nightdog/protocol";
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import { activityOf, begin, LONG, once, onActivity } from "./activity.ts";
@@ -301,7 +301,7 @@ const methods: Record<string, Handler> = {
     if (!root || !index) return null;
     return (await project(root, index)).issues;
   },
-  // Checks (plan 0068): what Rigora could check and what it did.
+  // Checks (plan 0068): what Nightdog could check and what it did.
   "checks.get": async () => {
     if (!root || !index) return null;
     const [dir, indexedAt] = [root, index.indexedAt];
@@ -309,7 +309,7 @@ const methods: Record<string, Handler> = {
   },
   // The lines around an issue, for its open row: only a text file inside the project.
   "file.lines": async (params) => readLines(projectRoot(), String(params?.file ?? ""), Number(params?.line)),
-  // Tasks (plan 0029, plan 0070): the user's agent opens and reports them through rigora_task; the app shows, stops and merges.
+  // Tasks (plan 0029, plan 0070): the user's agent opens and reports them through nightdog_task; the app shows, stops and merges.
   "tasks.get": async (_params, notify) => {
     if (!root) return [];
     const tasks = await readTasks(root);
@@ -342,7 +342,7 @@ const methods: Record<string, Handler> = {
   // Scans on any branch (plan 0070, step 6): clean copies of the branch and its base, compared.
   "branch.scanned": async (params) => (root ? ((await readBranchScan(projectRoot(), String(params?.branch ?? ""))) ?? null) : null),
   "branch.scan": async (params) => scanBranch(projectRoot(), String(params?.branch ?? "")),
-  // Apply fix (plan 0070, step 5): the row is looked up here, so only a package Rigora found can be updated.
+  // Apply fix (plan 0070, step 5): the row is looked up here, so only a package Nightdog found can be updated.
   "packages.fix": async (params) => {
     if (!root || !index) throw new Error("No project");
     const row = (await project(root, index)).issues.find((i) => i.key === String(params?.key ?? ""));
@@ -362,7 +362,7 @@ const methods: Record<string, Handler> = {
     await setIgnored(root, keys, params?.ignored !== false, typeof params?.reason === "string" ? params.reason : undefined);
     return true;
   },
-  // Decisions are the Markdown files in .rigora/memory; the memory slice reads them in full.
+  // Decisions are the Markdown files in .nightdog/memory; the memory slice reads them in full.
   "git.files": async (params) => (root ? readCommitFiles(root, String(params?.hash ?? "")) : []),
   "git.diff": async (params) => readCommitDiff(projectRoot(), String(params?.hash ?? "")),
   "git.branch": async (params) => {
@@ -620,7 +620,7 @@ const methods: Record<string, Handler> = {
     return readSteps(dir);
   },
   "security.get": async () => (root ? { ...(await readSecurity(root)), ignored: (await readIgnored(root)).map((i) => i.key) } : null),
-  // Plan 0032: installs one scanner into Rigora's tools folder, on the user's click.
+  // Plan 0032: installs one scanner into Nightdog's tools folder, on the user's click.
   // Install and scan (plan 0068): what is missing, then every scanner. One that cannot be installed does not stop the others.
   "security.setup": async (_params, notify) => {
     const dir = projectRoot();
@@ -674,7 +674,7 @@ const methods: Record<string, Handler> = {
     await removeEnvironment(dir, params?.kind);
     return readHosting(dir, (await readGitOverview(dir, gh).catch(() => undefined))?.defaultBranch, gh);
   },
-  // Verhuizen (plan 0016): each change is the user's click; Rigora only keeps the checklist and reads DNS.
+  // Verhuizen (plan 0016): each change is the user's click; Nightdog only keeps the checklist and reads DNS.
   "hosting.moveStart": async (params) => {
     const dir = projectRoot();
     const branch = (await readGitOverview(dir, gh).catch(() => undefined))?.defaultBranch;
@@ -720,7 +720,7 @@ const methods: Record<string, Handler> = {
     return installRecipe(dir, String(params?.id ?? ""), String(params?.key ?? ""), await routesOf(dir));
   },
   "packages.retry": async (params) => retryExec(projectRoot(), String(params?.id ?? "")),
-  // Eigen recept toevoegen (plan 0044): a starter file in .rigora/recipes/, never over an existing one; returns its path.
+  // Eigen recept toevoegen (plan 0044): a starter file in .nightdog/recipes/, never over an existing one; returns its path.
   "packages.add": async (params) => addRecipe(projectRoot(), params ?? {}),
   "mcp.get": async () => (root ? readMcpOverview(root) : null),
   "mcp.tools": async () => (root ? readMcpTools(root) : null),

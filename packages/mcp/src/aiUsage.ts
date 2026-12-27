@@ -1,5 +1,5 @@
-import { writeJson } from "@rigora/core";
-import { cacheDir } from "@rigora/index";
+import { writeJson } from "@nightdog/core";
+import { cacheDir } from "@nightdog/index";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 

@@ -1,4 +1,4 @@
-import { Button, PanelState } from "@rigora/ui";
+import { Button, PanelState } from "@nightdog/ui";
 import { useEffect, useRef, useState } from "react";
 import { call, on } from "./sidecar.ts";
 

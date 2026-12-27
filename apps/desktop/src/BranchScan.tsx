@@ -1,11 +1,11 @@
-import type { BranchScan, Finding, GitOverview } from "@rigora/protocol";
-import { Badge, Button, ErrorLine, PanelSkeleton } from "@rigora/ui";
+import type { BranchScan, Finding, GitOverview } from "@nightdog/protocol";
+import { Badge, Button, ErrorLine, PanelSkeleton } from "@nightdog/ui";
 import { useEffect, useState } from "react";
 import { ago } from "./Git.tsx";
 import { card, mono, sub } from "./parts.tsx";
 import { call } from "./sidecar.ts";
 
-// Scans on any branch (plan 0070, step 6), on Issues and Security: pick a branch, Rigora scans a clean copy of it and of its base.
+// Scans on any branch (plan 0070, step 6), on Issues and Security: pick a branch, Nightdog scans a clean copy of it and of its base.
 const select = "h-(--size-input) max-w-56 rounded-(--radius-sm) border border-line bg-bg px-2 text-fg outline-none focus:ring-2 focus:ring-accent-4";
 const placeOf = (f: Finding) => [f.file && (f.line ? `${f.file}:${f.line}` : f.file), f.package].filter(Boolean).join(" · ");
 

@@ -1,4 +1,4 @@
-import type { AiAnswer, AiProvider } from "@rigora/protocol";
+import type { AiAnswer, AiProvider } from "@nightdog/protocol";
 import { readCapped } from "./crawl.ts";
 import { apexOf, domainOf } from "./domains.ts";
 

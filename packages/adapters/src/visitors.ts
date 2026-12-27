@@ -1,4 +1,4 @@
-import type { AnalyticsScript, VisitorCount, VisitorDetails, VisitorsConfig, VisitorStats } from "@rigora/protocol";
+import type { AnalyticsScript, VisitorCount, VisitorDetails, VisitorsConfig, VisitorStats } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -169,13 +169,13 @@ export async function findScripts(root: string, files: readonly string[]): Promi
   return found;
 }
 
-// For `rigora mcp`, which runs without the app: the OS's own tool reads the entry the app wrote (decision 0022).
+// For `nightdog mcp`, which runs without the app: the OS's own tool reads the entry the app wrote (decision 0022).
 export type Exec = (file: string, args: string[]) => Promise<string>;
 const liveExec: Exec = (file, args) => promisify(execFile)(file, args, { timeout: 30_000 }).then((r) => r.stdout);
 export async function readKeychain(name: string, exec: Exec = liveExec, platform = process.platform): Promise<string | undefined> {
   const read = async (account: string) => {
     const cmd: [string, string[]] | undefined =
-      platform === "darwin" ? ["security", ["find-generic-password", "-s", "rigora", "-a", account, "-w"]] : platform === "linux" ? ["secret-tool", ["lookup", "service", "rigora", "username", account]] : undefined;
+      platform === "darwin" ? ["security", ["find-generic-password", "-s", "nightdog", "-a", account, "-w"]] : platform === "linux" ? ["secret-tool", ["lookup", "service", "nightdog", "username", account]] : undefined;
     return cmd && ((await exec(...cmd).catch(() => "")).trim() || undefined);
   };
   // shortcut: Windows has no built-in reader for Credential Manager; the MCP tool answers without numbers there.

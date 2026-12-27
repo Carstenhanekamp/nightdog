@@ -45,7 +45,7 @@ describe("repoUrl and repoName", () => {
 });
 
 describe("cloneRepo", () => {
-  const dir = mkdtempSync(join(tmpdir(), "rigora-clone-"));
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-clone-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "pipe" });
   // A bare repository with one commit stands in for GitHub.
@@ -90,7 +90,7 @@ describe("cloneRepo", () => {
 });
 
 describe("updateFolder and readBranchDiff", () => {
-  const dir = mkdtempSync(join(tmpdir(), "rigora-update-"));
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-update-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" }).toString().trim();
   const commit = (cwd: string, name: string, text = name) => (writeFileSync(join(cwd, name), text), git(cwd, "add", "."), git(cwd, "commit", "-qm", name));
@@ -165,7 +165,7 @@ describe("updateFolder and readBranchDiff", () => {
 });
 
 describe("readGit's default branch", () => {
-  const dir = mkdtempSync(join(tmpdir(), "rigora-base-"));
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-base-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" }).toString().trim();
   // GitHub's default was "old" when the folder was cloned, and is "development" now.
@@ -187,10 +187,10 @@ describe("readGit's default branch", () => {
   });
 
   it("takes the base a project names, when that branch exists", async () => {
-    mkdirSync(join(folder, ".rigora"));
-    writeFileSync(join(folder, ".rigora", "config.json"), '{"base":"old"}');
+    mkdirSync(join(folder, ".nightdog"));
+    writeFileSync(join(folder, ".nightdog", "config.json"), '{"base":"old"}');
     expect((await readGit(folder))?.defaultBranch).toBe("old");
-    writeFileSync(join(folder, ".rigora", "config.json"), '{"base":"gone"}');
+    writeFileSync(join(folder, ".nightdog", "config.json"), '{"base":"gone"}');
     expect((await readGit(folder))?.defaultBranch).toBe("development");
   });
 });

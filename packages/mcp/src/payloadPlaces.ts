@@ -1,6 +1,6 @@
-import { apexOf, devUrl, missingCollections, publicHost, targetFromFiles, type Http } from "@rigora/adapters";
-import { updateConfig } from "@rigora/core";
-import type { Collection, ContentTarget } from "@rigora/protocol";
+import { apexOf, devUrl, missingCollections, publicHost, targetFromFiles, type Http } from "@nightdog/adapters";
+import { updateConfig } from "@nightdog/core";
+import type { Collection, ContentTarget } from "@nightdog/protocol";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { sitesOf } from "./findability.ts";

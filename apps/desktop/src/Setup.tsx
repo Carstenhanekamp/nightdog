@@ -1,6 +1,6 @@
-import type { PackagesOverview, Project, RecipeStatus, WorkflowOverview } from "@rigora/protocol";
-import { Badge, Button, Dialog, ErrorLine, PanelSkeleton, PanelState, TopBar } from "@rigora/ui";
-import { stepOfSkill } from "@rigora/mcp/skill-text";
+import type { PackagesOverview, Project, RecipeStatus, WorkflowOverview } from "@nightdog/protocol";
+import { Badge, Button, Dialog, ErrorLine, PanelSkeleton, PanelState, TopBar } from "@nightdog/ui";
+import { stepOfSkill } from "@nightdog/mcp/skill-text";
 import { type ReactNode, useEffect, useState } from "react";
 import { Card } from "./Findability.tsx";
 import { AddDialog, InstallDialog, RecipeDialog } from "./Recipes.tsx";
@@ -10,7 +10,7 @@ type Load<T> = { state: "loading" } | { state: "ready"; data: T } | { state: "er
 
 const mono = "font-(family-name:--font-mono)";
 const agentsLabel = { synced: "In sync", outdated: "Outdated", missing: "Missing" } as const;
-const ciLabel = { synced: "In sync", differs: "Differs", missing: "Missing", foreign: "Not from Rigora" } as const;
+const ciLabel = { synced: "In sync", differs: "Differs", missing: "Missing", foreign: "Not from Nightdog" } as const;
 
 function useLoad<T>(method: string) {
   const [load, setLoad] = useState<Load<T>>({ state: "loading" });
@@ -185,7 +185,7 @@ export function SetupPage({ project, onEdit, onChange }: { project: Project; onE
         <Dialog title={ciTitle!} isOpen={ciOpen} isBusy={busy === "ci"} onClose={() => (setFailed(undefined), setCiOpen(false))}>
           <p className={`mt-2 mb-0 text-(length:--text-sm) text-fg-2 ${mono}`}>{d.ci.path}</p>
           <pre className={`m-0 mt-2 max-h-[50vh] overflow-auto rounded-(--radius-sm) bg-surface p-2 text-(length:--text-xs) ${mono}`}>{d.ci.yaml}</pre>
-          {d.ci.state === "foreign" && <p className="mt-2 mb-0 text-fg-2">Rigora did not create this file. Rigora does not overwrite it.</p>}
+          {d.ci.state === "foreign" && <p className="mt-2 mb-0 text-fg-2">Nightdog did not create this file. Nightdog does not overwrite it.</p>}
           {failed && <ErrorLine className="mt-2">{failed}</ErrorLine>}
           <div className="mt-5 flex justify-end gap-2">
             <Button isDisabled={busy === "ci"} onPress={() => (setFailed(undefined), setCiOpen(false))}>

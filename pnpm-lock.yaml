@@ -35,22 +35,22 @@ importers:
       '@lexical/selection':
         specifier: 0.54.0
         version: 0.54.0(typescript@7.0.2)
-      '@rigora/adapters':
+      '@nightdog/adapters':
         specifier: workspace:*
         version: link:../../packages/adapters
-      '@rigora/core':
+      '@nightdog/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@rigora/index':
+      '@nightdog/index':
         specifier: workspace:*
         version: link:../../packages/index
-      '@rigora/mcp':
+      '@nightdog/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
-      '@rigora/protocol':
+      '@nightdog/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@rigora/ui':
+      '@nightdog/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tauri-apps/api':
@@ -105,28 +105,28 @@ importers:
 
   packages/adapters:
     dependencies:
-      '@rigora/checks':
+      '@nightdog/checks':
         specifier: workspace:*
         version: link:../checks
-      '@rigora/protocol':
+      '@nightdog/protocol':
         specifier: workspace:*
         version: link:../protocol
 
   packages/checks:
     dependencies:
-      '@rigora/protocol':
+      '@nightdog/protocol':
         specifier: workspace:*
         version: link:../protocol
 
   packages/core:
     dependencies:
-      '@rigora/protocol':
+      '@nightdog/protocol':
         specifier: workspace:*
         version: link:../protocol
 
   packages/index:
     dependencies:
-      '@rigora/protocol':
+      '@nightdog/protocol':
         specifier: workspace:*
         version: link:../protocol
       ignore:
@@ -144,19 +144,19 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
-      '@rigora/adapters':
+      '@nightdog/adapters':
         specifier: workspace:*
         version: link:../adapters
-      '@rigora/checks':
+      '@nightdog/checks':
         specifier: workspace:*
         version: link:../checks
-      '@rigora/core':
+      '@nightdog/core':
         specifier: workspace:*
         version: link:../core
-      '@rigora/index':
+      '@nightdog/index':
         specifier: workspace:*
         version: link:../index
-      '@rigora/protocol':
+      '@nightdog/protocol':
         specifier: workspace:*
         version: link:../protocol
       zod:

@@ -1,6 +1,6 @@
-import { prismaPath, schemaFilesAt, supabasePath } from "@rigora/adapters";
-import { accessOf, diffTables, parsePrisma, parseSupabase, payloadTables, payloadTablesOf } from "@rigora/index";
-import type { Collection, DataModel, DataTable, Field, Policy } from "@rigora/protocol";
+import { prismaPath, schemaFilesAt, supabasePath } from "@nightdog/adapters";
+import { accessOf, diffTables, parsePrisma, parseSupabase, payloadTables, payloadTablesOf } from "@nightdog/index";
+import type { Collection, DataModel, DataTable, Field, Policy } from "@nightdog/protocol";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 

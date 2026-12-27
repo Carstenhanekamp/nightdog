@@ -1,5 +1,5 @@
-import type { IndexStatus, McpClientId, McpProfile, SecurityOverview } from "@rigora/protocol";
-import { Badge, Button, PanelSkeleton, Segmented } from "@rigora/ui";
+import type { IndexStatus, McpClientId, McpProfile, SecurityOverview } from "@nightdog/protocol";
+import { Badge, Button, PanelSkeleton, Segmented } from "@nightdog/ui";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { State } from "./App.tsx";
@@ -127,7 +127,7 @@ function Choice({ title, text, on, disabled, icon, badge }: { title: string; tex
 // Decisions 0061 and 0113: only Local works; Self-hosted waits for the server sync, Cloud is named but lives in another repo.
 function StartStep() {
   return (
-    <Card title="Welcome to Rigora" text="Choose how you work.">
+    <Card title="Welcome to Nightdog" text="Choose how you work.">
       <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
         <li>
           <Choice
@@ -162,7 +162,7 @@ function StartStep() {
             disabled
             badge="Soon"
             title="Cloud"
-            text="Rigora runs it for you. Nothing to host, also for teams."
+            text="Nightdog runs it for you. Nothing to host, also for teams."
             icon={
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5.5 16a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.6 1.47A3.25 3.25 0 0 1 15 16Z" />
@@ -297,7 +297,7 @@ function ToolsStep() {
   const mcp = load.state === "ready" ? load.mcp : undefined;
   const connected = mcp?.clients.filter((c) => c.state === "connected").length ?? 0;
   return (
-    <Card title="Connect AI tools" text="Rigora adds the MCP server to the config of each tool you connect.">
+    <Card title="Connect AI tools" text="Nightdog adds the MCP server to the config of each tool you connect.">
       {load.state === "loading" ? (
         <PanelSkeleton />
       ) : !mcp ? (
@@ -388,7 +388,7 @@ function IndexStep({ state, index }: { state: State; index?: IndexStatus }) {
     ...(project?.payload ? [{ name: "Payload collections", meta: ready ? `${ready.collections} ${ready.collections === 1 ? "collection" : "collections"}` : "waiting", done: !!ready, running: false }] : []),
   ];
   return (
-    <Card title="Index project" text="Rigora reads all your code once. After that it only tracks changes.">
+    <Card title="Index project" text="Nightdog reads all your code once. After that it only tracks changes.">
       {index?.state === "error" || state.status === "error" ? (
         <div role="alert" className="text-error-fg">
           {index?.state === "error" ? index.message : state.status === "error" ? state.message : ""}

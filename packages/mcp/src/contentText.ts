@@ -1,6 +1,6 @@
-import type { ContentFileField } from "@rigora/protocol";
+import type { ContentFileField } from "@nightdog/protocol";
 
-// A Markdown or MDX file as fields and text, and back (plan 0080, part 2). Everything Rigora does not understand stays as it was
+// A Markdown or MDX file as fields and text, and back (plan 0080, part 2). Everything Nightdog does not understand stays as it was
 // written: a field is replaced in its own lines, and MDX leaves the text as a `<!-- mdx 1 -->` line. No Node imports.
 
 type Value = ContentFileField["value"];
@@ -179,7 +179,7 @@ function entryOf(lines: string[], eol: string): Entry {
   return { raw, key, quote: items[0].quote, field: { name, type: "list", value: items.map((i) => i.value) }, set };
 }
 
-// undefined: not the simple `key: value` form Rigora can edit.
+// undefined: not the simple `key: value` form Nightdog can edit.
 function entriesOf(text: string, eol: string): Entry[] | undefined {
   const groups: string[][] = [];
   const loose: string[] = [];
@@ -370,7 +370,7 @@ function fillMdx(view: string, kept: string[]): string {
 
 const startBlank = (s: string) => /^(?:[ \t]*\r?\n)*/.exec(s)![0];
 
-// undefined: Rigora cannot take this file apart and put it together again unchanged, so it opens as plain text.
+// undefined: Nightdog cannot take this file apart and put it together again unchanged, so it opens as plain text.
 export function parseFile(text: string, isMdx: boolean): Parsed | undefined {
   const eol = eolOf(text);
   const head = HEAD.exec(text);

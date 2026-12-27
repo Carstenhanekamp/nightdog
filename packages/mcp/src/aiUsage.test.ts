@@ -5,8 +5,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { aiUsed, takeAiRequests } from "./aiUsage.ts";
 import { setQuestions, setSites, testAi } from "./findability.ts";
 
-const cache = mkdtempSync(join(tmpdir(), "rigora-aiusage-"));
-process.env.RIGORA_CACHE_DIR = cache;
+const cache = mkdtempSync(join(tmpdir(), "nightdog-aiusage-"));
+process.env.NIGHTDOG_CACHE_DIR = cache;
 afterEach(() => void vi.useRealTimers());
 
 it("counts per month, refuses a test that does not fit, and starts again next month", async () => {
@@ -25,7 +25,7 @@ it("counts per month, refuses a test that does not fit, and starts again next mo
 });
 
 it("sends nothing when the test does not fit or the count cannot be read", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-aiusage-root-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-aiusage-root-"));
   await setSites(root, ["https://voorbeeld.nl"]);
   await setQuestions(root, undefined, ["Een", "Twee"]);
   const ask = vi.fn(async () => ({ text: "", hosts: [] }));

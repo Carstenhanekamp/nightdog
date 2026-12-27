@@ -1,6 +1,6 @@
-import { exampleNames, packageManager } from "@rigora/adapters";
-import { slugOf, writeText } from "@rigora/core";
-import type { InstallStep, PackagesOverview, RecipeChange, RecipeStatus, Route } from "@rigora/protocol";
+import { exampleNames, packageManager } from "@nightdog/adapters";
+import { slugOf, writeText } from "@nightdog/core";
+import type { InstallStep, PackagesOverview, RecipeChange, RecipeStatus, Route } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -74,19 +74,19 @@ export const RECIPES: Recipe[] = [sitemapRobots, llmsTxt, playwright, goatcounte
 export type Refused = PackagesOverview["refused"][number];
 const builtIn = (id: string, name: string) => RECIPES.find((b) => b.id === id || b.name.toLowerCase() === name.trim().toLowerCase());
 
-// Recipes of the project itself (decision 0067): anyone who can push can add one, so no exec or scripts, and Rigora's own win.
+// Recipes of the project itself (decision 0067): anyone who can push can add one, so no exec or scripts, and Nightdog's own win.
 export async function projectRecipes(root: string): Promise<{ recipes: Recipe[]; refused: Refused[] }> {
-  const names = await readdir(join(root, ".rigora", "recipes")).catch((e) => (e.code === "ENOENT" || e.code === "ENOTDIR" ? [] : Promise.reject(e)));
+  const names = await readdir(join(root, ".nightdog", "recipes")).catch((e) => (e.code === "ENOENT" || e.code === "ENOTDIR" ? [] : Promise.reject(e)));
   const recipes: Recipe[] = [];
   const refused: Refused[] = [];
   for (const name of names.filter((n) => n.endsWith(".json")).sort()) {
-    const file = `.rigora/recipes/${name}`;
+    const file = `.nightdog/recipes/${name}`;
     try {
       if (!(await inside(root, file))) throw new Error("points to a folder outside the project");
       const r = checkRecipe(JSON.parse(await readFile(at(root, file), "utf8")), true);
       if (r.exec || r.scripts) throw new Error("exec and scripts are not allowed in a project recipe");
       const same = builtIn(r.id, r.name);
-      if (same) throw new Error(`Rigora already has the recipe ${same.name}; that one comes first`);
+      if (same) throw new Error(`Nightdog already has the recipe ${same.name}; that one comes first`);
       if (recipes.some((x) => x.id === r.id)) throw new Error(`id ${r.id} is already in another file`);
       recipes.push({ ...r, file });
     } catch (e) {
@@ -104,8 +104,8 @@ export async function addRecipe(root: string, input: { name?: unknown; category?
   const id = slugOf(name);
   if (!id || !category) throw new Error("Give the recipe a name and a category");
   const same = builtIn(id, name);
-  if (same) throw new Error(`Rigora already has the recipe ${same.name}`);
-  const file = `.rigora/recipes/${id}.json`;
+  if (same) throw new Error(`Nightdog already has the recipe ${same.name}`);
+  const file = `.nightdog/recipes/${id}.json`;
   await mustBeInside(root, file);
   const recipe = checkRecipe({ id, name, category, steps, detect: { files: [] }, files: [], packages: [], devPackages: [], manual: [] });
   await writeText(at(root, file), JSON.stringify(recipe, null, 2) + "\n", true).catch((e) => Promise.reject(e.code === "EEXIST" ? new Error(`${file} already exists`) : e));
@@ -131,7 +131,7 @@ const at = (root: string, path: string) => join(root, ...path.split("/"));
 const read = (file: string) => readFile(file, "utf8").catch((e) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
 const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
 // The path, or the nearest folder of it that exists, resolved through links, must lie inside the project:
-// a linked folder (app -> /tmp/x) must not make Rigora read or write elsewhere.
+// a linked folder (app -> /tmp/x) must not make Nightdog read or write elsewhere.
 async function inside(root: string, path: string): Promise<boolean> {
   const base = await realpath(root);
   for (let p = at(root, path); ; p = dirname(p)) {
@@ -190,7 +190,7 @@ async function plan(root: string, r: Recipe, pkg: Record<string, any>, deps: Rec
   return changes;
 }
 
-// Without recipes: Rigora's own and the project's.
+// Without recipes: Nightdog's own and the project's.
 export async function readPackages(root: string, routes: Route[] = [], recipes?: Recipe[]): Promise<PackagesOverview> {
   const text = await read(join(root, "package.json"));
   if (text === undefined) throw new Error("No package.json in this project");
@@ -204,7 +204,7 @@ export async function readPackages(root: string, routes: Route[] = [], recipes?:
   const statuses = await Promise.all(
     [...(recipes ?? RECIPES), ...own.recipes].map((r) =>
       status(r).catch((e) => {
-        if (!r.file) throw e; // Rigora's own: a bug, not a bad file
+        if (!r.file) throw e; // Nightdog's own: a bug, not a bad file
         refused.push({ file: r.file, reason: (e as Error).message }); // one bad project recipe (a path that fails once filled in) leaves the rest
         return undefined;
       }),
@@ -319,7 +319,7 @@ export function formatPackages(o: PackagesOverview, id?: string): string {
     if (!r) throw new Error(`No recipe ${id}. Call without an id for the list.`);
     const from = r.file ? `, from the project (${r.file})` : "";
     if (r.installed) return oneLine(`${r.name}${from}: installed (${r.found}).`);
-    return [`${r.name} (${r.category}${from}) would:`, ...r.changes.map((c) => `- ${changeLine(c)}`), "Installing is a click on Setup in Rigora."].map(oneLine).join("\n");
+    return [`${r.name} (${r.category}${from}) would:`, ...r.changes.map((c) => `- ${changeLine(c)}`), "Installing is a click on Setup in Nightdog."].map(oneLine).join("\n");
   }
   const width = Math.max(...o.recipes.map((r) => r.id.length));
   const own = o.recipes.filter((r) => r.file).length;

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Finding, SecurityOverview } from "@rigora/protocol";
+import type { Finding, SecurityOverview } from "@nightdog/protocol";
 import { expect, it } from "vitest";
 import { checkMerged, checkMerges } from "./checkMerged.ts";
 import { detectProblems } from "./detect.ts";
@@ -12,10 +12,10 @@ import { formatUnchecked, projectChecks } from "./projectChecks.ts";
 import { addTask, formatTasks, readTasks, reportTask, settleTask, shownTasks, stopTask, tasksFile } from "./tasks.ts";
 
 // The loop from scan to live (plan 0068).
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-loop-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-loop-"));
 
 const repo = () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-loop-root-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-loop-root-"));
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: root }).toString().trim();
   git("init", "-q", "-b", "main");
   writeFileSync(join(root, "package.json"), '{"scripts":{"test":"vitest"}}');
@@ -25,12 +25,12 @@ const repo = () => {
 };
 const get = async (root: string, id: string) => (await readTasks(root)).find((t) => t.id === id)!;
 const COMMIT = "c".repeat(40);
-// What Rigora's check left on a task, written as the check would.
+// What Nightdog's check left on a task, written as the check would.
 const patch = async (root: string, id: string, change: object) => writeFileSync(tasksFile(root), JSON.stringify((await readTasks(root)).map((t) => (t.id === id ? { ...t, ...change } : t))));
-// A task of Rigora whose pull request is checked and waits for the user.
+// A task of Nightdog whose pull request is checked and waits for the user.
 async function ready(root: string, issues: string[] = []) {
   const t = await addTask(root, "Fix", "Fix it.", issues);
-  await reportTask(root, t.id, { start: true, own: true, branch: `rigora/${t.id}` });
+  await reportTask(root, t.id, { start: true, own: true, branch: `nightdog/${t.id}` });
   await reportTask(root, t.id, { done: true, pr: "https://github.com/x/y/pull/7" });
   await patch(root, t.id, { state: "pr", commit: COMMIT, checks: [{ name: "test", ok: true }] });
   return t.id;
@@ -71,10 +71,10 @@ it("merges only the commit it checked, with green checks, without a conflict", a
 
   const good = github({});
   expect(await mergeTask(root, id, good.gh)).toBe("merged");
-  expect(good.merges()).toEqual([["pr", "merge", `rigora/${id}`, "--squash", "--match-head-commit", COMMIT]]);
+  expect(good.merges()).toEqual([["pr", "merge", `nightdog/${id}`, "--squash", "--match-head-commit", COMMIT]]);
 });
 
-it("does not merge work that is not checked, or that is not Rigora's", async () => {
+it("does not merge work that is not checked, or that is not Nightdog's", async () => {
   const { root } = repo();
   const id = await ready(root);
   await patch(root, id, { commit: undefined });
@@ -83,7 +83,7 @@ it("does not merge work that is not checked, or that is not Rigora's", async () 
   const other = await addTask(root, "x", "x");
   await reportTask(root, other.id, { start: true, branch: "feature/x" });
   await reportTask(root, other.id, { done: true, pr: "#9" });
-  await expect(mergeTask(root, other.id, gh)).rejects.toThrow(/no pull request of Rigora/);
+  await expect(mergeTask(root, other.id, gh)).rejects.toThrow(/no pull request of Nightdog/);
   expect(merges()).toEqual([]);
 });
 
@@ -126,10 +126,10 @@ it("looks for the problem again the way it was found", async () => {
 
 it("reads the project itself again too: gone only when it was in the pushed code", async () => {
   const { root, git } = repo();
-  const file = join(root, ".rigora", "memory", "0001-cache.md");
-  mkdirSync(join(root, ".rigora", "memory"), { recursive: true });
+  const file = join(root, ".nightdog", "memory", "0001-cache.md");
+  mkdirSync(join(root, ".nightdog", "memory"), { recursive: true });
   writeFileSync(file, "# 0001 Cache\n\n## Choice\n\n[TO FILL IN]\n");
-  const at = async (from: string) => (await detectProblems(root, ["memory:unfilled:.rigora/memory/0001-cache.md"], from))[0].state;
+  const at = async (from: string) => (await detectProblems(root, ["memory:unfilled:.nightdog/memory/0001-cache.md"], from))[0].state;
   git("add", "."), git("commit", "-qm", "open");
   const open = git("rev-parse", "HEAD");
   expect(await at(open)).toBe("open");

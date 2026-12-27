@@ -1,7 +1,7 @@
-import type { McpProfile } from "@rigora/protocol";
+import type { McpProfile } from "@nightdog/protocol";
 
 // Settings of the app on this computer (plan 0035), in the webview's storage like the recent projects.
-// Project settings live in .rigora/config.json; keys in the OS keychain.
+// Project settings live in .nightdog/config.json; keys in the OS keychain.
 export type Theme = "light" | "dark" | "system";
 
 export interface AppSettings {
@@ -13,7 +13,7 @@ export interface AppSettings {
   aiLimit: number; // requests of the AI test questions per month (decision 0077)
 }
 
-const key = "rigora.settings";
+const key = "nightdog.settings";
 export const DEFAULTS: AppSettings = { theme: "light", openLast: true, profile: "build", aiLimit: 200 };
 export const MAX_AI_LIMIT = 10_000;
 export const isAiLimit = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MAX_AI_LIMIT;

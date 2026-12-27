@@ -1,6 +1,6 @@
-import { applyTemplate, folderOf, kindOf, renderSkill, stepOfSkill, templateOf, TEMPLATES, templateSteps, type TemplateKind } from "@rigora/mcp/skill-text";
-import type { FailRule, Project, WorkflowEditData, WorkflowStep } from "@rigora/protocol";
-import { Button, Dialog, PanelSkeleton, PanelState, Segmented, Switch, TopBar } from "@rigora/ui";
+import { applyTemplate, folderOf, kindOf, renderSkill, stepOfSkill, templateOf, TEMPLATES, templateSteps, type TemplateKind } from "@nightdog/mcp/skill-text";
+import type { FailRule, Project, WorkflowEditData, WorkflowStep } from "@nightdog/protocol";
+import { Button, Dialog, PanelSkeleton, PanelState, Segmented, Switch, TopBar } from "@nightdog/ui";
 import { useEffect, useState } from "react";
 import { call } from "./sidecar.ts";
 

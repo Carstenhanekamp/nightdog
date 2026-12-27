@@ -1,4 +1,4 @@
-import type { Project, StructureRoute } from "@rigora/protocol";
+import type { Project, StructureRoute } from "@nightdog/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { shownRoute, StructurePage, touched } from "./Structure.tsx";

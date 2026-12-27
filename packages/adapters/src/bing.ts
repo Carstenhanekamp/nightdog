@@ -1,4 +1,4 @@
-import type { BingRow, BingStats } from "@rigora/protocol";
+import type { BingRow, BingStats } from "@nightdog/protocol";
 import { readCapped } from "./crawl.ts";
 import { cleanValue } from "./visitors.ts";
 

@@ -11,7 +11,7 @@ Every React component and screen of the app in one place, with where each one is
 
 The screen follows the project index, so a saved file shows up by itself.
 
-## What Rigora reads
+## What Nightdog reads
 
 | What | How |
 |---|---|
@@ -30,7 +30,7 @@ Not read yet: prop types imported from another file (only names show).
 
 ## Live preview
 
-Rigora bundles each component itself and renders it in a sandboxed frame inside the card (plan 0018, decisions 0017 and 0019). Nothing is written in your repo and the project's dev server is not needed.
+Nightdog bundles each component itself and renders it in a sandboxed frame inside the card (plan 0018, decisions 0017 and 0019). Nothing is written in your repo and the project's dev server is not needed.
 
 - **What is bundled**: the component file with everything it imports, the project's `tsconfig` paths (`@/…`), plain CSS, CSS modules, images and fonts it imports, and the CSS that the pages using it (and their layouts) import. Tailwind v4 (`@import "tailwindcss"`) is compiled with the class names in the component's files.
 - **Stand-ins**: `next/link` becomes a plain link that goes nowhere, `next/image` an `<img>`, `next/navigation` and `next/router` a router on `/`, `next/font` the system font, `next/dynamic` a lazy import, `next/head` and `next/script` nothing. Server code (`payload`, `server-only`, `fs` and other Node modules, database clients, `next/headers`) can be imported, but using it fails, so the card falls back to its sketch.
@@ -44,12 +44,12 @@ Known limits: page classes set through an expression (`className={cn(...)}`) and
 
 ## For AI tools
 
-`rigora_list_components` gives the same list in a few lines: the counts, then one line per component with its file, the number of pages that use it and, once the app has tried, `renders` or `no preview, <reason>` (50 at a time, then `cursor`). `duplicates: true` lists only probable copies. With `name`, it gives the props with types, variants, the pages that use it, its look-alikes and the preview: the props it renders with, or the error.
+`nightdog_list_components` gives the same list in a few lines: the counts, then one line per component with its file, the number of pages that use it and, once the app has tried, `renders` or `no preview, <reason>` (50 at a time, then `cursor`). `duplicates: true` lists only probable copies. With `name`, it gives the props with types, variants, the pages that use it, its look-alikes and the preview: the props it renders with, or the error.
 
 ## Real page
 
-A screen's details have *Show real page*. Only after that click, Rigora starts the project's own dev script (`dev`, `develop` or `start:dev` from `package.json`, with the package manager of the lockfile), waits until it answers and shows the route live, scaled to the panel. *Cancel* stops the start. A dev server of the project that already runs (on the port in the script or 3000–3003) is used instead; Rigora recognises it by up to three files from `public/` that are not template files (`next.svg`, favicons and the like). Without such files it always starts its own.
+A screen's details have *Show real page*. Only after that click, Nightdog starts the project's own dev script (`dev`, `develop` or `start:dev` from `package.json`, with the package manager of the lockfile), waits until it answers and shows the route live, scaled to the panel. *Cancel* stops the start. A dev server of the project that already runs (on the port in the script or 3000–3003) is used instead; Nightdog recognises it by up to three files from `public/` that are not template files (`next.svg`, favicons and the like). Without such files it always starts its own.
 
 A dynamic route such as `/blog/[slug]` gets the first matching link on `/`, on `/blog` or in `/sitemap.xml`. Without one, the panel says so. A page that forbids frames shows its address instead.
 
-Rigora stops a server it started when you open another project or quit the app, and never one it did not start. A missing dev script, a port in use or a server that stops shows a short message with *Try again*. Rigora takes no screenshots in the background. Decision 0020.
+Nightdog stops a server it started when you open another project or quit the app, and never one it did not start. A missing dev script, a port in use or a server that stops shows a short message with *Try again*. Nightdog takes no screenshots in the background. Decision 0020.

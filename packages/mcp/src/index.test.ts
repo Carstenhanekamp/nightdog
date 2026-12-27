@@ -4,15 +4,15 @@ import { join } from "node:path";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { expect, it } from "vitest";
-import type { ComponentInfo, GitOverview } from "@rigora/protocol";
+import type { ComponentInfo, GitOverview } from "@nightdog/protocol";
 import { mainFolder } from "./judge.ts";
 import { readTasks, stopTask } from "./tasks.ts";
 import { createMcpServer, formatCiLog, formatComponents, formatGit, formatIssues, formatMap, formatUsedBy, gapLines } from "./index.ts";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-mcp-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-mcp-"));
 
-async function call(args: Record<string, unknown>, name = "rigora_project_info") {
+async function call(args: Record<string, unknown>, name = "nightdog_project_info") {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await createMcpServer(fixtures, async () => undefined).connect(serverSide);
   const client = new Client({ name: "test", version: "0.0.0" });
@@ -22,7 +22,7 @@ async function call(args: Record<string, unknown>, name = "rigora_project_info")
   return result as { isError?: boolean; content: { text: string }[] };
 }
 
-it("answers rigora_project_info in four lines", async () => {
+it("answers nightdog_project_info in four lines", async () => {
   const result = await call({ path: "example-shop" });
   expect(result.isError).toBeFalsy();
   expect(result.content[0].text).toBe(
@@ -41,8 +41,8 @@ it("returns an error for a missing folder", async () => {
   expect(result.content[0].text).toMatch(/^Not a folder/);
 });
 
-it("answers rigora_get_structure with the route list", async () => {
-  const result = await call({ path: "example-shop" }, "rigora_get_structure");
+it("answers nightdog_get_structure with the route list", async () => {
+  const result = await call({ path: "example-shop" }, "nightdog_get_structure");
   expect(result.content[0].text).toBe(
     [
       "3 routes · 9 components · 1 API route · 2 collections · 1 global",
@@ -54,8 +54,8 @@ it("answers rigora_get_structure with the route list", async () => {
   );
 });
 
-it("answers rigora_get_structure for one route", async () => {
-  const page = await call({ path: "example-shop", route: "/products/[slug]" }, "rigora_get_structure");
+it("answers nightdog_get_structure for one route", async () => {
+  const page = await call({ path: "example-shop", route: "/products/[slug]" }, "nightdog_get_structure");
   expect(page.content[0].text).toBe(
     [
       "/products/[slug] · page · server · app/(shop)/products/[slug]/page.tsx",
@@ -65,14 +65,14 @@ it("answers rigora_get_structure for one route", async () => {
       "Collections: products",
     ].join("\n"),
   );
-  const api = await call({ path: "example-shop", route: "/api/orders" }, "rigora_get_structure");
+  const api = await call({ path: "example-shop", route: "/api/orders" }, "nightdog_get_structure");
   expect(api.content[0].text).toBe(["/api/orders · api · GET POST", "Collections: orders", "Fetched by: ProductCard (components/ProductCard.tsx)"].join("\n"));
-  const missing = await call({ path: "example-shop", route: "/nope" }, "rigora_get_structure");
+  const missing = await call({ path: "example-shop", route: "/nope" }, "nightdog_get_structure");
   expect(missing.isError).toBe(true);
 });
 
-it("answers rigora_get_structure with data paths (plan 0067)", async () => {
-  const get = async (args: Record<string, unknown>) => (await call(args, "rigora_get_structure")).content[0].text;
+it("answers nightdog_get_structure with data paths (plan 0067)", async () => {
+  const get = async (args: Record<string, unknown>) => (await call(args, "nightdog_get_structure")).content[0].text;
   expect(await get({ path: "example-shop", route: "/products/[slug]", to: "/api/orders" })).toBe("/products/[slug] → ProductCard (client) ⇢ /api/orders");
   expect(await get({ path: "example-shop", route: "/products/[slug]", to: "products", lines: true })).toBe("/products/[slug] → getProduct app/(shop)/products/[slug]/page.tsx:2 → products lib/shop.ts:6");
   expect(await get({ path: "example-shop", route: "/products/[slug]", to: "orders" })).toBe("No path from /products/[slug] to orders.");
@@ -89,8 +89,8 @@ it("answers rigora_get_structure with data paths (plan 0067)", async () => {
   expect(await get({ path: "data-paths", route: "/deep", to: "logs" })).toBe(["No path from /deep to logs.", "Not traced: L5 (components/deep/L5.tsx), components/deep/L4.tsx:1"].join("\n"));
 });
 
-it("answers rigora_get_structure with where a collection is used and what is not traced", async () => {
-  const get = async (args: Record<string, unknown>) => (await call(args, "rigora_get_structure")).content[0].text;
+it("answers nightdog_get_structure with where a collection is used and what is not traced", async () => {
+  const get = async (args: Record<string, unknown>) => (await call(args, "nightdog_get_structure")).content[0].text;
   expect(await get({ path: "data-paths", collection: "posts" })).toBe(
     ["posts · reached from 3 routes", "/api/posts/[id] → getPost → posts", "/api/search → getPosts → posts", "/blog → PostList → getPosts → posts"].join("\n"),
   );
@@ -103,13 +103,13 @@ it("answers rigora_get_structure with where a collection is used and what is not
     "Not traced: https://example.com/feed, components/Lookup.tsx:7",
   ]);
   expect((await get({ path: "data-paths", route: "/blog" })).split("\n").at(-1)).toBe("Not traced: getPosts in lib/posts.ts, lib/featured.ts:1");
-  expect((await call({ path: "data-paths", to: "posts" }, "rigora_get_structure")).isError).toBe(true);
-  expect((await call({ path: "data-paths", route: "/blog", collection: "posts" }, "rigora_get_structure")).isError).toBe(true);
-  expect((await call({ path: "data-paths", route: "/nope", to: "posts" }, "rigora_get_structure")).isError).toBe(true);
+  expect((await call({ path: "data-paths", to: "posts" }, "nightdog_get_structure")).isError).toBe(true);
+  expect((await call({ path: "data-paths", route: "/blog", collection: "posts" }, "nightdog_get_structure")).isError).toBe(true);
+  expect((await call({ path: "data-paths", route: "/nope", to: "posts" }, "nightdog_get_structure")).isError).toBe(true);
 });
 
-it("answers rigora_get_structure with the map (plan 0067, part B)", async () => {
-  const get = async (args: Record<string, unknown>) => (await call(args, "rigora_get_structure")).content[0].text;
+it("answers nightdog_get_structure with the map (plan 0067, part B)", async () => {
+  const get = async (args: Record<string, unknown>) => (await call(args, "nightdog_get_structure")).content[0].text;
   expect(await get({ path: "data-paths", map: true })).toBe(
     [
       "5 sections · 5 API routes · 9 collections",
@@ -128,8 +128,8 @@ it("answers rigora_get_structure with the map (plan 0067, part B)", async () => 
   expect(await get({ path: "example-shop", map: true })).toBe(
     ["3 sections · 1 API route · 3 collections", "/ (1 page) · no data", "/docs (1 page) · no data", "/products (1 page) · API routes: /api/orders · collections: products", "API routes:", "/api/orders; handlers no page calls → orders"].join("\n"),
   );
-  expect((await call({ path: "data-paths", map: true, route: "/shop" }, "rigora_get_structure")).isError).toBe(true);
-  expect((await call({ path: "data-paths", map: true, collection: "posts" }, "rigora_get_structure")).isError).toBe(true);
+  expect((await call({ path: "data-paths", map: true, route: "/shop" }, "nightdog_get_structure")).isError).toBe(true);
+  expect((await call({ path: "data-paths", map: true, collection: "posts" }, "nightdog_get_structure")).isError).toBe(true);
 });
 
 it("pages the map's sections and API routes together, 50 at a time", () => {
@@ -154,15 +154,15 @@ it("keeps Not traced to five lines", () => {
 });
 
 it("answers a path that is only a layout as no route", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "rigora-layout-"));
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-layout-"));
   mkdirSync(join(dir, "app", "admin"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "layout-only", dependencies: { next: "15.0.0" } }));
   writeFileSync(join(dir, "app", "layout.tsx"), "export default function Root({ children }) { return <html><body>{children}</body></html>; }\n");
   writeFileSync(join(dir, "app", "page.tsx"), "export default function Home() { return <main />; }\n");
   writeFileSync(join(dir, "app", "admin", "layout.tsx"), "export default function Admin({ children }) { return <div>{children}</div>; }\n");
-  const answer = await call({ path: dir, route: "/admin" }, "rigora_get_structure");
+  const answer = await call({ path: dir, route: "/admin" }, "nightdog_get_structure");
   expect([answer.isError, answer.content[0].text]).toEqual([true, "No route /admin. Call without a route for the list."]);
-  expect((await call({ path: dir, route: "/" }, "rigora_get_structure")).isError).toBeFalsy();
+  expect((await call({ path: dir, route: "/" }, "nightdog_get_structure")).isError).toBeFalsy();
 });
 
 it("pages the routes that reach a collection, 50 at a time", () => {
@@ -172,16 +172,16 @@ it("pages the routes that reach a collection, 50 at a time", () => {
   expect(formatUsedBy(upstream, "posts", 50).split("\n")).toEqual(["posts · reached from 51 routes", "/p50 → posts"]);
 });
 
-it("answers rigora_list_components with the list, the duplicates and one component", async () => {
-  const list = await call({ path: "example-shop" }, "rigora_list_components");
+it("answers nightdog_list_components with the list, the duplicates and one component", async () => {
+  const list = await call({ path: "example-shop" }, "nightdog_list_components");
   const lines = list.content[0].text.split("\n");
   expect(lines[0]).toBe("6 components · 3 screens · 2 near-duplicates");
   expect(lines).toContain("ProductPage    app/(shop)/products/[slug]/page.tsx  screen /products/[slug]");
   expect(lines).toContain("Button         components/Button.tsx  used in 1");
   expect(lines).toContain("CtaButton      components/CtaButton.tsx  used in 0  near-duplicate");
-  const dupes = await call({ path: "example-shop", duplicates: true }, "rigora_list_components");
+  const dupes = await call({ path: "example-shop", duplicates: true }, "nightdog_list_components");
   expect(dupes.content[0].text.split("\n")).toHaveLength(3);
-  const one = await call({ path: "example-shop", name: "PrimaryButton" }, "rigora_list_components");
+  const one = await call({ path: "example-shop", name: "PrimaryButton" }, "nightdog_list_components");
   expect(one.content[0].text).toBe(
     [
       "PrimaryButton · component · components/PrimaryButton.tsx",
@@ -191,7 +191,7 @@ it("answers rigora_list_components with the list, the duplicates and one compone
       "Looks like: Button (components/Button.tsx, same props)",
     ].join("\n"),
   );
-  const missing = await call({ path: "example-shop", name: "Nope" }, "rigora_list_components");
+  const missing = await call({ path: "example-shop", name: "Nope" }, "nightdog_list_components");
   expect(missing.isError).toBe(true);
 });
 
@@ -209,7 +209,7 @@ it("says per component whether the live preview renders, and why not", () => {
   expect(formatComponents(list, "Map", false, 0, previews)).toContain('Preview: no preview, build failed: Could not resolve "leaflet"');
 });
 
-it("formats rigora_git as one line per branch, and a branch with its commits", () => {
+it("formats nightdog_git as one line per branch, and a branch with its commits", () => {
   const now = Date.UTC(2026, 11, 11, 17);
   const min = 60_000;
   const o: GitOverview = {
@@ -249,24 +249,24 @@ it("formats rigora_git as one line per branch, and a branch with its commits", (
   expect(() => formatGit(o, "nope")).toThrow('No branch "nope"');
 });
 
-it("answers rigora_list_issues with counts and one line per issue", async () => {
-  const answer = (await call({ path: "example-shop" }, "rigora_list_issues")).content[0].text;
+it("answers nightdog_list_issues with counts and one line per issue", async () => {
+  const answer = (await call({ path: "example-shop" }, "nightdog_list_issues")).content[0].text;
   expect(answer.split("\n")).toEqual([
     "0 errors · 2 warnings · 0 ignored",
     "Not checked: Known leaks in packages; Build and tests on GitHub (no Git repository); Leaked keys and passwords; Unsafe code patterns; Pages and search engines; Domain and mail (no domain yet); Second look by Claude.",
     '1.  warning  CtaButton looks like Button  components/CtaButton.tsx  → Components  key "index:near-duplicate:components/CtaButton.tsx#CtaButton"',
     '2.  warning  PrimaryButton looks like Button  components/PrimaryButton.tsx  → Components  key "index:near-duplicate:components/PrimaryButton.tsx#PrimaryButton"',
   ]);
-  expect((await call({ path: "example-shop", ignored: true }, "rigora_list_issues")).content[0].text).toBe("0 errors · 2 warnings · 0 ignored\nNothing ignored.");
+  expect((await call({ path: "example-shop", ignored: true }, "nightdog_list_issues")).content[0].text).toBe("0 errors · 2 warnings · 0 ignored\nNothing ignored.");
 });
 
 it("lets the user choose in text: the plain list, the plan, and a task that remembers what was picked", async () => {
-  const say = async (args: Record<string, unknown>, tool = "rigora_list_issues") => (await call({ path: "example-shop", ...args }, tool)).content[0].text;
+  const say = async (args: Record<string, unknown>, tool = "nightdog_list_issues") => (await call({ path: "example-shop", ...args }, tool)).content[0].text;
   const list = await say({ plain: true });
   expect(list).toMatch(/^1\. CtaButton looks like Button {2}\(warning\)\n {3}Two components look almost the same[^]*\nNot checked: /);
   const key = JSON.parse(/key (".*")/.exec(list)![1]) as string;
   expect(await say({ keys: [key] })).toMatch(/You do: Let the places[^]*wait for the user's yes/);
-  const id = /^(t\w+) /.exec(await say({ open: "Merge the buttons", issues: [key], steps: ["CtaButton"] }, "rigora_task"))![1];
+  const id = /^(t\w+) /.exec(await say({ open: "Merge the buttons", issues: [key], steps: ["CtaButton"] }, "nightdog_task"))![1];
   const root = await mainFolder(join(fixtures, "example-shop"));
   expect((await readTasks(root)).find((t) => t.id === id)).toMatchObject({ issues: [key], about: [{ key, keys: [key], title: "CtaButton looks like Button", severity: "warning", file: "components/CtaButton.tsx" }] });
   expect(await say({ plain: true })).toContain(`- CtaButton looks like Button  (warning)\n   Two components look almost the same, and this one is used less.\n   Already in task ${id}.`);
@@ -283,12 +283,12 @@ it("gives a Payload issue its fix on the line below", () => {
   expect(formatIssues([long, { ...long, key: "payload:b" }]).split("\n")[2]).toBe(`         fix: ${"x".repeat(120)}…`);
 });
 
-it("answers rigora_packages with one line per recipe and the changes of one", async () => {
-  const list = await call({ path: "example-shop" }, "rigora_packages");
+it("answers nightdog_packages with one line per recipe and the changes of one", async () => {
+  const list = await call({ path: "example-shop" }, "nightdog_packages");
   expect(list.content[0].text.split("\n")[0]).toMatch(/^5 recipes · \d installed · npm$/);
-  const one = await call({ path: "example-shop", id: "llms-txt" }, "rigora_packages");
+  const one = await call({ path: "example-shop", id: "llms-txt" }, "nightdog_packages");
   expect(one.content[0].text).toContain("- create public/llms.txt");
-  expect((await call({ path: "example-shop", id: "nope" }, "rigora_packages")).isError).toBe(true);
+  expect((await call({ path: "example-shop", id: "nope" }, "nightdog_packages")).isError).toBe(true);
 });
 
 it("formats the log of a failed CI run, and says so when there is none", async () => {
@@ -297,7 +297,7 @@ it("formats the log of a failed CI run, and says so when there is none", async (
   );
   expect(formatCiLog("main", { url: "u", workflow: "ci", lines: [] })).toBe("ci failed on main: u\nNo failed step in the log (cancelled or timed out); open the run.");
   expect(formatCiLog("main", undefined)).toBe("The latest CI run on main did not fail.");
-  const result = await call({ path: "example-shop", ci_log: true }, "rigora_git");
+  const result = await call({ path: "example-shop", ci_log: true }, "nightdog_git");
   expect(result.isError).toBe(true);
   expect(result.content[0].text).toContain("ci_log needs a branch");
 });

@@ -1,5 +1,5 @@
 {
-  "name": "@rigora/adapters",
+  "name": "@nightdog/adapters",
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -12,7 +12,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@rigora/checks": "workspace:*",
-    "@rigora/protocol": "workspace:*"
+    "@nightdog/checks": "workspace:*",
+    "@nightdog/protocol": "workspace:*"
   }
 }

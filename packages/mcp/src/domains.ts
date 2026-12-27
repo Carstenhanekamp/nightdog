@@ -1,14 +1,14 @@
-import { checkDomains, domainOf, liveNet, NO_RECORD, type Net } from "@rigora/adapters";
-import { readConfig, updateConfig, writeJson } from "@rigora/core";
-import { cacheDir } from "@rigora/index";
-import type { DomainCheck, DomainsOverview } from "@rigora/protocol";
+import { checkDomains, domainOf, liveNet, NO_RECORD, type Net } from "@nightdog/adapters";
+import { readConfig, updateConfig, writeJson } from "@nightdog/core";
+import { cacheDir } from "@nightdog/index";
+import type { DomainCheck, DomainsOverview } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export const DOMAIN_TTL = 86_400_000; // project document 2.8: daily
 
-// The domain names are shared in .rigora/config.json; the last results stay on this computer.
+// The domain names are shared in .nightdog/config.json; the last results stay on this computer.
 const cacheFile = (root: string) => join(cacheDir(), `domains-${createHash("sha256").update(root).digest("hex").slice(0, 16)}.json`);
 // Names as a user may have typed them in config.json by hand: cleaned like the app does, others left out.
 const namesOf = (value: unknown): string[] => [...new Set((Array.isArray(value) ? value : []).map((n) => (typeof n === "string" ? domainOf(n) : undefined)).filter((n): n is string => !!n))];
@@ -50,7 +50,7 @@ const mark = { ok: "ok", warning: "warn", error: "FAIL", none: "–" } as const;
 
 // One line per domain, then the records to add.
 export function formatDomains(o: DomainsOverview, now = Date.now()): string {
-  if (!o.names.length) return "No domains yet. Add them in the app (Domains) or to .rigora/config.json under \"domains\".";
+  if (!o.names.length) return "No domains yet. Add them in the app (Domains) or to .nightdog/config.json under \"domains\".";
   const width = Math.max(...o.names.map((n) => n.length)) + 2;
   const lines = o.names.map((n) => {
     const c = o.checks.find((x) => x.name === n);
@@ -63,5 +63,5 @@ export function formatDomains(o: DomainsOverview, now = Date.now()): string {
   });
   const fixes = o.checks.flatMap((c) => c.fixes.map((f) => `${c.apex}  ${f.record.type} ${f.record.name}  "${f.record.value}"  (${f.title}${c.provider ? `; DNS at ${c.provider.name}` : ""})`));
   const age = o.checkedAt ? `Checked ${Math.round((now - o.checkedAt) / 60_000)} min ago.` : "";
-  return [...lines, ...(fixes.length ? ["Records to add (Rigora never changes DNS; the user adds them):", ...fixes] : []), age].filter(Boolean).join("\n");
+  return [...lines, ...(fixes.length ? ["Records to add (Nightdog never changes DNS; the user adds them):", ...fixes] : []), age].filter(Boolean).join("\n");
 }

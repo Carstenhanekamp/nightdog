@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Fetched } from "@rigora/checks";
+import type { Fetched } from "@nightdog/checks";
 import { afterEach, expect, it, vi } from "vitest";
 import { crawlSite, isPrivate, liveWeb, MAX_BODY, MAX_PAGES, speedOf, type Web } from "./crawl.ts";
 

@@ -1,4 +1,4 @@
-import type { TaskCheck } from "@rigora/protocol";
+import type { TaskCheck } from "@nightdog/protocol";
 import { hidesCode } from "../issueText.ts";
 import { promptData } from "../taskPrompt.ts";
 import { KEY_MAX } from "./data.ts";
@@ -68,11 +68,11 @@ const list = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${name
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const agentDoes = (e: PanelIssue["text"]): Block[] => (e.claude ? [{ title: "Your agent does this", text: e.claude, lead: true }] : []);
 const youDo = (e: PanelIssue["text"], title = "You do this"): Block[] => (e.you?.length ? [{ title, text: e.you }] : []);
-const thenCheck = (e: PanelIssue["text"]): Block[] => (e.check ? [{ title: "Then Rigora checks it", text: e.check }] : []);
+const thenCheck = (e: PanelIssue["text"]): Block[] => (e.check ? [{ title: "Then Nightdog checks it", text: e.check }] : []);
 
 export function screen(d: IssuePanel | undefined, ui: Ui, now = Date.now()): Screen {
   if (ui.told && d?.task && JSON.stringify(d.task) !== ui.told.was) ui = { ...ui, told: undefined }; // the agent moved
-  const s: Screen = !d && ui.lost ? { step: 0, rows: [], note: "Rigora could not read this", buttons: [], free: { title: "Rigora could not read this", lead: "Try again. If it stays like this, look at this message:", pre: ui.lost } } : !d ? { step: 0 as const, loading: true, rows: [], note: "Reading", buttons: [] } : d.folder ? noProject(d) : d.task ? ofTask(d.task) : ui.sent ? waiting(d, ui, now) : ui.step === "plan" ? plan(d, ui) : d.issues.length ? pick(d, ui) : nothing(d);
+  const s: Screen = !d && ui.lost ? { step: 0, rows: [], note: "Nightdog could not read this", buttons: [], free: { title: "Nightdog could not read this", lead: "Try again. If it stays like this, look at this message:", pre: ui.lost } } : !d ? { step: 0 as const, loading: true, rows: [], note: "Reading", buttons: [] } : d.folder ? noProject(d) : d.task ? ofTask(d.task) : ui.sent ? waiting(d, ui, now) : ui.step === "plan" ? plan(d, ui) : d.issues.length ? pick(d, ui) : nothing(d);
   const open = ui.open === undefined ? s.open : ui.open;
   const rows = paged(s, ui, open);
   const has = open && rows.some((r) => r.id === open && r.detail);
@@ -82,7 +82,7 @@ export function screen(d: IssuePanel | undefined, ui: Ui, now = Date.now()): Scr
     open: has ? open : s.free ? undefined : rows.find((r) => r.detail)?.id,
     ...(ui.told ? { note: "Sent. Your agent has not reported back yet", buttons: s.buttons.map((b) => (b.act === ui.told!.act ? { ...b, off: now - ui.told!.at < PATIENCE } : b)) } : {}),
     ...(ui.refused ? { open: has ? open : undefined, free: { title: "Your chat didn't take this", lead: "Copy the text and paste it into the chat yourself.", pre: ui.refused }, note: ui.copied ? "Copied" : "Not sent", buttons: [{ act: "back" as const, label: "Back", light: true }, { act: "copy" as const, label: "Copy text" }] } : {}),
-    ...(ui.lost ? { note: d ? `Rigora does not answer: ${ui.lost}` : s.note, buttons: [{ act: "retry" as const, label: "Try again" }] } : {}),
+    ...(ui.lost ? { note: d ? `Nightdog does not answer: ${ui.lost}` : s.note, buttons: [{ act: "retry" as const, label: "Try again" }] } : {}),
     ...(ui.busy ? { buttons: s.buttons.map((b) => ({ ...b, off: true })) } : {}),
   };
 }
@@ -121,8 +121,8 @@ function pick(d: IssuePanel, ui: Ui): Screen {
           ...(own === "you" ? youDo(e, "You do this first") : own === "only" ? youDo(e) : []),
           ...(own === "package" ? [{ title: "How to fix it", text: "Every package gets a task of its own. Ask your agent for this one in the chat." }] : []),
           ...(own === "task" ? [{ title: "Already picked", text: `Your agent has this in task ${i.block!.task}.` }] : []),
-          ...(own === "name" ? [{ title: "Why you can't pick it here", text: "Its name is too long or may hold a key or password, so it doesn't go to your chat. Open it in the Rigora app." }] : []),
-          { title: "How sure is Rigora?", text: e.sure },
+          ...(own === "name" ? [{ title: "Why you can't pick it here", text: "Its name is too long or may hold a key or password, so it doesn't go to your chat. Open it in the Nightdog app." }] : []),
+          { title: "How sure is Nightdog?", text: e.sure },
         ],
         ...(own === "you" && !free ? { act: { act: "did", label: "I did these steps", arg: i.key } } : own === "task" ? { act: { act: "follow", label: "Follow this task", arg: i.block!.task } } : {}),
       },
@@ -135,14 +135,14 @@ function pick(d: IssuePanel, ui: Ui): Screen {
 function nothing(d: IssuePanel): Screen {
   const rows = d.checks.map((c): Row => {
     const ran = c.state === "ran";
-    const why = c.missing ? "The scanner for this is not installed on this computer, so Rigora could not look." : c.state === "failed" ? "Rigora tried, and it failed." : c.state === "part" ? "Rigora could look at only a part of it." : "Rigora did not look at this yet.";
+    const why = c.missing ? "The scanner for this is not installed on this computer, so Nightdog could not look." : c.state === "failed" ? "Nightdog tried, and it failed." : c.state === "part" ? "Nightdog could look at only a part of it." : "Nightdog did not look at this yet.";
     return {
       id: `check:${c.label}`,
       name: c.label,
       icon: ran ? "gone" : "off", // a check that failed found nothing wrong: it did not look
       detail: ran
-        ? { title: `${c.label}: nothing found`, lead: "Rigora looked at this and found nothing.", ...(c.note ? { blocks: [{ title: "What it read", text: c.note }] } : {}) }
-        : { title: `${c.label}: ${c.state === "part" ? "checked in part" : "not checked"}`, lead: why, blocks: [...(c.note ? [{ title: "Why", text: c.note }] : []), ...(c.missing ? [{ title: "You do this", text: "Open Security in the Rigora app, install the scanner and check again." }] : [])] },
+        ? { title: `${c.label}: nothing found`, lead: "Nightdog looked at this and found nothing.", ...(c.note ? { blocks: [{ title: "What it read", text: c.note }] } : {}) }
+        : { title: `${c.label}: ${c.state === "part" ? "checked in part" : "not checked"}`, lead: why, blocks: [...(c.note ? [{ title: "Why", text: c.note }] : []), ...(c.missing ? [{ title: "You do this", text: "Open Security in the Nightdog app, install the scanner and check again." }] : [])] },
     };
   });
   const open = d.checks.filter((c) => c.state !== "ran").length;
@@ -162,7 +162,7 @@ export const toStart = (d: IssuePanel, ui: Ui) => pickedOf(d, ui).filter((i) => 
 
 function plan(d: IssuePanel, ui: Ui): Screen {
   const rows = pickedOf(d, ui).map((i): Row => {
-    if (ui.gone.includes(i.key)) return { id: i.key, name: i.title, icon: "off", detail: { title: "No longer in the list", sub: i.title, lead: "Rigora read the project again. This one is solved, ignored, or Rigora can't see it right now, so your agent leaves it alone." } };
+    if (ui.gone.includes(i.key)) return { id: i.key, name: i.title, icon: "off", detail: { title: "No longer in the list", sub: i.title, lead: "Nightdog read the project again. This one is solved, ignored, or Nightdog can't see it right now, so your agent leaves it alone." } };
     if (!canPick(i, ui)) return { id: i.key, name: i.title, icon: "off", detail: { title: i.title, sub: i.block?.task ? `Already in task ${i.block.task}` : TAG[i.block!.why], lead: "This changed since you picked it, so your agent leaves it alone here." } };
     return { id: i.key, name: i.title, icon: "wait", detail: { title: i.title, warn: i.severity === "warning", blocks: [...agentDoes(i.text), ...(i.block?.why === "you" ? [] : youDo(i.text)), ...thenCheck(i.text)] } };
   });
@@ -183,7 +183,7 @@ function waiting(d: IssuePanel, ui: Ui, now: number): Screen {
   return {
     step: 2,
     rows,
-    free: { title: "Waiting for your agent", lead: "Rigora sent it to your chat. Your agent may ask you to confirm it there." },
+    free: { title: "Waiting for your agent", lead: "Nightdog sent it to your chat. Your agent may ask you to confirm it there." },
     note: ui.copied ? "Copied" : "Not started yet",
     buttons: now - ui.sent!.at < PATIENCE ? [] : [{ act: "again", label: "Pick again", light: true }, { act: "copy", label: "Copy text" }],
   };
@@ -201,7 +201,7 @@ function ofTask(t: PanelTask): Screen {
   if (t.state === "failed") return work(t, "failed");
   if (t.checking || t.state === "check") return work(t, "checking");
   if (t.checks) return proof(t);
-  if (t.state === "plan") return { ...work(t, "run"), note: "The plan waits for your yes in the Rigora app" };
+  if (t.state === "plan") return { ...work(t, "run"), note: "The plan waits for your yes in the Nightdog app" };
   return work(t, working(t) ? "run" : "unchecked");
 }
 
@@ -220,7 +220,7 @@ function work(t: PanelTask, how: "run" | "checking" | "stopped" | "failed" | "un
       name: r.title,
       icon,
       detail: how === "stopped" && !fin
-        ? { title: r.title, sub, lead: "Your agent did not report this one as done. What it did stays on its own branch, and Rigora merged nothing." }
+        ? { title: r.title, sub, lead: "Your agent did not report this one as done. What it did stays on its own branch, and Nightdog merged nothing." }
         : { title: r.title, sub, warn: r.severity === "warning", blocks: [...quote, ...agentDoes(r.text), ...(quote.length ? youDo(r.text) : []), ...(how === "failed" ? [] : thenCheck(r.text))] },
     };
   });
@@ -228,19 +228,19 @@ function work(t: PanelTask, how: "run" | "checking" | "stopped" | "failed" | "un
   if (how === "run" || all)
     rows.push({
       id: "checks",
-      name: "Checks by Rigora",
+      name: "Checks by Nightdog",
       icon: how === "checking" ? "busy" : how === "unchecked" ? "off" : "wait",
       detail:
         how === "unchecked"
-          ? { title: "Not checked yet", lead: "Your agent says it is done. Rigora has not checked the work, so nothing here is proven." }
-          : { title: "Checks by Rigora", sub: how === "checking" ? "Rigora checks the work" : "Waiting for its turn", lead: "Rigora does this itself, after your agent is done: the checks your project has, such as typecheck and build. Then it looks for each problem once more." },
+          ? { title: "Not checked yet", lead: "Your agent says it is done. Nightdog has not checked the work, so nothing here is proven." }
+          : { title: "Checks by Nightdog", sub: how === "checking" ? "Nightdog checks the work" : "Waiting for its turn", lead: "Nightdog does this itself, after your agent is done: the checks your project has, such as typecheck and build. Then it looks for each problem once more." },
     });
   const count = t.state === "queue" ? "Not started yet" : one ? `${t.done} of ${n} done` : t.steps ? `Step ${Math.min(t.done + 1, t.steps)} of ${t.steps}` : "Your agent works on this";
   const next: Record<typeof how, Pick<Screen, "note" | "buttons" | "open" | "free">> = {
     run: { note: count, open: busy ?? (one && done >= n ? "checks" : undefined), buttons: stop(t) },
     checking: { note: "Checking", open: "checks", buttons: stop(t) },
     unchecked: { note: "Not checked", open: "checks", buttons: [{ act: "check", label: "Ask for the check" }] },
-    stopped: { note: "Stopped by you", free: { title: "You stopped this", lead: "Your agent stops the next time it reports to Rigora. What it did stays on its own branch, and Rigora merged nothing." }, buttons: [{ act: "again", label: "Pick again" }] },
+    stopped: { note: "Stopped by you", free: { title: "You stopped this", lead: "Your agent stops the next time it reports to Nightdog. What it did stays on its own branch, and Nightdog merged nothing." }, buttons: [{ act: "again", label: "Pick again" }] },
     failed: { note: one ? count : "Not finished", open: busy, ...(busy ? {} : { free: { title: "Your agent gave up", blocks: t.note ? [{ title: "What your agent said", text: t.note, quote: true }] : [] } }), buttons: [{ act: "again", label: "Pick again", light: true }, { act: "try", label: "Try again" }] },
   };
   return { step: 2, rows, ...next[how] };
@@ -249,22 +249,22 @@ function work(t: PanelTask, how: "run" | "checking" | "stopped" | "failed" | "un
 // ---- Proof
 
 function laterText(key: string): { lead: string; next?: string } {
-  if (key.startsWith("scanner:gitleaks:")) return { lead: "The old key stays in your project's history, so Rigora can't tell from this branch. That is why you switched it off." };
-  if (/^(findability|domain):/.test(key)) return { lead: "Rigora reads this on your live site, and this change is not live.", next: "You merge it. Rigora reads your site again after it goes live." };
-  if (key.startsWith("git:")) return { lead: "Rigora reads this from GitHub, after the change is pushed.", next: "The next run on GitHub shows whether it passes." };
-  if (key.startsWith("scanner:") && !/^scanner:(semgrep|osv):/.test(key)) return { lead: "A review found this, and Rigora can't repeat that review by itself.", next: "Ask for the review again." };
-  return { lead: "Rigora could not look for this one again: the scanner is missing or failed, or the problem was only in files that are not pushed." };
+  if (key.startsWith("scanner:gitleaks:")) return { lead: "The old key stays in your project's history, so Nightdog can't tell from this branch. That is why you switched it off." };
+  if (/^(findability|domain):/.test(key)) return { lead: "Nightdog reads this on your live site, and this change is not live.", next: "You merge it. Nightdog reads your site again after it goes live." };
+  if (key.startsWith("git:")) return { lead: "Nightdog reads this from GitHub, after the change is pushed.", next: "The next run on GitHub shows whether it passes." };
+  if (key.startsWith("scanner:") && !/^scanner:(semgrep|osv):/.test(key)) return { lead: "A review found this, and Nightdog can't repeat that review by itself.", next: "Ask for the review again." };
+  return { lead: "Nightdog could not look for this one again: the scanner is missing or failed, or the problem was only in files that are not pushed." };
 }
 
 function proofRow(r: PanelRow, none: boolean, why?: string): Row {
   const base = { id: r.key, name: r.title };
-  const again = "Rigora looked again, the same way it found the problem";
+  const again = "Nightdog looked again, the same way it found the problem";
   if (none || !r.state)
-    return { ...base, icon: "off", detail: { title: "Nothing was checked", sub: r.title, lead: "Rigora could not judge this work.", ...(why ? { blocks: [{ title: "Why", text: cap(why) }] } : {}) } };
+    return { ...base, icon: "off", detail: { title: "Nothing was checked", sub: r.title, lead: "Nightdog could not judge this work.", ...(why ? { blocks: [{ title: "Why", text: cap(why) }] } : {}) } };
   if (r.state === "gone") return { ...base, icon: "gone", detail: { title: "The problem is gone", sub: r.title, lead: `${again}.`, diff: r.diff, blocks: youDo(r.text, "Left for you") } };
   if (r.state === "later") {
     const { lead, next } = laterText(r.key);
-    return { ...base, icon: "off", detail: { title: "Rigora can't tell yet", sub: r.title, lead, blocks: next ? [{ title: "What happens next", text: next }] : [] } };
+    return { ...base, icon: "off", detail: { title: "Nightdog can't tell yet", sub: r.title, lead, blocks: next ? [{ title: "What happens next", text: next }] : [] } };
   }
   if (r.key.startsWith("memory:")) return { ...base, icon: "ask", detail: { title: "It needs your answer", sub: r.title, lead: "The reason in this file is still empty.", blocks: [{ title: "Left for you", text: "Tell your agent why this was decided." }] } };
   return { ...base, icon: "bad", detail: { title: "The problem is still there", sub: r.title, lead: `${again}, and still finds it.`, hidden: hidesCode({ key: r.key, title: r.title }), blocks: agentDoes(r.text) } };
@@ -272,8 +272,8 @@ function proofRow(r: PanelRow, none: boolean, why?: string): Row {
 
 function checksRow(checks: TaskCheck[], none: boolean, note: string | undefined, gone: boolean): Row {
   const [bad, before] = [checks.filter((c) => !c.ok && !c.before), checks.filter((c) => !c.ok && c.before)];
-  const row = { id: "checks", name: checks.length ? cap(list(checks.map((c) => c.name))) : "Checks by Rigora" };
-  if (none || !checks.length) return { ...row, icon: "off", detail: { title: "Nothing was checked", lead: "Rigora ran no checks on this work.", blocks: note ? [{ title: "Why", text: cap(note) }] : [] } };
+  const row = { id: "checks", name: checks.length ? cap(list(checks.map((c) => c.name))) : "Checks by Nightdog" };
+  if (none || !checks.length) return { ...row, icon: "off", detail: { title: "Nothing was checked", lead: "Nightdog ran no checks on this work.", blocks: note ? [{ title: "Why", text: cap(note) }] : [] } };
   const old: Block[] = before.length ? [{ title: "Not because of this work", text: `${cap(list(before.map((c) => c.name)))} already failed before it.` }] : [];
   if (!bad.length) {
     const ok = checks.filter((c) => c.ok).map((c) => c.name);
@@ -296,7 +296,7 @@ function proof(t: PanelTask): Screen {
   const checked = checksRow(checks, none, t.note, gone === t.rows.length && gone > 0);
   rows.push(checked);
   if (t.deploy?.length) rows.push({ id: "deploy", name: "Before it goes live", icon: "ask", detail: { title: "Before it goes live", blocks: [{ title: "Left for you", text: t.deploy }] } });
-  rows.push({ id: "site", name: "The site in a browser", icon: "off", detail: { title: "Not checked: the site in a browser", lead: "Rigora doesn't open your site. Open the preview and try the parts that changed.", ...(t.merged ? {} : { blocks: [{ title: "What happens next", text: t.pr ? `Read pull request ${t.pr} and merge it yourself.` : "Read the change and merge it yourself." }] }) } });
+  rows.push({ id: "site", name: "The site in a browser", icon: "off", detail: { title: "Not checked: the site in a browser", lead: "Nightdog doesn't open your site. Open the preview and try the parts that changed.", ...(t.merged ? {} : { blocks: [{ title: "What happens next", text: t.pr ? `Read pull request ${t.pr} and merge it yourself.` : "Read the change and merge it yourself." }] }) } });
   const ready = !t.note && !open && checked.icon !== "bad" && !none;
   const asks = rows.filter((r) => r.icon === "ask");
   const still = open - asks.filter((r) => r.id !== "deploy").length;
@@ -312,23 +312,23 @@ function proof(t: PanelTask): Screen {
 
 // ---- Messages: sent only after a click. Keys and titles come from the project, so they go as quoted data.
 
-const WHERE = "Give that folder as path to rigora_task, rigora_list_issues and rigora_show_issues, and give rigora_check the folder you work in.";
+const WHERE = "Give that folder as path to nightdog_task, nightdog_list_issues and nightdog_show_issues, and give nightdog_check the folder you work in.";
 export function startText(d: IssuePanel, ui: Ui): string {
   const issues = toStart(d, ui);
   const did = issues.flatMap((i, n) => (i.block?.why === "you" ? [n + 1] : []));
   // Every key goes whole and the last lines always; the titles get the room that is left.
   const write = (title: number) => [
-    `The user pressed Start in Rigora's panel, after seeing the plan for ${issues.length === 1 ? "this issue" : `these ${issues.length} issues`} of ${promptData(d.path, 400)}. ${WHERE}`,
+    `The user pressed Start in Nightdog's panel, after seeing the plan for ${issues.length === 1 ? "this issue" : `these ${issues.length} issues`} of ${promptData(d.path, 400)}. ${WHERE}`,
     ...issues.map((i, n) => `${n + 1}. ${promptData(i.title, title)}, key ${promptData(i.key, KEY_MAX)}`),
     ...(did.length ? [`The user pressed "I did these steps" for ${list(did.map(String))}. Never ask for the value of a key or password.`] : []),
-    `Work on a branch of its own. Open one task with rigora_task: these keys in issues and one step per issue, both in this order. rigora_list_issues with these keys gives the plan. Report each step when that issue is done.`,
-    "Then commit, call rigora_check with the task, report done, and call rigora_show_issues with the task, so the user sees the proof. The user merges it.",
+    `Work on a branch of its own. Open one task with nightdog_task: these keys in issues and one step per issue, both in this order. nightdog_list_issues with these keys gives the plan. Report each step when that issue is done.`,
+    "Then commit, call nightdog_check with the task, report done, and call nightdog_show_issues with the task, so the user sees the proof. The user merges it.",
   ].join("\n");
   return [200, 100, 50, 0].map(write).find((t) => t.length <= 8000)!;
 }
 export const followText = (act: "go-on" | "try" | "check", id: string, path: string) =>
   `${{
-    "go-on": `The user pressed "Let your agent go on" in Rigora's panel. Solve what rigora_check found on task ${id}, then call rigora_check again and show the result with rigora_show_issues.`,
-    try: `The user pressed "Try again" in Rigora's panel. Rigora task ${id} failed. Read it with rigora_task and open a new task for the same issues, with one step per issue. Call rigora_check before you say it is done, and show the result with rigora_show_issues.`,
-    check: `The user pressed "Ask for the check" in Rigora's panel. Call rigora_check on task ${id}, and show the result with rigora_show_issues.`,
+    "go-on": `The user pressed "Let your agent go on" in Nightdog's panel. Solve what nightdog_check found on task ${id}, then call nightdog_check again and show the result with nightdog_show_issues.`,
+    try: `The user pressed "Try again" in Nightdog's panel. Nightdog task ${id} failed. Read it with nightdog_task and open a new task for the same issues, with one step per issue. Call nightdog_check before you say it is done, and show the result with nightdog_show_issues.`,
+    check: `The user pressed "Ask for the check" in Nightdog's panel. Call nightdog_check on task ${id}, and show the result with nightdog_show_issues.`,
   }[act]} The project is ${promptData(path, 400)}. ${WHERE}`;

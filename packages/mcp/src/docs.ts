@@ -1,14 +1,14 @@
-import { checkDocs, docsIssue, isDoc, readTools, type DocsFinding, type DocsInput } from "@rigora/checks";
-import { isInside, readDocs, writeJson } from "@rigora/core";
-import { cacheDir } from "@rigora/index";
-import type { Issue } from "@rigora/protocol";
+import { checkDocs, docsIssue, isDoc, readTools, type DocsFinding, type DocsInput } from "@nightdog/checks";
+import { isInside, readDocs, writeJson } from "@nightdog/core";
+import { cacheDir } from "@nightdog/index";
+import type { Issue } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
-// The documentation check (plan 0074): what the rules in @rigora/checks need, from Git or from the folder. Only reads; no network.
+// The documentation check (plan 0074): what the rules in @nightdog/checks need, from Git or from the folder. Only reads; no network.
 
 // partly: why some deleted files are not known. error: the check did not run.
 export type DocsReport = { issues: Issue[]; docs: number; at: number; partly?: string; error?: string };

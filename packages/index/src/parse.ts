@@ -1,4 +1,4 @@
-import type { BlockType, Collection, Component, ExportData, Field, IndexedFile, PreviewProps, Route } from "@rigora/protocol";
+import type { BlockType, Collection, Component, ExportData, Field, IndexedFile, PreviewProps, Route } from "@nightdog/protocol";
 import { Node, Project, SyntaxKind, type ExportDeclaration, type ImportDeclaration, type JsxOpeningElement, type ObjectLiteralExpression, type ParameterDeclaration, type SourceFile, type TypeNode } from "ts-morph";
 
 // Syntax only: no type checker, no other files. One in-memory project is reused per process.

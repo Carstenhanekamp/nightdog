@@ -1,4 +1,4 @@
-import { Button, Dialog, ErrorLine } from "@rigora/ui";
+import { Button, Dialog, ErrorLine } from "@nightdog/ui";
 import { useState } from "react";
 import { card, field, mono, sub } from "./parts.tsx";
 import { SendButton, type useTasks } from "./Tasks.tsx";
@@ -13,7 +13,7 @@ export interface SendOption {
 }
 type Built = { title: string; prompt: string };
 
-// The user's own words, after what Rigora wrote. They are an instruction, so not in quotes like text from the project.
+// The user's own words, after what Nightdog wrote. They are an instruction, so not in quotes like text from the project.
 export const withLimits = (prompt: string, leave: string) => (leave.trim() ? `${prompt}\n\nThe user says to leave this alone: ${leave.trim().slice(0, 1000)}` : prompt);
 
 // Send for one or more things (decision 0102): one goes at once, more than one first show what goes along.
@@ -86,7 +86,7 @@ function Window({ tasks, options, build, max, onClose }: { tasks: ReturnType<typ
       </label>
       <div className="mt-4 mb-1.5 font-medium">Done when</div>
       <ul className="m-0 list-disc pl-4.5">
-        <li>Rigora no longer finds {going.length === 1 ? "this problem" : `these ${going.length} problems`}, where it can check that before the change is live</li>
+        <li>Nightdog no longer finds {going.length === 1 ? "this problem" : `these ${going.length} problems`}, where it can check that before the change is live</li>
         <li>The checks of your project pass</li>
       </ul>
       {full && prompt && <pre aria-label="Full request" tabIndex={0} className={`mt-3 mb-0 max-h-50 overflow-auto rounded-(--radius-sm) bg-surface p-3 text-(length:--text-xs) leading-relaxed whitespace-pre-wrap select-text ${mono}`}>{prompt}</pre>}

@@ -1,4 +1,4 @@
-import type { DataTable } from "@rigora/protocol";
+import type { DataTable } from "@nightdog/protocol";
 import { expect, it } from "vitest";
 import { matchTables, relationsOf } from "./Database.tsx";
 

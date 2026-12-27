@@ -1,4 +1,4 @@
-import type { ClaudeTask, Issue, TaskIssue, TaskProblem } from "@rigora/protocol";
+import type { ClaudeTask, Issue, TaskIssue, TaskProblem } from "@nightdog/protocol";
 import { explain, hidesCode, isEnvFile, needsYou, NOT_SHOWN, secretLines, titleOf } from "./issueText.ts";
 import { isPackageIssue, keysOf, oneLine, promptData, stemOf, taskWith } from "./taskPrompt.ts";
 import { git } from "./verifyTask.ts";
@@ -10,7 +10,7 @@ export const placeOf = (p: Issue["place"]) => [p.file && `${line(p.file, 300)}${
 
 export const aboutOf = (i: Issue): TaskIssue => ({ key: i.key, keys: keysOf(i), title: line(titleOf(i)), severity: i.severity, ...(i.place.file ? { file: i.place.file } : {}), ...(i.place.line ? { line: i.place.line } : {}) });
 
-// The keys Rigora can look for again: a row of the list stands for all its findings, also when only one of them was given.
+// The keys Nightdog can look for again: a row of the list stands for all its findings, also when only one of them was given.
 export const findingsOf = (given: string[], issues: Issue[]): string[] => [...new Set(given.flatMap((k) => (issues.find((i) => i.key === k || keysOf(i).includes(k)) ?? { leaks: undefined }).leaks?.map((l) => l.key) ?? [k]))];
 
 // What stands in the way of picking an issue, or nothing. you: the user first, then an agent can; only: nothing for an agent to do.
@@ -55,7 +55,7 @@ export function formatPlan(all: Issue[], tasks: ClaudeTask[], keys: string[]): s
       ...(block?.why === "task" ? [`Already in task ${block.task}: leave it out.`] : []),
       ...(e.claude ? [`You do: ${e.claude}`] : ["Nothing for you to do here."]),
       ...(e.you ? [`The user does${block?.why === "you" ? " first" : ""}: ${e.you.join(" ")}`] : []),
-      ...(e.claude ? [`Then Rigora checks it: ${e.check}`] : []),
+      ...(e.claude ? [`Then Nightdog checks it: ${e.check}`] : []),
       `key ${promptData(i.key, 300)}`,
     ].filter(Boolean).join("\n   ");
   });

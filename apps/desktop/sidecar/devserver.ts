@@ -1,11 +1,11 @@
-import { candidatePorts, devScript, frameBlocked, packageManager, pagePath, projectProbe, stopMessage, urlInOutput } from "@rigora/adapters";
+import { candidatePorts, devScript, frameBlocked, packageManager, pagePath, projectProbe, stopMessage, urlInOutput } from "@nightdog/adapters";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { delimiter } from "node:path";
 import { isSea } from "node:sea";
 
 // Echte pagina (plan 0018, step 6, decision 0020): the project's own dev script, started only on the user's click.
-// Rigora runs it under a guard (this binary in `devguard` mode) that stops the whole tree when the sidecar is gone,
-// so a server Rigora started never outlives the app, even when the app kills the sidecar without warning.
+// Nightdog runs it under a guard (this binary in `devguard` mode) that stops the whole tree when the sidecar is gone,
+// so a server Nightdog started never outlives the app, even when the app kills the sidecar without warning.
 
 type Notify = (method: string, params: unknown) => void;
 type Server = { ready: Promise<string>; guard?: ChildProcess; exited?: boolean; stopped?: boolean };
@@ -98,7 +98,7 @@ async function serverFor(root: string, notify: Notify): Promise<string> {
   const url = await running(root, script.command);
   if (gen !== generation) throw new Error("Cancelled.");
   if (url) {
-    servers.set(root, { ready: Promise.resolve(url) }); // not ours: never stopped by Rigora
+    servers.set(root, { ready: Promise.resolve(url) }); // not ours: never stopped by Nightdog
     return url;
   }
   const server = start(root, script.name, notify);
@@ -145,13 +145,13 @@ export function cancelDevServer(root: string) {
   stopDevServer(root);
 }
 
-// Another project opened: stop the servers Rigora started for the others.
+// Another project opened: stop the servers Nightdog started for the others.
 export function stopDevServers(keep?: string) {
   generation++;
   [...servers.keys()].filter((r) => r !== keep).forEach(stopDevServer);
 }
 
-// `rigora devguard <sidecar pid> <pm> <script>`: runs the script and stops it within a second once the sidecar is gone.
+// `nightdog devguard <sidecar pid> <pm> <script>`: runs the script and stops it within a second once the sidecar is gone.
 export function runGuard(parent: number, pm: string, script: string) {
   if (!/^[\w:-]+$/.test(script) || !["pnpm", "npm", "yarn", "bun"].includes(pm)) process.exit(2);
   // Windows: pnpm and npm are .cmd shims that need a shell; pm and script are checked above, so nothing is injected.

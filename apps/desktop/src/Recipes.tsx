@@ -1,6 +1,6 @@
-import type { InstallStep, PackagesOverview, Project, RecipeChange, RecipeStatus } from "@rigora/protocol";
-import { HIDDEN } from "@rigora/mcp/task-prompt";
-import { Badge, Button, Dialog, ErrorLine, PanelSkeleton, PanelState } from "@rigora/ui";
+import type { InstallStep, PackagesOverview, Project, RecipeChange, RecipeStatus } from "@nightdog/protocol";
+import { HIDDEN } from "@nightdog/mcp/task-prompt";
+import { Badge, Button, Dialog, ErrorLine, PanelSkeleton, PanelState } from "@nightdog/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { openFile } from "./editor.ts";
 import { call } from "./sidecar.ts";
@@ -38,7 +38,7 @@ function Lines({ items, numbered, code }: { items: ReactNode[]; numbered?: boole
   );
 }
 
-// Bekijk recept: the whole recipe, for Rigora's recipes and the project's alike.
+// Bekijk recept: the whole recipe, for Nightdog's recipes and the project's alike.
 export function RecipeDialog({ r, project, onClose }: { r?: RecipeStatus; project: Project; onClose: () => void }) {
   const [failed, setFailed] = useState<string>();
   const d = r?.detail;
@@ -169,7 +169,7 @@ export function InstallDialog({ id, onClose }: { id: string; onClose: (changed: 
           <>
             {r!.file && (
               <p className="m-0">
-                This recipe comes from the project (<span className={mono}>{r!.file}</span>), not from Rigora.
+                This recipe comes from the project (<span className={mono}>{r!.file}</span>), not from Nightdog.
               </p>
             )}
             <Section title="What it does">
@@ -213,7 +213,7 @@ export function InstallDialog({ id, onClose }: { id: string; onClose: (changed: 
   );
 }
 
-// Eigen recept toevoegen: writes a starter .rigora/recipes/<naam>.json and opens it in the editor.
+// Eigen recept toevoegen: writes a starter .nightdog/recipes/<naam>.json and opens it in the editor.
 export function AddDialog({ project, onClose, onAdded }: { project: Project; onClose: () => void; onAdded: () => void }) {
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");

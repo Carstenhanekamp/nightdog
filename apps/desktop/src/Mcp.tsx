@@ -1,5 +1,5 @@
-import type { McpClient, McpOverview, McpProfile, Project } from "@rigora/protocol";
-import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, Switch, TopBar } from "@rigora/ui";
+import type { McpClient, McpOverview, McpProfile, Project } from "@nightdog/protocol";
+import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, Switch, TopBar } from "@nightdog/ui";
 import { useEffect, useState } from "react";
 import { loadSettings } from "./appSettings.ts";
 import { ago } from "./Git.tsx";
@@ -85,7 +85,7 @@ export function McpPage({ project, onNavigate }: { project: Project; onNavigate:
                   {/* Connected alone does not say how to call it (plan 0071). */}
                   {c.id === "claude" && c.state === "connected" && (
                     <div className="mt-1 text-fg-2">
-                      Type <code className={`${mono} text-fg select-text`}>/rigora</code> for all commands
+                      Type <code className={`${mono} text-fg select-text`}>/nightdog</code> for all commands
                     </div>
                   )}
                   {c.signedIn === false && (

@@ -1,4 +1,4 @@
-import type { Field } from "@rigora/protocol";
+import type { Field } from "@nightdog/protocol";
 
 // Field rules of the Content screen (plan 0034). No Node imports: the screen uses these while the user types.
 

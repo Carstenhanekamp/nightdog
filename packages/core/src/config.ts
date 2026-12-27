@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeJson } from "./write.ts";
 
-export const configFile = (root: string) => join(root, ".rigora", "config.json");
+export const configFile = (root: string) => join(root, ".nightdog", "config.json");
 
 // Missing: empty. Broken (a merge conflict, a trailing comma): an error, so it is never written over.
 export async function readConfig(root: string): Promise<Record<string, unknown>> {

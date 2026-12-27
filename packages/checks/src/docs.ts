@@ -1,4 +1,4 @@
-import type { Issue } from "@rigora/protocol";
+import type { Issue } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { hasAnchor, linksIn, parseDocs, type Block } from "./docsText.ts";

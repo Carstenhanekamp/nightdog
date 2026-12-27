@@ -26,7 +26,7 @@ test-results/
 tauri-signing*
 
 # Local tool state
-.rigora/local/
+.nightdog/local/
 .claude/settings.local.json
 .vscode/*
 !.vscode/extensions.json

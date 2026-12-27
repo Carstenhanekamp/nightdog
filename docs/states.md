@@ -1,6 +1,6 @@
 # States
 
-Every screen and card shows one of these states (board Toestanden). The shared pieces are in `@rigora/ui` (`Panel.tsx`) and `apps/desktop/src/states.ts`.
+Every screen and card shows one of these states (board Toestanden). The shared pieces are in `@nightdog/ui` (`Panel.tsx`) and `apps/desktop/src/states.ts`.
 
 | State | What the user sees | Piece |
 |---|---|---|
@@ -14,7 +14,7 @@ Every screen and card shows one of these states (board Toestanden). The shared p
 
 ## What runs now
 
-While something runs, the card with *Index up to date* in the sidebar has one line per action above it, with how long it runs: every scanner (also a scan Rigora started by itself), a crawl, an AI test, a domain check, checks, an install, *Fetch*, staging, the sign-in of Claude Code, and the task at Claude. A click opens its page. Actions shorter than half a second do not show. A long action that already runs is not started a second time (decision 0076).
+While something runs, the card with *Index up to date* in the sidebar has one line per action above it, with how long it runs: every scanner (also a scan Nightdog started by itself), a crawl, an AI test, a domain check, checks, an install, *Fetch*, staging, the sign-in of Claude Code, and the task at Claude. A click opens its page. Actions shorter than half a second do not show. A long action that already runs is not started a second time (decision 0076).
 
 ## Stale per screen
 

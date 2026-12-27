@@ -1,5 +1,5 @@
-import { payloadApi, publicHost, type Http } from "@rigora/adapters";
-import type { Collection } from "@rigora/protocol";
+import { payloadApi, publicHost, type Http } from "@nightdog/adapters";
+import type { Collection } from "@nightdog/protocol";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,15 +26,15 @@ const collections: Collection[] = [
 ];
 
 const project = (environments: unknown[] = []) => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-content-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-content-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev -p 3005" } }));
   mkdirSync(join(root, "src", "collections"), { recursive: true });
   writeFileSync(
     join(root, "src", "collections", "Customers.ts"),
     `export const Customers: CollectionConfig = {\n  slug: "customers",\n  labels: { singular: "Klant", plural: "Klanten" },\n  admin: { useAsTitle: "email" },\n  fields: [{ name: "items", type: "array", labels: { singular: "Regel", plural: "Regels" }, fields: [] }],\n};\n`,
   );
-  mkdirSync(join(root, ".rigora"));
-  writeFileSync(join(root, ".rigora", "config.json"), JSON.stringify({ environments }));
+  mkdirSync(join(root, ".nightdog"));
+  writeFileSync(join(root, ".nightdog", "config.json"), JSON.stringify({ environments }));
   return root;
 };
 const secret = { email: "jij@example.com", password: "goed" };
@@ -254,7 +254,7 @@ it("refuses to save a record without updatedAt, and never edits read-only or hid
 
 it("finds the live Payload on the project's domains without a login, and connects it on a click", async () => {
   const root = project();
-  const config = (value: unknown) => writeFileSync(join(root, ".rigora", "config.json"), JSON.stringify(value));
+  const config = (value: unknown) => writeFileSync(join(root, ".nightdog", "config.json"), JSON.stringify(value));
   config({ domains: ["other.example", "example.com", "intern.local"], environments: [{ kind: "production", target: "vps", branch: "live" }], findability: { keywords: { "https://example.com": { "/": "bakker" } } } });
   const asked: string[] = [];
   const web = (access: Record<string, unknown>, to = "https://www.example.com/api/access"): Http => async (url, init) => {
@@ -279,7 +279,7 @@ it("finds the live Payload on the project's domains without a login, and connect
     { id: "local", url: "http://localhost:3005" },
     { id: "production", url: "https://www.example.com" },
   ]);
-  const saved = JSON.parse(readFileSync(join(root, ".rigora", "config.json"), "utf8"));
+  const saved = JSON.parse(readFileSync(join(root, ".nightdog", "config.json"), "utf8"));
   expect(saved.findability.keywords["https://www.example.com"]).toEqual({ "/": "bakker" }); // Vindbaarheid keeps its keywords
   expect(saved.environments).toEqual([{ kind: "production", target: "vps", branch: "live", url: "https://www.example.com" }]);
   asked.length = 0;

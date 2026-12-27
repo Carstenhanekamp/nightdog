@@ -1,4 +1,4 @@
-import { Button, Segmented } from "@rigora/ui";
+import { Button, Segmented } from "@nightdog/ui";
 import { useState } from "react";
 
 export type Secret = { email: string; password: string } | { apiKey: string };
@@ -32,7 +32,7 @@ export function Login({ url, message, onLogin }: { url: string; message?: string
       <form onSubmit={(e) => (e.preventDefault(), submit())} className="w-72">
         <div className="text-center font-semibold">Sign in to Payload</div>
         <div className="mt-1 text-center text-(length:--text-sm) text-fg-2">
-          With your own account at <span className={mono}>{url}</span>. Rigora keeps it in your computer's keychain.
+          With your own account at <span className={mono}>{url}</span>. Nightdog keeps it in your computer's keychain.
         </div>
         <div className="mt-4 flex justify-center">
           <Segmented label="Sign in with" value={mode} onChange={setMode} options={[{ id: "password", label: "Password" }, { id: "apiKey", label: "API key" }]} />

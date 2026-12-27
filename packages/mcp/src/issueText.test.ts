@@ -1,4 +1,4 @@
-import type { Issue } from "@rigora/protocol";
+import type { Issue } from "@nightdog/protocol";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ it("marks words that are in the sentence, and says how each problem an agent can
     expect(e.mark && e.what.includes(e.mark), key).toBe(true);
     expect(!!e.check || !e.claude, key).toBe(true);
   }
-  // The scanner's own words are not Rigora's, and stay away when they may hold a secret.
+  // The scanner's own words are not Nightdog's, and stay away when they may hold a secret.
   expect(explain(issue("scanner:semgrep:a", "eval with user input"))).toMatchObject({ what: "A piece of code looks like a known mistake.", said: "eval with user input" });
   expect(explain(issue("scanner:security-review:a", 'Signs in with the password "hunter2"')).said).toBeUndefined();
 });
@@ -77,7 +77,7 @@ it("keeps values out of the error of a check, and knows the files for keys", () 
 });
 
 it("reads the lines around an issue without the ones that hold a secret, and only inside the project", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-lines-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-lines-"));
   writeFileSync(join(root, "a.ts"), ["export default {", '  secret: "hunter2",', "  access: {", "    update: () => true,", "  },", "};"].join("\n"));
   writeFileSync(join(root, ".env"), "A=1\n");
   expect(await readLines(root, "a.ts", 4)).toEqual({ from: 2, lines: [NOT_SHOWN, "  access: {", "    update: () => true,", "  },", "};"] });

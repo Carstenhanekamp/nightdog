@@ -1,7 +1,7 @@
-import { runScanner, scannerPath } from "@rigora/adapters";
-import { buildIssues, readIgnored, readMemory } from "@rigora/core";
-import { ProjectIndex } from "@rigora/index";
-import type { TaskProblem } from "@rigora/protocol";
+import { runScanner, scannerPath } from "@nightdog/adapters";
+import { buildIssues, readIgnored, readMemory } from "@nightdog/core";
+import { ProjectIndex } from "@nightdog/index";
+import type { TaskProblem } from "@nightdog/protocol";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -70,7 +70,7 @@ async function look(at: string, keys: string[], scan: typeof runScanner, has: ty
 }
 
 async function fromIndex(at: string): Promise<string[]> {
-  const dir = await mkdtemp(join(tmpdir(), "rigora-index-")); // the copy is gone in a minute, so its index is not kept either
+  const dir = await mkdtemp(join(tmpdir(), "nightdog-index-")); // the copy is gone in a minute, so its index is not kept either
   const index = new ProjectIndex(at, dir);
   try {
     await index.update();

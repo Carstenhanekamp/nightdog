@@ -1,5 +1,5 @@
 {
-  "name": "rigora",
+  "name": "nightdog",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -10,8 +10,8 @@
     "guard": "node scripts/guard.mjs",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
-    "rigora": "node apps/desktop/sidecar/main.ts",
-    "tauri": "pnpm --filter @rigora/desktop tauri"
+    "nightdog": "node apps/desktop/sidecar/main.ts",
+    "tauri": "pnpm --filter @nightdog/desktop tauri"
   },
   "packageManager": "pnpm@11.6.0",
   "devDependencies": {

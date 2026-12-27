@@ -1,5 +1,5 @@
-import type { CheckState, DomainCheck, DomainsOverview, Project } from "@rigora/protocol";
-import { Badge, Button, ErrorLine, Panel, PanelSkeleton, PanelState, TopBar } from "@rigora/ui";
+import type { CheckState, DomainCheck, DomainsOverview, Project } from "@nightdog/protocol";
+import { Badge, Button, ErrorLine, Panel, PanelSkeleton, PanelState, TopBar } from "@nightdog/ui";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { openUrl } from "./editor.ts";
 import { ago } from "./Git.tsx";
@@ -177,7 +177,7 @@ export function DomainsPage({ project, onChange }: { project: Project; onChange:
             addForm
           ) : (
             <Panel title="Domains">
-              <PanelState title="No domains yet" text="Add the domain of your site. Rigora checks DNS, SSL, registration and mail, and never changes anything itself.">
+              <PanelState title="No domains yet" text="Add the domain of your site. Nightdog checks DNS, SSL, registration and mail, and never changes anything itself.">
                 <Button variant="primary" onPress={() => setAdding(true)}>
                   Add domain
                 </Button>

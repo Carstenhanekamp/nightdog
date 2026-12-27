@@ -1,4 +1,4 @@
-import type { Field } from "@rigora/protocol";
+import type { Field } from "@nightdog/protocol";
 import { expect, it } from "vitest";
 import { cleanValue, targets } from "./content.ts";
 import { editable, pathLabel, problems } from "./contentFields.ts";

@@ -1,4 +1,4 @@
-import type { DataPath, MapSection, PathGap } from "@rigora/protocol";
+import type { DataPath, MapSection, PathGap } from "@nightdog/protocol";
 
 // Plan 0067: a data path on one line, in the same words in the MCP answer and the app. Browser-safe: no Node imports.
 //
@@ -22,7 +22,7 @@ export function formatPath(path: DataPath, options: { lines?: boolean } = {}): s
   return out;
 }
 
-// What Rigora cannot follow on a page, one line each.
+// What Nightdog cannot follow on a page, one line each.
 export const formatGap = (gap: PathGap) => `Not traced: ${gap.detail}, ${gap.file}:${gap.line}`;
 
 // Plan 0067, part B: a section of the map on one line, in the same words in the MCP answer and the app. Its

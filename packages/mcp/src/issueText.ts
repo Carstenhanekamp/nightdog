@@ -1,21 +1,21 @@
-import type { Issue } from "@rigora/protocol";
+import type { Issue } from "@nightdog/protocol";
 
 // What an issue means, for someone who does not read code (plan 0068). Fixed text per kind of issue, so opening a row costs nothing.
 // No Node imports: the app, the MCP server and the panel in the chat (plan 0077) all use it.
 export interface Explained {
   what: string;
   mark?: string; // the words of what that say it all
-  said?: string; // what the scanner or the AI wrote about it: not Rigora's words, so it is shown as a quote
+  said?: string; // what the scanner or the AI wrote about it: not Nightdog's words, so it is shown as a quote
   risk: string;
-  sure: string; // and what Rigora did not check
+  sure: string; // and what Nightdog did not check
   claude?: string; // none: Claude cannot solve this one
-  check?: string; // how Rigora looks again, and when the problem is gone; goes with claude
+  check?: string; // how Nightdog looks again, and when the problem is gone; goes with claude
   you?: string[]; // what only the user can do
   learn?: string; // one rule for next time, for AGENTS.md
 }
 
-const CODE = "Sure: Rigora read this in the code. Not checked: whether something outside the code protects your site.";
-const SITE = "Sure about the last time Rigora read your site. Not checked: changes you put live after that.";
+const CODE = "Sure: Nightdog read this in the code. Not checked: whether something outside the code protects your site.";
+const SITE = "Sure about the last time Nightdog read your site. Not checked: changes you put live after that.";
 const LOOKALIKE = "A scanner matched a known pattern. It can be a false alarm; Claude looks at the code around it first.";
 
 const PAYLOAD: Record<string, Explained> = {
@@ -33,7 +33,7 @@ const PAYLOAD: Record<string, Explained> = {
     mark: "also without signing in",
     check: "Reads the rule again. The problem is gone when an account is needed. For a public form it stays on the list until you ignore it.",
     risk: "For a contact form this is right. For anything else, strangers can fill your database.",
-    sure: "Sure about the rule. Rigora cannot tell whether you meant it, for example for a form.",
+    sure: "Sure about the rule. Nightdog cannot tell whether you meant it, for example for a form.",
     claude: "Look at how it is used. A public form stays open; anything else needs an account.",
     learn: "Creating items without an account is only allowed for public forms.",
   },
@@ -52,7 +52,7 @@ const PAYLOAD: Record<string, Explained> = {
     mark: "without a description",
     check: "Reads the fields again. The problem is gone when a description is required.",
     risk: "People who use a screen reader miss what is on the image, and search engines do not understand it.",
-    sure: "Sure: Rigora read this in the code. Not checked: images that are online already.",
+    sure: "Sure: Nightdog read this in the code. Not checked: images that are online already.",
     claude: "Add a field for the description and ask for it with every new image.",
     learn: "Every upload collection has a required alt text field.",
   },
@@ -61,7 +61,7 @@ const PAYLOAD: Record<string, Explained> = {
     mark: "every save is online at once",
     check: "Reads the settings of this content again. The problem is gone when drafts are on.",
     risk: "Half-finished text can be seen by visitors.",
-    sure: "Sure: Rigora read this in the code. Not checked: whether you want every save online at once.",
+    sure: "Sure: Nightdog read this in the code. Not checked: whether you want every save online at once.",
     claude: "Switch on drafts, so you can save first and publish later. This can need a database change; the pull request then says so.",
     learn: "Collections with public pages have drafts switched on.",
   },
@@ -79,7 +79,7 @@ const DOMAIN: Record<string, Explained> = {
     what: "The certificate that makes the connection safe is missing, wrong or about to end.",
     mark: "missing, wrong or about to end",
     risk: "Browsers show a warning in front of your site, and most visitors leave.",
-    sure: "Sure: Rigora connected to the site and read the certificate.",
+    sure: "Sure: Nightdog connected to the site and read the certificate.",
     you: ["Most hosts renew this by themselves. Open your host and look at the domain or certificate page.", "Renew the certificate there, or add the domain again if that is not possible."],
   },
   registration: {
@@ -93,14 +93,14 @@ const DOMAIN: Record<string, Explained> = {
     what: "Your domain does not say who may send mail in its name.",
     mark: "does not say who may send mail",
     risk: "Others can send mail that looks like yours, and your own mail lands in spam more often.",
-    sure: "Sure: Rigora read the public records of the domain.",
+    sure: "Sure: Nightdog read the public records of the domain.",
     you: ["Sign in where you manage the records of the domain (DNS).", "Add the record below. Do not remove other records.", "Come back and choose Check again on Domains."],
   },
   dkim: {
     what: "No signature for your mail was found.",
     mark: "No signature",
     risk: "Your mail can land in spam.",
-    sure: "Not sure: a signature can have a name Rigora does not know.",
+    sure: "Not sure: a signature can have a name Nightdog does not know.",
     you: ["Look in the settings of your mail provider for DKIM and follow the steps there."],
   },
 };
@@ -122,7 +122,7 @@ const PAGE: Record<string, [what: string, risk: string, claude: string, mark: st
   "robots-missing": ["Your site has no robots.txt, the file that tells search engines where they may look.", "They look everywhere, and they do not learn where your list of pages is.", "Add a robots.txt that lets search engines in and names your list of pages.", "no robots.txt"],
   "robots-sitemap": ["Your robots.txt does not say where the list of your pages is.", "Search engines find new pages later.", "Add the address of sitemap.xml to robots.txt.", "does not say where the list of your pages is"],
   "sitemap-missing": ["Your site has no list of pages for search engines.", "New pages are found later or not at all.", "Add a sitemap.xml that is made from the pages of your site.", "no list of pages"],
-  "sitemap-host": ["The list of pages names another domain than the one Rigora looked at.", "Search engines do not trust it for this site.", "Let the list use the real address of your site. If the other domain is right on purpose, it says so.", "another domain"],
+  "sitemap-host": ["The list of pages names another domain than the one Nightdog looked at.", "Search engines do not trust it for this site.", "Let the list use the real address of your site. If the other domain is right on purpose, it says so.", "another domain"],
   https: ["Your site opens over an unsafe connection.", "Browsers warn your visitors, and anyone on the same network can read along.", "Look for a setting in the project that causes this. HTTPS itself is switched on at your host.", "unsafe connection"],
   "http-redirect": ["The unsafe address of your site does not send visitors on to the safe one.", "Someone who types the address without https stays on an unsafe page.", "Send every http address on to https, or say which setting at your host does this.", "does not send visitors on"],
   "ai-bots": ["Your robots.txt keeps out crawlers of AI search engines.", "ChatGPT, Claude or Perplexity cannot name your site as a source.", "Let these crawlers in. Ignore this one if you keep them out on purpose.", "keeps out crawlers of AI search engines"],
@@ -153,8 +153,8 @@ export const explain = (i: Issue): Explained => {
   if (source === "domain" && DOMAIN[kind]) return DOMAIN[kind];
   if (source === "findability") {
     const rule = i.key.split(":").at(-2)!; // the host stands before it when there are more sites
-    const [what, risk, claude, mark] = PAGE[rule] ?? ["Something on these pages can be better for search engines.", "The pages are harder to find.", "Change the pages so that Rigora no longer finds this.", "can be better"];
-    return { what, mark, risk, sure: SITE, claude, check: "Cannot tell from the branch. Rigora reads your site again after this is live." };
+    const [what, risk, claude, mark] = PAGE[rule] ?? ["Something on these pages can be better for search engines.", "The pages are harder to find.", "Change the pages so that Nightdog no longer finds this.", "can be better"];
+    return { what, mark, risk, sure: SITE, claude, check: "Cannot tell from the branch. Nightdog reads your site again after this is live." };
   }
   if (source === "index")
     return {
@@ -162,7 +162,7 @@ export const explain = (i: Issue): Explained => {
       mark: "almost the same",
       check: "Compares the components again. The problem is gone when the copy is no longer there.",
       risk: "Nothing breaks. But a change to one is easily forgotten in the other, and they slowly start to differ.",
-      sure: "Rigora compared the parts and settings of both. Not checked: whether they are different on purpose.",
+      sure: "Nightdog compared the parts and settings of both. Not checked: whether they are different on purpose.",
       claude: "Let the places that use this one use the other, and remove the copy. If they differ on purpose, it says why.",
       learn: "Look for an existing component before making a new one.",
     };
@@ -200,7 +200,7 @@ export const explain = (i: Issue): Explained => {
       mark: "saved in your project's history",
       check: "Cannot tell from the branch: the old key stays in the history. That is why you switch it off yourself.",
       risk: "Everyone who has a copy of the project can read it. Removing it from the code does not remove it from the history, so the key itself must be replaced.",
-      sure: "The text looks like a real key. Not checked: whether it still works. Rigora never tries it.",
+      sure: "The text looks like a real key. Not checked: whether it still works. Nightdog never tries it.",
       claude: "Take the key out of the code, and let the code read it from your private settings.",
       you: ["Make a new key at the service it belongs to.", "Put the new key in your private settings, here and at your host.", "Switch the old key off at that service."],
       learn: "Keys and passwords come only from environment variables, never from the code.",
@@ -215,7 +215,7 @@ export const explain = (i: Issue): Explained => {
       claude: "Update the package to a version without the leak, together with the packages that belong to it, and run all checks.",
     };
   if (kind === "semgrep") return { what: "A piece of code looks like a known mistake.", mark: "a known mistake", said: saidOf(i), check: "Scans the code again. The problem is gone when the scanner no longer finds it.", risk: "Depending on where the data comes from, someone could misuse it.", sure: LOOKALIKE, claude: "Read the code around it. If it is a real problem it repairs it; if not, it says why." };
-  return { what: "An AI review marked this as a security problem.", mark: "a security problem", said: saidOf(i), check: "Cannot tell: an AI found this, not Rigora. Read the change, or run that review again.", risk: "See the finding for what someone could do with it.", sure: "An AI read your code and reported this. It can be a false alarm.", claude: "Check the finding first, and repair it if it is real." };
+  return { what: "An AI review marked this as a security problem.", mark: "a security problem", said: saidOf(i), check: "Cannot tell: an AI found this, not Nightdog. Read the change, or run that review again.", risk: "See the finding for what someone could do with it.", sure: "An AI read your code and reported this. It can be a false alarm.", claude: "Check the finding first, and repair it if it is real." };
 };
 
 const saidOf = (i: Issue) => (i.detail && !hidesCode(i) && !holdsSecret(i.detail) ? i.detail : undefined);
@@ -292,12 +292,12 @@ export const safeError = (why: string): string | undefined => {
   const text = why.replace(/"[^"]*"|`[^`]*`/g, '"…"').replace(/["`].*$/, (rest) => (rest.startsWith('"…"') ? rest : '"…"'));
   return SECRET.test(text) || /\bpass\b/i.test(text) || holdsSecret(text) ? undefined : text.slice(0, 200);
 };
-// A title can quote the code or a link; then Rigora's own sentence stands there.
+// A title can quote the code or a link; then Nightdog's own sentence stands there.
 export const titleOf = (i: Issue): string => (looksLikeKey(i.title) || (/^scanner:(?!gitleaks:|osv:)/.test(i.key) && holdsSecret(i.title)) ? explain(i).what : i.title);
 // Files that are there for keys and passwords.
 export const isEnvFile = (path: string) => path.split(/[\\/]/).some((p) => /^\.env|\.env(?:\.|$)|^\.dev\.vars/i.test(p));
 
-// The part of the line that is the problem, as [start, end], when Rigora knows it.
+// The part of the line that is the problem, as [start, end], when Nightdog knows it.
 export function codeMark(i: Pick<Issue, "key">, line: string): [number, number] | undefined {
   const [source, kind] = i.key.split(":");
   if (source === "payload" && /^open-/.test(kind)) {

@@ -1,6 +1,6 @@
 # MCP and AI tools
 
-Which `rigora_` tools an AI tool gets in this project, and which AI tools are connected.
+Which `nightdog_` tools an AI tool gets in this project, and which AI tools are connected.
 
 ## The screen
 
@@ -9,9 +9,9 @@ Which `rigora_` tools an AI tool gets in this project, and which AI tools are co
 - **Context budget**: active tools against the advised maximum of 15. More tools make an agent worse, not better.
 - **Services**: what the MCP tools reach beyond the project's files.
   - GitHub, through the `gh` CLI: *Connected*, or *Error* when `gh` is not installed or not signed in.
-  - Then each host an environment of the project uses, as on Hosting: *In use*. The environments come from `.rigora/config.json`; `vercel.json`, `.vercel/project.json` or `amplify.yml` only count when no production environment is configured. A homeserver without an address is *Error*, since Rigora checks it through that address; *Fix* opens Hosting. With no host, one row *No host* with *Connect*, which opens Hosting, where *New target* adds one.
-  - Rigora keeps no host token, so there is nothing to disconnect here; *Delete* on Hosting removes an environment (decision 0070).
-  - Aikido is not listed: its findings come in through its own MCP server and `rigora_report_security_findings` (see Security).
+  - Then each host an environment of the project uses, as on Hosting: *In use*. The environments come from `.nightdog/config.json`; `vercel.json`, `.vercel/project.json` or `amplify.yml` only count when no production environment is configured. A homeserver without an address is *Error*, since Nightdog checks it through that address; *Fix* opens Hosting. With no host, one row *No host* with *Connect*, which opens Hosting, where *New target* adds one.
+  - Nightdog keeps no host token, so there is nothing to disconnect here; *Delete* on Hosting removes an environment (decision 0070).
+  - Aikido is not listed: its findings come in through its own MCP server and `nightdog_report_security_findings` (see Security).
 - **Other AI tool**: for a tool without a *Connect* button (Claude Desktop, for example). Shows the server entry as JSON to put under `mcpServers` in that tool's MCP settings, with *Copy*.
 
 ## Profiles
@@ -22,74 +22,74 @@ Which `rigora_` tools an AI tool gets in this project, and which AI tools are co
 | Build | project info, structure, components, issues, git, memory (read and log), security (list and report), database schema, workflow, tasks, check, findability, packages |
 | Ship | project info, issues, git, memory, security, hosting, workflow, tasks, check, domains, findability, visitors |
 
-No profile turns on more than 15 tools (decision 0068). `rigora_blog_draft` and `rigora_content_draft` write drafts in Payload and are off in every profile until you switch them on.
+No profile turns on more than 15 tools (decision 0068). `nightdog_blog_draft` and `nightdog_content_draft` write drafts in Payload and are off in every profile until you switch them on.
 
-The profile and the switches are stored in `.rigora/config.json` under `mcp`, so the whole team shares them through Git. An AI tool picks up a change the next time it starts the MCP server. `RIGORA_PROFILE=ship rigora mcp` overrides the profile for one client.
+The profile and the switches are stored in `.nightdog/config.json` under `mcp`, so the whole team shares them through Git. An AI tool picks up a change the next time it starts the MCP server. `NIGHTDOG_PROFILE=ship nightdog mcp` overrides the profile for one client.
 
 Started in a folder that is no app itself, with one Next.js app in a subfolder, the server uses that subfolder, the same as the app does (decision 0078).
 
 ## Slash commands
 
-In Claude Code, type `/rigora` in a connected project to see them all (plan 0071). Each command looks first and tells you what it found. What you type after it is what your agent does with it, for example `/mcp__rigora__fix the missing sitemap`. The menu shows a command as `/rigora:fix`; choose it with Tab and Claude Code fills in the full name, which is also what you type by hand.
+In Claude Code, type `/nightdog` in a connected project to see them all (plan 0071). Each command looks first and tells you what it found. What you type after it is what your agent does with it, for example `/mcp__nightdog__fix the missing sitemap`. The menu shows a command as `/nightdog:fix`; choose it with Tab and Claude Code fills in the full name, which is also what you type by hand.
 
 | Command | What it does | Tools that must be on |
 |---|---|---|
-| `/mcp__rigora__issues` | What Rigora found in this project, worst first | `rigora_list_issues` |
-| `/mcp__rigora__pick` | Choose from what Rigora found, see the plan, then say go | `rigora_list_issues`, `rigora_task`, `rigora_check` |
-| `/mcp__rigora__fix` | Fix what you type after it, or the worst issue, checked by Rigora | `rigora_list_issues`, `rigora_task`, `rigora_check` |
-| `/mcp__rigora__feature` | A plan first, then build what you type after it | `rigora_task`, `rigora_check` |
-| `/mcp__rigora__check` | Rigora's checks on the last commit of this branch | `rigora_check` |
-| `/mcp__rigora__tasks` | What is running and what waits for you | `rigora_task` |
-| `/mcp__rigora__structure` | How the app is put together, or one page of it | `rigora_project_info`, `rigora_get_structure` |
-| `/mcp__rigora__components` | What can be reused and which ones are copies | `rigora_list_components` |
-| `/mcp__rigora__database` | The tables and how they connect | `rigora_get_db_schema` |
-| `/mcp__rigora__git` | Branches, pull requests and failing builds | `rigora_git` |
-| `/mcp__rigora__memory` | Look up a decision, or record what you type after it | `rigora_read_memory`, `rigora_log_decision` |
-| `/mcp__rigora__security` | Leaked keys, vulnerable packages and unsafe code | `rigora_list_security_issues` |
-| `/mcp__rigora__security-review` | Let your agent look for security problems itself | `rigora_report_security_findings` |
-| `/mcp__rigora__findability` | How well search engines and AI find the site | `rigora_findability` |
-| `/mcp__rigora__domains` | DNS, certificates, expiry dates and email records | `rigora_check_domains` |
-| `/mcp__rigora__hosting` | Get an environment ready to deploy, step by step | `rigora_hosting` |
-| `/mcp__rigora__packages` | What the quick installer can add, such as a sitemap | `rigora_packages` |
-| `/mcp__rigora__visitors` | How many people come and what they look at | `rigora_visitors` |
-| `/mcp__rigora__blog` | Write a draft about what you type after it, or improve a post | `rigora_blog` |
-| `/mcp__rigora__content` | Find empty or weak content in the CMS and fill it in | `rigora_content` |
-| `/mcp__rigora__workflow` | Which step each feature is in and what it still needs | `rigora_workflow` |
-| `/mcp__rigora__workflow-setup` | Add the steps Design, Build, Check, Test and Ship to the project | nothing |
+| `/mcp__nightdog__issues` | What Nightdog found in this project, worst first | `nightdog_list_issues` |
+| `/mcp__nightdog__pick` | Choose from what Nightdog found, see the plan, then say go | `nightdog_list_issues`, `nightdog_task`, `nightdog_check` |
+| `/mcp__nightdog__fix` | Fix what you type after it, or the worst issue, checked by Nightdog | `nightdog_list_issues`, `nightdog_task`, `nightdog_check` |
+| `/mcp__nightdog__feature` | A plan first, then build what you type after it | `nightdog_task`, `nightdog_check` |
+| `/mcp__nightdog__check` | Nightdog's checks on the last commit of this branch | `nightdog_check` |
+| `/mcp__nightdog__tasks` | What is running and what waits for you | `nightdog_task` |
+| `/mcp__nightdog__structure` | How the app is put together, or one page of it | `nightdog_project_info`, `nightdog_get_structure` |
+| `/mcp__nightdog__components` | What can be reused and which ones are copies | `nightdog_list_components` |
+| `/mcp__nightdog__database` | The tables and how they connect | `nightdog_get_db_schema` |
+| `/mcp__nightdog__git` | Branches, pull requests and failing builds | `nightdog_git` |
+| `/mcp__nightdog__memory` | Look up a decision, or record what you type after it | `nightdog_read_memory`, `nightdog_log_decision` |
+| `/mcp__nightdog__security` | Leaked keys, vulnerable packages and unsafe code | `nightdog_list_security_issues` |
+| `/mcp__nightdog__security-review` | Let your agent look for security problems itself | `nightdog_report_security_findings` |
+| `/mcp__nightdog__findability` | How well search engines and AI find the site | `nightdog_findability` |
+| `/mcp__nightdog__domains` | DNS, certificates, expiry dates and email records | `nightdog_check_domains` |
+| `/mcp__nightdog__hosting` | Get an environment ready to deploy, step by step | `nightdog_hosting` |
+| `/mcp__nightdog__packages` | What the quick installer can add, such as a sitemap | `nightdog_packages` |
+| `/mcp__nightdog__visitors` | How many people come and what they look at | `nightdog_visitors` |
+| `/mcp__nightdog__blog` | Write a draft about what you type after it, or improve a post | `nightdog_blog` |
+| `/mcp__nightdog__content` | Find empty or weak content in the CMS and fill it in | `nightdog_content` |
+| `/mcp__nightdog__workflow` | Which step each feature is in and what it still needs | `nightdog_workflow` |
+| `/mcp__nightdog__workflow-setup` | Add the steps Design, Build, Check, Test and Ship to the project | nothing |
 
 - A command whose tool is off in the active profile says which one to turn on above, under *Tools*. On *Build* that goes for `domains`, `hosting`, `visitors`, `blog` and `content`.
-- `blog` and `content` save drafts only when `rigora_blog_draft` and `rigora_content_draft` are on; else you get the text in the chat.
+- `blog` and `content` save drafts only when `nightdog_blog_draft` and `nightdog_content_draft` are on; else you get the text in the chat.
 - In a chat that can show panels, `pick` opens [the panel](#the-panel-in-the-chat). Elsewhere it shows the issues with a number. Answer with "1 and 3", or "more" for the next five. You then see the plan, and nothing happens until you say go. An issue without a number needs you first: say so when you did those steps, and you can pick it.
 - `workflow-setup` gives your agent the template that fits the project (see [Setup](setup.md#template)), with the project's own scripts as checks. It asks before it writes, and leaves steps that are already there as they are.
-- Changes to the code follow the same way of working: a task, an own branch, `rigora_check`, a draft pull request. No command merges, deploys, publishes or changes DNS.
+- Changes to the code follow the same way of working: a task, an own branch, `nightdog_check`, a draft pull request. No command merges, deploys, publishes or changes DNS.
 
 ### The panel in the chat
 
-Ask your agent "show me the issues in Rigora", or use `pick`. In a chat that can show panels, one opens with four steps:
+Ask your agent "show me the issues in Nightdog", or use `pick`. In a chat that can show panels, one opens with four steps:
 
 1. **Pick**: what is wrong, where, and what could go wrong. Tick up to eight. *You first* is for you to do before an agent can help, such as replacing a leaked key; press *I did these steps* and you can tick it. *For you* and *Own task* have no tick box.
-2. **Plan**: what your agent does, what you do, and how Rigora checks it. Nothing happens until you press *Start*.
-3. **Work**: a black tick is done by your agent, not checked yet. *Stop* ends the task: your agent hears that the next time it reports to Rigora.
-4. **Proof**: a green tick means that Rigora looked again and it is gone. A dashed circle means not checked, and says why. Nobody opened your site in a browser: do that yourself in the preview.
+2. **Plan**: what your agent does, what you do, and how Nightdog checks it. Nothing happens until you press *Start*.
+3. **Work**: a black tick is done by your agent, not checked yet. *Stop* ends the task: your agent hears that the next time it reports to Nightdog.
+4. **Proof**: a green tick means that Nightdog looked again and it is gone. A dashed circle means not checked, and says why. Nobody opened your site in a browser: do that yourself in the preview.
 
 In the chat the panel stays low. *Read all*, or the button at the top right, opens it large so the whole explanation is in view. A chat that cannot do that shows it page by page.
 
-*Start* sends a message to your own chat; Rigora starts no AI. Your agent may ask you to confirm it. If your chat does not take the message, copy the text. The panel never merges and never puts anything live.
+*Start* sends a message to your own chat; Nightdog starts no AI. Your agent may ask you to confirm it. If your chat does not take the message, copy the text. The panel never merges and never puts anything live.
 
 Tested in the Code tab of Claude Desktop on a Mac. Claude Code in a terminal shows no panels and uses the text version. Cursor, Codex, Windows and the ordinary chat of Claude Desktop are not tested.
 
-For AI tools: `rigora_show_issues` opens the panel, with `task` for the work or the proof of one task. Only a client that can show panels gets this tool, on top of the tools of the profile; it follows the switch of `rigora_list_issues`.
+For AI tools: `nightdog_show_issues` opens the panel, with `task` for the work or the proof of one task. Only a client that can show panels gets this tool, on top of the tools of the profile; it follows the switch of `nightdog_list_issues`.
 
 ### In your own words
 
-They are MCP prompts, so other AI tools that show MCP prompts can offer them too. You can also ask in your own words: the agent then picks the `rigora_` tools itself. Rigora is connected per project, so start the AI tool in the project's folder, and start a new session after connecting or updating Rigora.
+They are MCP prompts, so other AI tools that show MCP prompts can offer them too. You can also ask in your own words: the agent then picks the `nightdog_` tools itself. Nightdog is connected per project, so start the AI tool in the project's folder, and start a new session after connecting or updating Nightdog.
 
 ## Connecting
 
-Rigora uses each tool's own CLI (decision 0012):
+Nightdog uses each tool's own CLI (decision 0012):
 
-- Claude Code: `claude mcp add --scope local rigora -- <rigora> mcp <project>`, for you and this project only.
-- Codex: `codex mcp add rigora -- <rigora> mcp`; Codex starts it in the folder you work in.
-- Cursor has no CLI, so Rigora adds one `rigora` entry to `~/.cursor/mcp.json` with `${workspaceFolder}` as the project. A file it cannot read is left alone.
+- Claude Code: `claude mcp add --scope local nightdog -- <nightdog> mcp <project>`, for you and this project only.
+- Codex: `codex mcp add nightdog -- <nightdog> mcp`; Codex starts it in the folder you work in.
+- Cursor has no CLI, so Nightdog adds one `nightdog` entry to `~/.cursor/mcp.json` with `${workspaceFolder}` as the project. A file it cannot read is left alone.
 
-Every tool call is noted in Rigora's cache folder (`mcp-calls.json`), which gives *Last call*.
+Every tool call is noted in Nightdog's cache folder (`mcp-calls.json`), which gives *Last call*.

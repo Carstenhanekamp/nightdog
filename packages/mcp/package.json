@@ -1,5 +1,5 @@
 {
-  "name": "@rigora/mcp",
+  "name": "@nightdog/mcp",
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -20,11 +20,11 @@
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "1.7.5",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@rigora/adapters": "workspace:*",
-    "@rigora/checks": "workspace:*",
-    "@rigora/core": "workspace:*",
-    "@rigora/index": "workspace:*",
-    "@rigora/protocol": "workspace:*",
+    "@nightdog/adapters": "workspace:*",
+    "@nightdog/checks": "workspace:*",
+    "@nightdog/core": "workspace:*",
+    "@nightdog/index": "workspace:*",
+    "@nightdog/protocol": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

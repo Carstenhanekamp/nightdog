@@ -1,4 +1,4 @@
-import type { Finding, Severity } from "@rigora/protocol";
+import type { Finding, Severity } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -24,12 +24,12 @@ const liveExec: Exec = (bin, args, cwd) =>
     }),
   );
 
-// Rigora's own tools folder: app data, not the cache, so the OS does not clear it.
+// Nightdog's own tools folder: app data, not the cache, so the OS does not clear it.
 export function toolsDir(): string {
-  if (process.env.RIGORA_TOOLS_DIR) return process.env.RIGORA_TOOLS_DIR; // tests
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "rigora", "tools");
-  if (process.platform === "win32") return join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "rigora", "tools");
-  return join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "rigora", "tools");
+  if (process.env.NIGHTDOG_TOOLS_DIR) return process.env.NIGHTDOG_TOOLS_DIR; // tests
+  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "nightdog", "tools");
+  if (process.platform === "win32") return join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "nightdog", "tools");
+  return join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "nightdog", "tools");
 }
 const venvBin = () => join(toolsDir(), "semgrep", process.platform === "win32" ? "Scripts" : "bin");
 
@@ -125,7 +125,7 @@ async function install(s: Scanner, opts: { fetch?: typeof fetch; asset?: Asset }
     const bytes = Buffer.from(await res.arrayBuffer());
     if (createHash("sha256").update(bytes).digest("hex") !== asset.sha256) throw new Error(`Download of ${BIN[s]} does not match the checksum; nothing installed`);
     const name = process.platform === "win32" ? `${BIN[s]}.exe` : BIN[s];
-    const tmp = await mkdtemp(join(tmpdir(), "rigora-tool-"));
+    const tmp = await mkdtemp(join(tmpdir(), "nightdog-tool-"));
     try {
       const file = join(tmp, asset.archive ? asset.url.split("/").pop()! : name);
       await writeFile(file, bytes);
@@ -248,7 +248,7 @@ export async function runScanner(scanner: Scanner, root: string, exec: Exec = li
   }
   if (scanner === "gitleaks") {
     // shortcut: the Git history only; a secret in a file that is not committed yet is not seen. Add `gitleaks dir` when users ask.
-    const dir = await mkdtemp(join(tmpdir(), "rigora-gitleaks-"));
+    const dir = await mkdtemp(join(tmpdir(), "nightdog-gitleaks-"));
     try {
       const report = join(dir, "report.json");
       const r = await exec(bin, ["detect", "--source", ".", "--report-format", "json", "--report-path", report, "--redact", "--no-banner", "--exit-code", "0"], root);

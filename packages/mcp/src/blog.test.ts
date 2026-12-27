@@ -1,5 +1,5 @@
-import { devUrl, payloadApi, type Http } from "@rigora/adapters";
-import type { Collection } from "@rigora/protocol";
+import { devUrl, payloadApi, type Http } from "@nightdog/adapters";
+import type { Collection } from "@nightdog/protocol";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,7 +49,7 @@ function fakePayload(access = fixture("access.json"), docs = fixture("posts-list
 }
 
 const project = () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-blog-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-blog-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev -p 3005" } }));
   return root;
 };
@@ -150,10 +150,10 @@ it("scores a post on the board's SEO and GEO checks", () => {
 
 it("lists built-in templates and lets a project template override one by name", async () => {
   const root = project();
-  mkdirSync(join(root, ".rigora", "templates", "blog"), { recursive: true });
-  writeFileSync(join(root, ".rigora", "templates", "blog", "faq.md"), '---\nlabel: Vragen\ntitle: "Vragen over: {title}"\nslug: "faq-{title}"\n---\n## Wat is het?\n\nKort antwoord.\n');
-  writeFileSync(join(root, ".rigora", "templates", "blog", "nieuws.md"), "Alleen tekst, zonder frontmatter.");
-  writeFileSync(join(root, ".rigora", "templates", "blog", "../notes.txt"), "not a template");
+  mkdirSync(join(root, ".nightdog", "templates", "blog"), { recursive: true });
+  writeFileSync(join(root, ".nightdog", "templates", "blog", "faq.md"), '---\nlabel: Vragen\ntitle: "Vragen over: {title}"\nslug: "faq-{title}"\n---\n## Wat is het?\n\nKort antwoord.\n');
+  writeFileSync(join(root, ".nightdog", "templates", "blog", "nieuws.md"), "Alleen tekst, zonder frontmatter.");
+  writeFileSync(join(root, ".nightdog", "templates", "blog", "../notes.txt"), "not a template");
   const list = await readTemplates(root);
   expect(list.map((t) => `${t.name}:${t.source}`)).toEqual(["artikel:built-in", "how-to:built-in", "lijst:built-in", "faq:project", "nieuws:project"]);
   expect(list.find((t) => t.name === "faq")).toMatchObject({ label: "Vragen", title: "Vragen over: {title}", slug: "faq-{title}", body: "## Wat is het?\n\nKort antwoord." });
@@ -181,7 +181,7 @@ it("creates a new post only as a draft, from a template, with a real title and a
   expect(post.url).toBe("http://localhost:3005/api/posts?depth=0&draft=true");
   expect(post.body).toMatchObject({ _status: "draft", title: "Hoe verstuur je facturen?", slug: "hoe-verstuur-je-facturen-2", excerpt: expect.any(String), meta: { description: expect.any(String) } });
   expect(post.body.content.root.children.map((n: { type: string }) => n.type)).toContain("list");
-  expect(formatDraftSaved(made, [], true)).toBe("Created draft: hoe-verstuur-je-facturen-2 · id 13 · updatedAt 2026-12-14T09:00:00.000Z (pass as base next time). Publishing needs a click on Rigora's Content screen.");
+  expect(formatDraftSaved(made, [], true)).toBe("Created draft: hoe-verstuur-je-facturen-2 · id 13 · updatedAt 2026-12-14T09:00:00.000Z (pass as base next time). Publishing needs a click on Nightdog's Content screen.");
   await expect(createDraft(root, collections, { template: "nope" }, secret, http)).rejects.toThrow("No template nope");
   await expect(createDraft(root, collections, { template: "how-to" }, secret, http)).rejects.toThrow("title of its own"); // "How do you …?" is an example
   await expect(createDraft(root, collections, { template: "how-to", title: "Wat is {onderwerp}" }, secret, http)).rejects.toThrow("title of its own");
@@ -209,12 +209,12 @@ it("never creates or saves where Payload reports no drafts, even when the collec
   await expect(createDraft(root, collections, { template: "artikel", title: "Iets" }, secret, odd.http)).rejects.toThrow("as a draft");
 });
 
-it("answers every rigora_blog_draft branch in one line", async () => {
+it("answers every nightdog_blog_draft branch in one line", async () => {
   const root = project();
   const { http, calls } = fakePayload();
   expect(await blogDraftAnswer(root, collections, { title: "x" }, undefined, http)).toMatch(/^No Payload login for MCP: sign in once/);
-  expect(await blogDraftAnswer(root, collections, { post: "facturen-automatisch-versturen" }, secret, http)).toBe("base is required when editing: pass the post's updatedAt from rigora_blog.");
-  expect(await blogDraftAnswer(root, collections, { post: "bestaat-niet", base: "x" }, secret, http)).toBe("No post bestaat-niet. Call rigora_blog for the list.");
+  expect(await blogDraftAnswer(root, collections, { post: "facturen-automatisch-versturen" }, secret, http)).toBe("base is required when editing: pass the post's updatedAt from nightdog_blog.");
+  expect(await blogDraftAnswer(root, collections, { post: "bestaat-niet", base: "x" }, secret, http)).toBe("No post bestaat-niet. Call nightdog_blog for the list.");
   expect(await blogDraftAnswer(root, collections, { template: "faq" }, secret, http)).toMatch(/^Template faq has only an example title/);
   expect(await blogDraftAnswer(root, collections, { template: "faq", title: "Vragen over facturen" }, secret, http)).toMatch(/^Created draft: vragen-over-facturen · id 13/);
   expect(calls.filter((c) => c.method === "PATCH" || c.method === "POST").every((c) => c.url.includes("draft=true") || c.url.endsWith("/users/login"))).toBe(true);
@@ -260,8 +260,8 @@ it("reads and saves posts on production, only at the address the login was given
   const root = project();
   const live = { id: "production", url: "https://www.example.com" } as const;
   await expect(readBlog(root, collections, secret, fakePayload().http, live)).rejects.toThrow("No production address");
-  mkdirSync(join(root, ".rigora"));
-  writeFileSync(join(root, ".rigora", "config.json"), JSON.stringify({ environments: [{ kind: "production", target: "vps", url: live.url }] }));
+  mkdirSync(join(root, ".nightdog"));
+  writeFileSync(join(root, ".nightdog", "config.json"), JSON.stringify({ environments: [{ kind: "production", target: "vps", url: live.url }] }));
   // A visitor sees the collections of a hosted Payload, not the fields of a closed one.
   const { http, calls } = fakePayload({ collections: { users: {}, posts: { fields: { _status: {} } } } });
   expect(await readBlog(root, collections, secret, http, live)).toMatchObject({ state: "ready", url: live.url, signedIn: true, drafts: true });

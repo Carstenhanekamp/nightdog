@@ -1,12 +1,12 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildIssues } from "@rigora/core";
-import type { Net } from "@rigora/adapters";
+import { buildIssues } from "@nightdog/core";
+import type { Net } from "@nightdog/adapters";
 import { expect, it } from "vitest";
 import { formatDomains, isStale, readDomains, refreshDomains, setDomain } from "./domains.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-dom-cache-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-dom-cache-"));
 const now = Date.now();
 const day = 86_400_000;
 const net = (over: Partial<Net> = {}): Net => ({
@@ -22,15 +22,15 @@ const net = (over: Partial<Net> = {}): Net => ({
 });
 
 it("keeps domains in config.json and results on this computer, and answers in short lines", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-dom-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-dom-"));
   await setDomain(root, "https://Shop.nl/winkel", true);
   await setDomain(root, "gone.shop.nl", true);
   // By hand in config.json: cleaned, invalid ones left out.
-  const { updateConfig } = await import("@rigora/core");
+  const { updateConfig } = await import("@nightdog/core");
   await updateConfig(root, "domains", (v) => [...(v as string[]), "Shop.nl.", "geen domein", 42]);
   expect((await readDomains(root)).names).toEqual(["shop.nl", "gone.shop.nl"]);
   await expect(setDomain(root, "geen domein", true)).rejects.toThrow("not a domain name");
-  expect(JSON.parse(readFileSync(join(root, ".rigora", "config.json"), "utf8")).domains.slice(0, 2)).toEqual(["shop.nl", "gone.shop.nl"]);
+  expect(JSON.parse(readFileSync(join(root, ".nightdog", "config.json"), "utf8")).domains.slice(0, 2)).toEqual(["shop.nl", "gone.shop.nl"]);
   expect(isStale(await readDomains(root))).toBe(true);
 
   const o = await refreshDomains(root, undefined, net());

@@ -1,4 +1,4 @@
-import { envNamesIn, exampleNames, HEALTH, kindOf } from "@rigora/adapters";
+import { envNamesIn, exampleNames, HEALTH, kindOf } from "@nightdog/adapters";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import { addEnvironment, finishMove, formatHosting, markMoveStep, moveDns, moveSteps, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "./hosting.ts";
 
 const project = () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-host-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-host-"));
   mkdirSync(join(root, "src", "app", "(site)", "api", "health"), { recursive: true });
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { build: "next build" } }));
   writeFileSync(join(root, ".nvmrc"), "v22\n");
@@ -78,7 +78,7 @@ it("uses configured environments, checks the tunnel, and works without GitHub", 
   expect(staging).toMatchObject({ kind: "staging", target: "homeserver", configured: true, url: "https://staging.example.nl" });
   expect(staging.ready.slice(-2).map((r) => `${r.id}:${r.state}:${r.detail}`)).toEqual(["health:error:/api/health: 503", "tunnel:ok:staging.example.nl via Cloudflare Tunnel"]);
   // A hand-edited, broken address does not break the screen.
-  writeFileSync(join(root, ".rigora", "config.json"), JSON.stringify({ environments: [{ kind: "staging", target: "vps", url: "https://host:80a" }] }));
+  writeFileSync(join(root, ".nightdog", "config.json"), JSON.stringify({ environments: [{ kind: "staging", target: "vps", url: "https://host:80a" }] }));
   o = await readHosting(root, "main", offline, async () => 200, async () => []);
   expect(o.environments[0].ready.find((r) => r.id === "health")).toMatchObject({ state: "error", detail: "invalid address: https://host:80a" });
   await expect(addEnvironment(root, { kind: "staging", target: "vps", url: "https://[x" })).rejects.toThrow("https://");
@@ -108,7 +108,7 @@ it("reads the hosts without GitHub: the config, else production from the files",
 const offline = async (): Promise<string> => {
   throw new Error("gh: not logged in");
 };
-const config = (root: string) => JSON.parse(readFileSync(join(root, ".rigora", "config.json"), "utf8"));
+const config = (root: string) => JSON.parse(readFileSync(join(root, ".nightdog", "config.json"), "utf8"));
 
 it("keeps a move as a checklist: start, mark, finish only when every step is klaar, stop", async () => {
   const root = project();
@@ -143,7 +143,7 @@ it("keeps a move as a checklist: start, mark, finish only when every step is kla
   expect(config(root).hosting).toBeUndefined();
 
   // Stoppen clears only the move.
-  writeFileSync(join(root, ".rigora", "config.json"), JSON.stringify({ ...config(root), hosting: { other: 1 } }));
+  writeFileSync(join(root, ".nightdog", "config.json"), JSON.stringify({ ...config(root), hosting: { other: 1 } }));
   await startMove(root, "vps", { target: "homeserver", url: "http://192.168.1.20" }, "vps");
   await stopMove(root);
   expect(config(root).hosting).toEqual({ other: 1 });
@@ -184,7 +184,7 @@ it("DNS omzetten only reads: current against needed records, nothing written", a
   const root = project();
   await addEnvironment(root, { kind: "production", target: "vercel", url: "https://voorbeeld.nl" });
   await startMove(root, "vercel", { target: "vps", url: "https://nieuw.voorbeeld.nl" }, "vercel");
-  const before = readFileSync(join(root, ".rigora", "config.json"), "utf8");
+  const before = readFileSync(join(root, ".nightdog", "config.json"), "utf8");
   const calls: string[] = [];
   const net = fakeNet(
     {
@@ -200,7 +200,7 @@ it("DNS omzetten only reads: current against needed records, nothing written", a
     { name: "www.voorbeeld.nl", type: "CNAME", now: ["nieuw.voorbeeld.nl."], needed: ["nieuw.voorbeeld.nl"], ok: true },
   ]);
   expect(new Set(calls)).toEqual(new Set(["a", "aaaa", "cname"]));
-  expect(readFileSync(join(root, ".rigora", "config.json"), "utf8")).toBe(before);
+  expect(readFileSync(join(root, ".nightdog", "config.json"), "utf8")).toBe(before);
 
   // An apex that already lands on the new host's addresses is ok; an old AAAA keeps it open.
   const landed = fakeNet({ a: { "nieuw.voorbeeld.nl": ["203.0.113.7"], "voorbeeld.nl": ["203.0.113.7"] }, aaaa: { "voorbeeld.nl": ["2001:db8::9"] } }, calls);

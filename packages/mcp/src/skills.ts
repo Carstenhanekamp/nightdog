@@ -1,6 +1,6 @@
-import { packageManager, scriptsOf } from "@rigora/adapters";
-import { readConfig, updateConfig, writeText } from "@rigora/core";
-import type { WorkflowEditData, WorkflowStep } from "@rigora/protocol";
+import { packageManager, scriptsOf } from "@nightdog/adapters";
+import { readConfig, updateConfig, writeText } from "@nightdog/core";
+import type { WorkflowEditData, WorkflowStep } from "@nightdog/protocol";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";

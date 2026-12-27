@@ -210,6 +210,6 @@ describe("documentation", () => {
 
   it("knows what documentation is", () => {
     expect(["README.md", "readme.md", "AGENTS.md", "CLAUDE.md", "docs/a.md", "docs/x/b.mdx"].every(isDoc)).toBe(true);
-    expect(["CHANGELOG.md", "docs/changelog.md", "docs/CHANGELOG/1.md", ".rigora/plans/0001-x.md", "packages/a/README.md", "docs/a.txt"].some(isDoc)).toBe(false);
+    expect(["CHANGELOG.md", "docs/changelog.md", "docs/CHANGELOG/1.md", ".nightdog/plans/0001-x.md", "packages/a/README.md", "docs/a.txt"].some(isDoc)).toBe(false);
   });
 });

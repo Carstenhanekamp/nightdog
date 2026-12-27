@@ -5,8 +5,8 @@ import { call, on } from "./sidecar.ts";
 // Meldingen (plan 0036): the switches, per computer. The sidecar finds the events; this shows them through the OS.
 export type NoticeSettings = Record<"os" | NoticeKind, boolean>;
 
-const STORE = "rigora.notifications";
-const SEEN = "rigora.notified";
+const STORE = "nightdog.notifications";
+const SEEN = "nightdog.notified";
 // Computer notifications start off, so the OS asks for permission on the user's click and not at the first start.
 const DEFAULTS: NoticeSettings = { os: false, build: true, claude: true, security: true, domain: true };
 
@@ -31,14 +31,14 @@ const tell = (s: NoticeSettings) => call("notices.set", { build: s.os && s.build
 // Switching computer notifications on asks the OS first; when it refuses, nothing is saved and the error says why.
 export async function saveNotices(change: Partial<NoticeSettings>): Promise<NoticeSettings> {
   const next = { ...readNotices(), ...change };
-  if (change.os && !(await isPermissionGranted()) && (await requestPermission()) !== "granted") throw new Error("Your computer does not allow notifications from Rigora. Turn them on in the system settings.");
+  if (change.os && !(await isPermissionGranted()) && (await requestPermission()) !== "granted") throw new Error("Your computer does not allow notifications from Nightdog. Turn them on in the system settings.");
   localStorage.setItem(STORE, JSON.stringify(next));
   void tell(next);
   return next;
 }
 
 // The question after the first task (plan 0068): once, and not to someone who already set this up.
-const ASKED = "rigora.notifications.asked";
+const ASKED = "nightdog.notifications.asked";
 export const mayAsk = () => !readNotices().os && !localStorage.getItem(ASKED) && !localStorage.getItem(STORE);
 export async function askForNotices(on: boolean): Promise<void> {
   if (on) await saveNotices({ os: true });

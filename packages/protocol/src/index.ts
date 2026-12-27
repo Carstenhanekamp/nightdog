@@ -1,4 +1,4 @@
-// Version of the Rigora API described by this package.
+// Version of the Nightdog API described by this package.
 export const version = "0.0.0";
 
 export type Framework = "nextjs" | "unknown";
@@ -310,7 +310,7 @@ export interface GitPlaces {
   production?: { sha: string; state: Deployment["state"]; at: number; url?: string; current: boolean }; // current: main's newest commit is live
 }
 
-// What Rigora can check in a project, and whether it did (plan 0068). An empty list of issues says nothing without this.
+// What Nightdog can check in a project, and whether it did (plan 0068). An empty list of issues says nothing without this.
 export type CheckId = "code" | "osv" | "ci" | "gitleaks" | "semgrep" | "pages" | "domains" | "docs" | "review";
 export interface CheckRow {
   id: CheckId;
@@ -338,13 +338,13 @@ export interface Issue {
   area: IssueArea; // the screen it belongs to
   at?: number; // ms, when known
   ignored?: boolean;
-  reason?: string; // why it is ignored, when the user or Rigora said so ("key replaced")
+  reason?: string; // why it is ignored, when the user or Nightdog said so ("key replaced")
   ignoredAt?: number; // ms
   package?: { name: string; version: string; fix?: string }; // a known leak: the version it needs at least
   leaks?: Issue[]; // one package with its leaks (plan 0050), or one leaked key with the commits it is in (plan 0068), as one row; key is the row's own
-  fix?: string; // what to change, in Rigora's own words (plan 0063); goes into the prompt and the MCP answer
+  fix?: string; // what to change, in Nightdog's own words (plan 0063); goes into the prompt and the MCP answer
   detail?: string; // what the scanner or audit said about it
-  records?: DnsRecord[]; // DNS records the user can add; Rigora never does
+  records?: DnsRecord[]; // DNS records the user can add; Nightdog never does
 }
 
 // Plan 0051: something that runs now. id: the RPC method, or "scan:" and the scanner; page: where the user follows it.
@@ -355,8 +355,8 @@ export interface Activity {
   since: number; // ms
 }
 
-// Plan 0029: a task sent to Claude Code or Codex with "Naar Claude"; the client reports progress through rigora_task.
-// check: Rigora runs the project's checks on the branch; draft: something is open, the user is next (plan 0048).
+// Plan 0029: a task sent to Claude Code or Codex with "Naar Claude"; the client reports progress through nightdog_task.
+// check: Nightdog runs the project's checks on the branch; draft: something is open, the user is next (plan 0048).
 // plan: Claude wrote a plan and waits for the user (plan 0068).
 export type ClaudeTaskState = "queue" | "run" | "plan" | "check" | "draft" | "pr" | "done" | "failed" | "stopped";
 // What GitHub says about a task's pull request, for the merge window.
@@ -365,7 +365,7 @@ export interface PullState {
   url: string;
   base: string;
   state: "OPEN" | "MERGED" | "CLOSED";
-  same: boolean; // its newest commit is the one Rigora checked
+  same: boolean; // its newest commit is the one Nightdog checked
   draft: boolean;
   conflict: boolean;
   unsure?: boolean; // GitHub is still working out whether it conflicts
@@ -403,28 +403,28 @@ export interface TaskIssue {
 export interface ClaudeTask {
   id: string; // "t" + base36, short enough to type
   title: string;
-  prompt: string; // what the client gets from rigora_task
+  prompt: string; // what the client gets from nightdog_task
   issues: string[]; // Issue.key of the issues it handles
   about?: TaskIssue[]; // the same issues, as they were when the task was opened
   state: ClaudeTaskState;
-  own?: boolean; // Rigora started this run, so Rigora checks it and the client cannot change its branch
+  own?: boolean; // Nightdog started this run, so Nightdog checks it and the client cannot change its branch
   client?: string; // the MCP client that reported, e.g. "claude-code"
   steps?: string[];
   done?: number; // steps finished
   branch?: string;
   pr?: string; // URL or "#17"
   note?: string; // why it failed, what is open, or the check that runs now
-  checks?: TaskCheck[]; // what Rigora ran itself
-  checking?: number; // ms, since when rigora_check looks at the work
+  checks?: TaskCheck[]; // what Nightdog ran itself
+  checking?: number; // ms, since when nightdog_check looks at the work
   deploy?: string[]; // what a person must do before this goes live
   merged?: string; // the merge commit of its pull request (plan 0050)
   behind?: string; // the branch it was merged into, while the user's folder does not have that merge yet
   mergedAt?: number; // ms
   mergedBy?: string; // GitHub login
-  commit?: string; // the commit Rigora checked; only this one is merged (decision 0099)
+  commit?: string; // the commit Nightdog checked; only this one is merged (decision 0099)
   fresh?: number; // commits on the pull request that came after that check
   changed?: string[]; // what changed, in Claude's words
-  problems?: TaskProblem[]; // Rigora's own detection, run again on the branch, and after the merge on what was merged
+  problems?: TaskProblem[]; // Nightdog's own detection, run again on the branch, and after the merge on what was merged
   mainAt?: number; // ms, when that was done after the merge
   planFirst?: boolean; // write a plan and wait (decision 0103)
   plan?: TaskPlan;
@@ -472,7 +472,7 @@ export interface McpOverview {
 export type MemoryKind = "agents" | "decision" | "plan" | "inbox" | "doc"; // doc: README, CLAUDE.md and docs/ (plan 0075)
 
 export interface MemoryItem {
-  id: string; // the path in the project ("AGENTS.md", ".rigora/memory/0001-x.md"), or "inbox:<file>"
+  id: string; // the path in the project ("AGENTS.md", ".nightdog/memory/0001-x.md"), or "inbox:<file>"
   kind: MemoryKind;
   title: string;
   path: string; // as shown: relative to the project, or ~ for the inbox
@@ -511,7 +511,7 @@ export interface DataTable {
   fields: Field[];
   auth?: boolean; // a Payload auth collection: its rows are accounts, so no sample rows
   policies?: Policy[]; // Supabase only
-  rls?: boolean; // Supabase only: row level security on or off; absent when a `do` block or an event trigger sets it, which Rigora cannot read
+  rls?: boolean; // Supabase only: row level security on or off; absent when a `do` block or an event trigger sets it, which Nightdog cannot read
 }
 
 export interface FieldChange {
@@ -554,7 +554,7 @@ export interface DomainCheck {
 }
 
 export interface DomainsOverview {
-  names: string[]; // from .rigora/config.json, in order
+  names: string[]; // from .nightdog/config.json, in order
   checks: DomainCheck[]; // last result per name, may be missing or older than names
   checkedAt?: number;
 }
@@ -571,7 +571,7 @@ export interface CheckItem {
 }
 
 export interface Feature {
-  plan: string; // .rigora/plans/0012-x.md
+  plan: string; // .nightdog/plans/0012-x.md
   title: string;
   branch?: string;
   step: StepId;
@@ -583,7 +583,7 @@ export interface WorkflowOverview {
   features: Feature[];
   skills: { name: string; path: string; description: string; off?: true }[];
   agents: "synced" | "outdated" | "missing"; // the workflow block in AGENTS.md
-  ci: { state: "synced" | "differs" | "missing" | "foreign"; path: string; yaml?: string }; // path: in the repository; foreign: not made by Rigora; no yaml without check scripts
+  ci: { state: "synced" | "differs" | "missing" | "foreign"; path: string; yaml?: string }; // path: in the repository; foreign: not made by Nightdog; no yaml without check scripts
 }
 
 // Werkwijze bewerken (4.3): one step is one skill folder, parsed into fields.
@@ -679,13 +679,13 @@ export interface ReadyItem {
 }
 
 export interface HostingEnv extends EnvironmentConfig {
-  configured: boolean; // from .rigora/config.json, else found
+  configured: boolean; // from .nightdog/config.json, else found
   deployment?: Deployment;
   previews?: number; // preview: deploys (distinct commits) in the last 7 days
   ready: ReadyItem[];
 }
 
-// Verhuizen (plan 0016): a guided checklist in .rigora/config.json under hosting.move. Rigora never moves data or DNS itself.
+// Verhuizen (plan 0016): a guided checklist in .nightdog/config.json under hosting.move. Nightdog never moves data or DNS itself.
 export type MoveStepId = "ready" | "parallel" | "data" | "dns" | "old";
 export interface HostingMove {
   from: HostTarget;
@@ -801,7 +801,7 @@ export interface ContentCollection {
   count?: number; // undefined: Payload did not answer (no read access)
   global?: boolean; // a Payload global: one document, no list (plan 0059)
   drafts?: boolean; // versions.drafts in the file: saves can be drafts
-  auth?: boolean; // its records are accounts: never deleted from Rigora
+  auth?: boolean; // its records are accounts: never deleted from Nightdog
   blog?: BlogMapping; // the posts collection: its records open in the writing view (plan 0080)
 }
 
@@ -836,7 +836,7 @@ export interface ContentPull {
   url: string;
 }
 
-// other: YAML that Rigora only shows, as written.
+// other: YAML that Nightdog only shows, as written.
 export type ContentFileField = { name: string } & (
   | { type: "text" | "date" | "other"; value: string }
   | { type: "number"; value: number }
@@ -849,7 +849,7 @@ export interface ContentFileRow {
   title: string; // title in the frontmatter, else the first heading, else the file name
   date?: string; // as written in the frontmatter
   updatedAt?: string; // the last commit that changed it (ISO), or the file's own time when read from the folder
-  pull?: ContentPull; // Rigora's open pull request for this file
+  pull?: ContentPull; // Nightdog's open pull request for this file
 }
 
 export interface ContentFileCollection {
@@ -869,7 +869,7 @@ export interface ContentFiles {
 export interface ContentFile {
   path: string;
   title: string;
-  from: "base" | "pull" | "folder"; // pull: Rigora's open pull request for this file
+  from: "base" | "pull" | "folder"; // pull: Nightdog's open pull request for this file
   branch?: string; // the branch it was read from
   pull?: ContentPull;
   locked?: string; // why saving is not possible
@@ -877,7 +877,7 @@ export interface ContentFile {
   fields: ContentFileField[]; // in the order of the file
   body: string; // Markdown, with each piece of MDX or HTML as a line `<!-- mdx n -->`
   kept: string[]; // those pieces as written; kept[0] is `<!-- mdx 1 -->`
-  plain?: boolean; // Rigora cannot take this file apart: edit `text`, fields and body are empty
+  plain?: boolean; // Nightdog cannot take this file apart: edit `text`, fields and body are empty
   text: string; // the whole file as written
 }
 
@@ -900,7 +900,7 @@ export interface MediaPage {
   page: number;
   pages: number;
 }
-// Where files are used. complete: false when Rigora did not read every record (too many, or one it may not read),
+// Where files are used. complete: false when Nightdog did not read every record (too many, or one it may not read),
 // so "not used" is not certain.
 export interface MediaUsage {
   uses: Record<string, MediaUse[]>; // per asked file id: the first 50
@@ -908,7 +908,7 @@ export interface MediaUsage {
   checked: number; // records and globals read
 }
 
-// A template for a new post (plan 0024): built in, or `.rigora/templates/blog/<name>.md` in the project.
+// A template for a new post (plan 0024): built in, or `.nightdog/templates/blog/<name>.md` in the project.
 export interface BlogTemplate {
   name: string; // file name without .md; a project template overrides a built-in with the same name
   label: string;
@@ -944,7 +944,7 @@ export interface FindPage {
   seo?: number;
   geo?: number;
   source?: { kind: "code" | "cms"; file: string; collection?: string };
-  keyword?: string; // focus keyword the user set in Rigora (.rigora/config.json)
+  keyword?: string; // focus keyword the user set in Nightdog (.nightdog/config.json)
 }
 
 export interface FindIssue {
@@ -991,7 +991,7 @@ export interface FindabilityReport {
 export interface FindabilityOverview {
   site?: string; // the site shown; undefined: no site set, no production address and no domain
   sites: string[]; // the saved list (plan 0025), else the automatic choice alone
-  custom: boolean; // the user saved a list in .rigora/config.json
+  custom: boolean; // the user saved a list in .nightdog/config.json
   report?: FindabilityReport; // last crawl of site
   questions?: string[]; // test questions of site (decision 0031)
   aitest?: AiTestRun; // the last test of site's questions
@@ -1070,7 +1070,7 @@ export interface VisitorDetails {
 
 // The last steps of Set up GoatCounter: is the script on the production site?
 export interface VisitorsSite {
-  site?: string; // the production address; none when Rigora does not know it
+  site?: string; // the production address; none when Nightdog does not know it
   script: boolean;
   error?: string; // the site could not be read
 }
@@ -1101,7 +1101,7 @@ export interface RecipeStatus {
   env: string[];
   changes: RecipeChange[]; // empty when installed
   key: string; // of the changes; install refuses another key
-  file?: string; // a recipe of the project itself: .rigora/recipes/<id>.json
+  file?: string; // a recipe of the project itself: .nightdog/recipes/<id>.json
   detail: RecipeDetail; // the whole recipe, for Bekijk recept
 }
 
