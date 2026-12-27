@@ -122,14 +122,14 @@ export const recordCheck = (root: string, id: string, j: { stop?: string; open: 
     return task;
   });
 
-// Rigora looks at the work now, so whoever follows the task can see that. since: left out when it ended without a result.
-export const setChecking = (root: string, id: string, since?: number): Promise<void> =>
+// Rigora looks at the work now, so whoever follows the task can see that. end: that check is over, with a result or not; a newer one stays.
+export const setChecking = (root: string, id: string, since: number, end = false): Promise<void> =>
   serial(root, async () => {
     const tasks = await readTasks(root);
     const task = tasks.find((t) => t.id === id);
-    if (!task || task.checking === since) return;
-    if (since) task.checking = since;
-    else delete task.checking;
+    if (!task || (end ? task.checking !== since : since - (task.checking ?? 0) < 3600_000)) return; // one of an hour ago was left by a process that died
+    if (end) delete task.checking;
+    else task.checking = since;
     await save(root, tasks);
   });
 

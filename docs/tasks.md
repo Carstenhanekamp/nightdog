@@ -75,6 +75,10 @@ A failed task leaves the list when all its issues went along in a pull request t
 
 `rigora_check` (Build and Ship, plan 0070): the agent calls it before it says it is done. Rigora runs the checks above on the agent's last commit, in a clean copy in Rigora's cache folder, compared with the branch its pull request goes into, or the [default branch](screens/git.md) without one. With `issues`, or a `task`, it also looks for those problems again, and says per issue: *gone*, *still there*, or *cannot be checked here* (a live site, a domain, the Git history, a missing scanner, or a problem that was only in files you did not push). Only *gone* counts as gone. For a small change it shows the lines before and after, never a line that may hold a key or password. With `task` the result shows on the task: *Your turn* with what is open, or ready. It works from a worktree of the project too.
 
+A problem that moved is not gone. With the file or the collection under another name, or with a rule that no longer lets everyone change data but still lets everyone create it, it is *still there*. When you are fine with that last one, as for a public form, ignore that issue on *Issues*.
+
+The lines before and after a fix, and the error of a check, are shown without keys and passwords. Rigora hides a line that may hold one, and a few lines below it, so it sometimes hides an ordinary line too. It works from names and patterns, so it can miss a password that stands in the middle of ordinary text.
+
 It stops, and checks nothing, when:
 
 - GitHub does not answer the question whether the branch has a pull request (a login problem or offline): the base is then unknown

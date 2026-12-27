@@ -3,20 +3,22 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { codeMark, explain, holdsSecret, NOT_SHOWN, safeLines } from "./issueText.ts";
+import { codeMark, explain, holdsSecret, isEnvFile, NOT_SHOWN, safeError, secretLines } from "./issueText.ts";
 import { readLines } from "./readLines.ts";
 
 const issue = (key: string, detail?: string): Issue => ({ key, source: "index", title: key, severity: "error", place: {}, area: "security", detail });
 
 it("marks words that are in the sentence, and says how each problem an agent can solve is checked", () => {
   const pages = ["title-missing", "title-long", "title-short", "description-missing", "description-long", "description-short", "h1", "alt", "status", "canonical-missing", "canonical-other", "sitemap", "blocked", "robots-missing", "robots-sitemap", "sitemap-missing", "sitemap-host", "https", "http-redirect", "ai-bots", "speed", "redirect", "viewport", "mixed", "ai-faq", "ai-author", "schema-modified", "ai-org", "ai-article", "unknown"];
-  const keys = ["index:near-duplicate:a#A", "payload:open-write:a", "payload:open-create:a", "payload:secret:a", "payload:upload-alt:a", "payload:no-drafts:a", "git:ci-failed:main:abc1234", "domain:dns:error:a.nl", "domain:ssl:error:a.nl", "domain:registration:error:a.nl", "domain:mail:error:a.nl", "domain:dkim:warning:a.nl", "memory:unfilled:x", "scanner:gitleaks:key:a:b", "scanner:osv:a", ...["link", "anchor", "layout", "removed", "command", "other"].map((k) => `docs:${k}:a.md:b`), ...pages.map((k) => `findability:${k}:error`)];
+  const keys = ["index:near-duplicate:a#A", "payload:open-write:a", "payload:open-create:a", "payload:secret:a", "payload:upload-alt:a", "payload:no-drafts:a", "git:ci-failed:main:abc1234", "domain:dns:error:a.nl", "domain:ssl:error:a.nl", "domain:registration:error:a.nl", "domain:mail:error:a.nl", "domain:dkim:warning:a.nl", "memory:unfilled:x", "scanner:gitleaks:key:a:b", "scanner:osv:a", "scanner:semgrep:a", "scanner:security-review:a", ...["link", "anchor", "layout", "removed", "command", "other"].map((k) => `docs:${k}:a.md:b`), ...pages.map((k) => `findability:${k}:error`)];
   for (const key of keys) {
     const e = explain(issue(key));
     expect(e.mark && e.what.includes(e.mark), key).toBe(true);
     expect(!!e.check || !e.claude, key).toBe(true);
   }
-  for (const key of ["scanner:semgrep:a", "scanner:security-review:a"]) expect(explain(issue(key)).check, key).toBeTruthy(); // the sentence comes from the scanner: nothing to mark
+  // The scanner's own words are not Rigora's, and stay away when they may hold a secret.
+  expect(explain(issue("scanner:semgrep:a", "eval with user input"))).toMatchObject({ what: "A piece of code looks like a known mistake.", said: "eval with user input" });
+  expect(explain(issue("scanner:security-review:a", 'Signs in with the password "hunter2"')).said).toBeUndefined();
 });
 
 it("keeps lines with a secret off the screen, and shows ordinary code", () => {
@@ -29,11 +31,49 @@ it("keeps lines with a secret off the screen, and shows ordinary code", () => {
     'id: "3f2b8c1e-9d4a-4e7b-8a1c-2b3c4d5e6f70"',
     'const x = "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MA=="',
     "-----BEGIN CERTIFICATE-----",
+    'auth: { user: "me", pass: "hunter2" },',
+    "SMTP_PASS=hunter2",
+    "smtpPass: x,",
+    "DB_PW=abc",
+    'signingKey = "abc"',
+    'headers: { Authorization: "Basic abc" }',
+    "fetch(`/api?key=abc123`)",
+    "The admin password hunter2 is for staging.",
+    "curl -u admin:hunter2 https://example.com",
   ];
   for (const l of secret) expect(holdsSecret(l), l).toBe(true);
-  for (const l of ["update: () => true,", "fields: [],", "Orders are in `packages/orders/src/checkout-2026.ts`.", 'import { recommendations } from "../recommendation-engine/index";', "  upload: true,"]) expect(holdsSecret(l), l).toBe(false);
-  expect(safeLines(["  secret:", '    "abc",', "  collections: [],"])).toEqual([NOT_SHOWN, NOT_SHOWN, "  collections: [],"]);
-  expect(safeLines(['    "abc",'], "  secret:")).toEqual([NOT_SHOWN]); // the line before is not shown, but counts
+  for (const l of ["update: () => true,", "fields: [],", "Orders are in `packages/orders/src/checkout-2026.ts`.", 'import { recommendations } from "../recommendation-engine/index";', "  upload: true,", '<Input type="email" />', "pass the user to the page", "compass: north,"]) expect(holdsSecret(l), l).toBe(false);
+  // A value below its name; the line after it shows again.
+  const below = [
+    ["secret:", '"abc",'],
+    ["password:", "// for staging", "", '"hunter2",'],
+    ["password: {", 'default: "hunter2",', "},"],
+    ["secret: process.env.A", '|| "hunter2",'],
+    ["const password = `", "hunter2", "`;"],
+    ["-----BEGIN CERTIFICATE-----", "abcdefgh", "ab", "-----END CERTIFICATE-----"],
+    ["password: |", "  hunter2", "  more"],
+    ["passwords:", "  a: hunter2", "  b: hunter3", "  c: x", "  d: y", "  e: z"],
+    ['name: "DB_PASSWORD",', 'value: "hunter2",'],
+    ["- name: DB_PASSWORD", "  value: hunter2"],
+    ["const password", '= "hunter2"'],
+    ["tokens: [", '"a]b",', "x,", "y,", "z,", '"hunter2",', "],"],
+  ];
+  for (const l of below) expect(secretLines(["a: 1,", ...l, "b();", "b();", "b();", 'c: "d",']), l.join("\n")).toEqual([false, ...l.map(() => true), false, false, false, false]);
+  expect(secretLines(["`secret` in `buildConfig` falls back to (`a || \"b\"`).", "Next line."])).toEqual([true, false]);
+  expect(holdsSecret("x".repeat(2000))).toBe(true); // packed code: too long to look at
+  // A function about a password is no password, but one that returns a text may be.
+  expect(secretLines(["export function resetPassword(user) {", "  return send(user);", "}"])).toEqual([true, false, false]);
+  expect(secretLines(["if (name === \"password\") {", '  return "hunter2";', "}"])).toEqual([true, true, false]);
+  expect(secretLines(Array(5000).fill("a: { b: [1, 2, { c: 'x'.repeat(3) }] },")).some(Boolean)).toBe(false);
+});
+
+it("keeps values out of the error of a check, and knows the files for keys", () => {
+  expect(safeError("error TS2322: Type 'string | undefined' is not assignable to type 'string'.")).toBe("error TS2322: Type 'string | undefined' is not assignable to type 'string'.");
+  expect(safeError(`Type '"hunter2"' is not assignable to type 'undefined'.`)).toBe(`Type '"…"' is not assignable to type 'undefined'.`);
+  expect(safeError('Type "hunter2-and-so-on')).toBe('Type "…"'); // cut off before its end
+  expect(safeError("smtp pass hunter2 rejected")).toBeUndefined();
+  for (const f of [".env", ".env.local", "apps/web/.env", ".env/production", "prod.env", "docker.env.production", ".dev.vars", "a\\.env"]) expect(isEnvFile(f), f).toBe(true);
+  for (const f of ["src/environment.ts", "src/env.ts", "next-env.d.ts"]) expect(isEnvFile(f), f).toBe(false);
 });
 
 it("reads the lines around an issue without the ones that hold a secret, and only inside the project", async () => {
@@ -41,7 +81,7 @@ it("reads the lines around an issue without the ones that hold a secret, and onl
   writeFileSync(join(root, "a.ts"), ["export default {", '  secret: "hunter2",', "  access: {", "    update: () => true,", "  },", "};"].join("\n"));
   writeFileSync(join(root, ".env"), "A=1\n");
   expect(await readLines(root, "a.ts", 4)).toEqual({ from: 2, lines: [NOT_SHOWN, "  access: {", "    update: () => true,", "  },", "};"] });
-  for (const [file, line] of [[".env", 1], ["../a.ts", 1], ["a.ts", 99], ["", 1]] as const) expect(await readLines(root, file, line), file).toBeNull();
+  for (const [file, line] of [[".env", 1], ["../a.ts", 1], ["a.ts", 99], ["", 1], [".", 1]] as const) expect(await readLines(root, file, line), file).toBeNull();
 });
 
 it("marks the rule that is open, not the one next to it", () => {

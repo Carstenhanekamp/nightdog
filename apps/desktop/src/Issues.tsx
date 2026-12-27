@@ -397,7 +397,7 @@ function IssueDetail({ issue: i, project, tasks, task, components, send, onOpenA
   return (
     <div className="flex flex-col gap-3 pr-3.5 pb-4 pl-15">
       <dl className={`border-t border-line pt-3 ${qaList}`}>
-        <Qa q="What is this?">{e.what}</Qa>
+        <Qa q="What is this?">{e.said ?? e.what}</Qa>
         <Qa q="What could go wrong?">{e.risk}</Qa>
         {(pages.length > 0 || i.place.url) && (
           <Qa q="Where in your app?">

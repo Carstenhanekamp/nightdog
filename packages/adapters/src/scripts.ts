@@ -84,14 +84,16 @@ export function placeOf(output: string): string | undefined {
   return m ? `${m[1].replace(/^\.\//, "")}:${m[2]}` : undefined;
 }
 
-// The error itself, for someone who has to solve it: what stands behind or under that place, else the reason above.
+// The error itself, for someone who has to solve it, as TypeScript, Next.js, ESLint, Biome and test runners print it.
+const ERRORS = [/\berror TS\d+: .+/, /\bModule not found.*|\bCan't resolve .+/, /\b(?:[A-Z]\w*Error|Error|[Tt]ype error): .+/, /^\d+:\d+\s+error\s+(.+)/, /^[✖×]\s+(.+)/];
 export function errorOf(output: string): string | undefined {
   const lines = output.replace(/\u001b\[[0-9;]*m/g, "").split("\n").map((l) => l.trim());
-  const at = lines.findIndex((l) => placeOf(l));
-  const place = at < 0 ? undefined : placeOf(lines[at])!.replace(/:\d+$/, "");
-  const rest = place ? lines[at].slice(lines[at].indexOf(place) + place.length).replace(/^[\s(\[:,\d)\]-]+/, "") : "";
-  const before = place ? lines.slice(0, at).filter(Boolean).at(-1) : undefined; // a stack trace: the error stands above its place
-  return (rest || (/error/i.test(before ?? "") ? before : undefined) || (at < 0 ? undefined : lines.slice(at + 1).find(Boolean)) || failReason(output)).slice(0, 200) || undefined;
+  for (const r of ERRORS)
+    for (const l of lines) {
+      const m = r.exec(l);
+      if (m) return (m[1] ?? m[0]).replace(/\s{2,}/g, " ").slice(0, 900); // shortened where it is shown, after its values are out
+    }
+  return failReason(output) || undefined;
 }
 
 export async function runScript(root: string, script: string, run: RunScript = liveRun, signal?: AbortSignal): Promise<ScriptResult> {

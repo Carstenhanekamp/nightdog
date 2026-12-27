@@ -1,18 +1,21 @@
 import type { ClaudeTask, Issue, TaskIssue, TaskProblem } from "@rigora/protocol";
-import { explain, hidesCode, needsYou, safeLines } from "./issueText.ts";
-import { isPackageIssue, keysOf, oneLine, promptData, taskWith } from "./taskPrompt.ts";
+import { explain, hidesCode, isEnvFile, needsYou, NOT_SHOWN, secretLines, titleOf } from "./issueText.ts";
+import { isPackageIssue, keysOf, oneLine, promptData, stemOf, taskWith } from "./taskPrompt.ts";
 import { git } from "./verifyTask.ts";
 
 // Choosing what to fix, the plan for it and the proof (plan 0077): the same facts for the text answers and for the panel in the chat.
 
-export const placeOf = (p: Issue["place"]) => [p.file && (p.line ? `${p.file}:${p.line}` : p.file), p.branch, p.url].filter(Boolean).join("  ");
 const line = (v: unknown, max = 200) => oneLine(v).slice(0, max);
+export const placeOf = (p: Issue["place"]) => [p.file && `${line(p.file, 300)}${p.line ? `:${p.line}` : ""}`, p.branch && line(p.branch), p.url && line(p.url, 300)].filter(Boolean).join("  ");
 
-export const aboutOf = (i: Issue): TaskIssue => ({ key: i.key, keys: keysOf(i), title: line(i.title), severity: i.severity, ...(i.place.file ? { file: i.place.file } : {}), ...(i.place.line ? { line: i.place.line } : {}) });
+export const aboutOf = (i: Issue): TaskIssue => ({ key: i.key, keys: keysOf(i), title: line(titleOf(i)), severity: i.severity, ...(i.place.file ? { file: i.place.file } : {}), ...(i.place.line ? { line: i.place.line } : {}) });
+
+// The keys Rigora can look for again: a row of the list stands for all its findings, also when only one of them was given.
+export const findingsOf = (given: string[], issues: Issue[]): string[] => [...new Set(given.flatMap((k) => (issues.find((i) => i.key === k || keysOf(i).includes(k)) ?? { leaks: undefined }).leaks?.map((l) => l.key) ?? [k]))];
 
 // What stands in the way of picking an issue, or nothing. you: the user first, then an agent can; only: nothing for an agent to do.
 export function blockOf(i: Issue, tasks: ClaudeTask[]): { why: "you" | "only" | "package" | "task"; task?: string } | undefined {
-  const task = taskWith(tasks, keysOf(i));
+  const task = taskWith(tasks.filter((t) => t.state !== "failed"), keysOf(i)); // a failed one is over: the issue can be picked again
   if (task) return { why: "task", task: task.id };
   if (needsYou(i)) return { why: explain(i).claude ? "you" : "only" };
   return isPackageIssue(i.key) ? { why: "package" } : undefined;
@@ -20,8 +23,8 @@ export function blockOf(i: Issue, tasks: ClaudeTask[]): { why: "you" | "only" | 
 
 export const PLAIN = 5; // on one page, to choose from
 // Each issue in plain words, a few at a time. The number is what the user answers with; one that needs the user first has none.
-export function formatPlain(issues: Issue[], tasks: ClaudeTask[], cursor = 0): string {
-  const open = issues.filter((i) => !i.ignored);
+export function formatPlain(issues: Issue[], tasks: ClaudeTask[], cursor = 0, only?: Issue["severity"]): string {
+  const open = issues.filter((i) => !i.ignored && (!only || i.severity === only));
   const lines = open.slice(cursor, cursor + PLAIN).map((i, n) => {
     const [e, block] = [explain(i), blockOf(i, tasks)];
     const note = {
@@ -30,26 +33,24 @@ export function formatPlain(issues: Issue[], tasks: ClaudeTask[], cursor = 0): s
       package: "A package: always a task of its own, never together with other issues.",
       task: `Already in task ${block?.task}.`,
     };
-    return [`${block && block.why !== "package" ? "-" : `${cursor + n + 1}.`} ${line(i.title)}  (${i.severity})`, line(e.what, 300), ...(block ? [note[block.why]] : []), placeOf(i.place), `key ${promptData(i.key, 300)}`].filter(Boolean).join("\n   ");
+    return [`${block && block.why !== "package" ? "-" : `${cursor + n + 1}.`} ${line(titleOf(i))}  (${i.severity})`, e.what, ...(e.said ? [`The scanner says: ${promptData(e.said, 300)}`] : []), ...(block ? [note[block.why]] : []), placeOf(i.place), `key ${promptData(i.key, 300)}`].filter(Boolean).join("\n   ");
   });
   const rest = open.length - cursor - PLAIN;
-  return [...lines, ...(rest > 0 ? [`… ${rest} more; continue with cursor ${cursor + PLAIN}`] : [])].join("\n") || "No open issues.";
+  return [...lines, ...(rest > 0 ? [`… ${rest} more; continue with cursor ${cursor + PLAIN}`] : [])].join("\n") || (cursor ? "No more issues." : `No open ${only ? `${only}s` : "issues"}.`);
 }
 
-const byKey = (issues: Issue[], keys: string[]) => {
-  const want = new Set(keys);
-  return issues.filter((i) => !i.ignored && (want.has(i.key) || keysOf(i).some((k) => want.has(k))));
-};
 export const MAX_PICKS = 8; // a task has at most eight steps, and each issue is one
 
 // What happens to the issues the user picked. Nothing is stored or started.
-export function formatPlan(issues: Issue[], tasks: ClaudeTask[], keys: string[]): string {
-  const found = byKey(issues, keys);
-  const known = new Set(found.flatMap((i) => [i.key, ...keysOf(i)]));
-  const lines = found.map((i, n) => {
+export function formatPlan(all: Issue[], tasks: ClaudeTask[], keys: string[]): string {
+  if (!keys.length) return "Give the keys of the issues the user chose.";
+  const has = (i: Issue, k: string) => [i.key, ...keysOf(i)].some((own) => stemOf(own) === stemOf(k)); // a failed build has a new key with every commit
+  const issues = all.filter((i) => keys.some((k) => has(i, k)));
+  const found = issues.filter((i) => !i.ignored);
+  const lines = found.slice(0, MAX_PICKS).map((i, n) => {
     const [e, block] = [explain(i), blockOf(i, tasks)];
     return [
-      `${n + 1}. ${line(i.title)}`,
+      `${n + 1}. ${line(titleOf(i))}`,
       placeOf(i.place),
       ...(block?.why === "task" ? [`Already in task ${block.task}: leave it out.`] : []),
       ...(e.claude ? [`You do: ${e.claude}`] : ["Nothing for you to do here."]),
@@ -58,11 +59,12 @@ export function formatPlan(issues: Issue[], tasks: ClaudeTask[], keys: string[])
       `key ${promptData(i.key, 300)}`,
     ].filter(Boolean).join("\n   ");
   });
-  const gone = keys.filter((k) => !known.has(k));
+  const named = (label: string, list: string[]) => (list.length ? [`${label}: ${list.slice(0, MAX_PICKS).map((k) => promptData(k, 300)).join(", ")}${list.length > MAX_PICKS ? ` and ${list.length - MAX_PICKS} more` : ""}`] : []);
   return [
     ...lines,
-    ...(gone.length ? [`Not in the list now, so already gone or never there: ${gone.map((k) => promptData(k, 300)).join(", ")}`] : []),
-    ...(found.length > MAX_PICKS ? [`A task has at most ${MAX_PICKS} steps: ask the user which ${MAX_PICKS} come first.`] : []),
+    ...named("Ignored by the user, so leave it out", issues.filter((i) => i.ignored).map((i) => i.key)),
+    ...named("Not in the list now", keys.filter((k) => !issues.some((i) => has(i, k)))),
+    ...(found.length > MAX_PICKS ? [`These are the first ${MAX_PICKS} of ${found.length}: a task has at most ${MAX_PICKS} steps. Ask the user which come first.`] : []),
     ...(found.length ? ["On a branch of its own; the user merges it. Nothing has changed yet: wait for the user's yes."] : []),
   ].join("\n");
 }
@@ -84,14 +86,19 @@ export function outcomesOf(problems: TaskProblem[], about: TaskIssue[] = []): Ou
 const DIFF_MAX = 8; // lines; more is no longer a look at one glance
 // The lines before and after of the change that solved this issue: the one over its line, or the only one in the file.
 export async function diffOf(folder: string, from: string, commit: string, prefix: string, i: TaskIssue): Promise<string[] | undefined> {
-  if (!i.file || hidesCode(i)) return undefined;
-  const text = await git(folder, ["diff", "--no-color", "--no-ext-diff", "-U0", from, commit, "--", `:(top,literal)${prefix}${i.file}`]).then((r) => r.stdout, () => "");
+  if (!i.file || hidesCode(i) || isEnvFile(i.file)) return undefined;
+  const out = (args: string[]) => git(folder, args).then((r) => r.stdout, () => "");
+  const text = await out(["diff", "--no-color", "--no-ext-diff", "-U0", from, commit, "--", `:(top,literal)${prefix}${i.file}`]);
   const hunks = text.split(/^(?=@@ )/m).slice(1).map((h) => {
-    const [, start, count = "1"] = /^@@ -(\d+)(?:,(\d+))?/.exec(h) ?? [];
-    return { start: Number(start), count: Number(count), lines: h.split("\n").slice(1).filter((l) => /^[-+]/.test(l)) };
+    const [, start, count = "1", now] = /^@@ -(\d+)(?:,(\d+))? \+(\d+)/.exec(h) ?? [];
+    return { start: Number(start), count: Number(count), now: Number(now), lines: h.split("\n").slice(1).filter((l) => /^[-+]/.test(l)) };
   });
   const hunk = hunks.find((h) => i.line && h.start <= i.line && i.line < h.start + h.count) ?? (hunks.length === 1 ? hunks[0] : undefined);
   if (!hunk?.lines.length || hunk.lines.length > DIFF_MAX) return undefined;
-  const side = (sign: string) => safeLines(hunk.lines.filter((l) => l[0] === sign).map((l) => l.slice(1))).map((l) => sign + line(l));
-  return [...side("-"), ...side("+")];
+  // Against the whole file, before and after: the name of a secret can stand on a line that did not change.
+  const side = async (sign: string, at: string, start: number) => {
+    const hide = secretLines((await out(["show", `${at}:${prefix}${i.file}`])).split("\n"));
+    return hunk.lines.filter((l) => l[0] === sign).map((l, n) => sign + (hide[start - 1 + n] === false ? line(l.slice(1)) : NOT_SHOWN));
+  };
+  return [...(await side("-", from, hunk.start)), ...(await side("+", commit, hunk.now))];
 }

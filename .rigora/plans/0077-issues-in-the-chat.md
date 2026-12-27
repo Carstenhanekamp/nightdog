@@ -122,7 +122,7 @@ The board shows examples; these follow from what Rigora really knows.
 
 ## Steps
 
-### Part 1: the text version (first pull request)
+### Part 1: the text version (first pull request, built)
 
 1. `rigora_list_issues` numbers its lines and gives each key as quoted data. An issue that needs the user first has no number. New input `keys`: the plan for those issues.
 2. `issueText.ts` moves, with `mark`, `markCode` and `check`.

@@ -1,7 +1,8 @@
 import { runScanner, scannerPath } from "@rigora/adapters";
-import { buildIssues, readMemory } from "@rigora/core";
+import { buildIssues, readIgnored, readMemory } from "@rigora/core";
 import { ProjectIndex } from "@rigora/index";
 import type { TaskProblem } from "@rigora/protocol";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,8 @@ import { git } from "./verifyTask.ts";
 export async function detectProblems(at: string, keys: string[], from: string, scan: typeof runScanner = runScanner, has = scannerPath): Promise<TaskProblem[]> {
   const known = keys.filter(isIssueKey);
   const now = await look(at, known, scan, has);
+  const ignored = new Set((await readIgnored(at)).map((i) => i.key)); // what the user is fine with, such as a form anyone may fill in
+  const kept = new Set(known.filter((k) => existsSync(join(at, fileOf(k))))); // before the copy goes to another commit
   const isSemgrep = (k: string) => k.startsWith("scanner:semgrep:");
   // A Semgrep key ends with the nth hit of a rule in a file, which shifts when an earlier one is solved: only fewer hits than at the start count.
   const unsure = known.filter((k) => now(k) && (isSemgrep(k) || !now(k)!.includes(k)));
@@ -29,12 +32,32 @@ export async function detectProblems(at: string, keys: string[], from: string, s
     if (!isSemgrep(key) && found.includes(key)) return { key, state: "open" };
     const start = before?.(key);
     if (!start?.includes(key)) return { key, state: "later" };
+    if (found.some((k) => !start.includes(k) && !ignored.has(k) && sameProblem(key, k, kept.has(key)))) return { key, state: "open" };
     if (!isSemgrep(key)) return { key, state: "gone" };
     const rule = ruleOf(key);
     const left = gone.get(rule) ?? count(start, key) - count(found, key);
     gone.set(rule, left - 1);
     return { key, state: left > 0 ? "gone" : "open" };
   });
+}
+
+const partsOf = (k: string): [rule: string, file: string, name: string] => {
+  if (k.startsWith("scanner:semgrep:")) return [k.split(":").slice(0, 3).join(":"), k.split(":").slice(3, -1).join(":"), ""];
+  const [source, kind, ...rest] = k.split(":");
+  const at = rest.join(":");
+  if (source === "docs") return [`docs:${kind}`, rest[0] ?? "", rest.slice(1).join(":")];
+  const hash = at.lastIndexOf("#");
+  return [`${source}:${kind}`, hash < 0 ? at : at.slice(0, hash), hash < 0 ? "" : at.slice(hash)];
+};
+const fileOf = (key: string) => partsOf(key)[1];
+
+// The same problem under another key: the file or the collection got another name, or a rule that let everyone change and create
+// still lets everyone create. kept: the file is still there, so the same rule in another file is another problem.
+export function sameProblem(was: string, now: string, kept: boolean): boolean {
+  const [[rule, file, name], [rule2, file2, name2]] = [partsOf(was), partsOf(now)];
+  if (!/^(payload|index|memory|docs|scanner:semgrep):/.test(was)) return false;
+  if (rule === "payload:open-write" && rule2 === "payload:open-create") return name === name2;
+  return rule === rule2 && (file === file2 ? rule.startsWith("payload:") && name !== name2 : !kept && name === name2);
 }
 
 // Everything the sources of these keys find in this copy; per key the list it belongs in, or nothing when that source could not look.

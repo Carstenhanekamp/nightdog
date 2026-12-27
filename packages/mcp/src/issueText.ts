@@ -5,6 +5,7 @@ import type { Issue } from "@rigora/protocol";
 export interface Explained {
   what: string;
   mark?: string; // the words of what that say it all
+  said?: string; // what the scanner or the AI wrote about it: not Rigora's words, so it is shown as a quote
   risk: string;
   sure: string; // and what Rigora did not check
   claude?: string; // none: Claude cannot solve this one
@@ -213,9 +214,11 @@ export const explain = (i: Issue): Explained => {
       sure: "Sure about the version. Not checked: whether your code uses the weak part.",
       claude: "Update the package to a version without the leak, together with the packages that belong to it, and run all checks.",
     };
-  if (kind === "semgrep") return { what: i.detail ?? "A piece of code looks like a known mistake.", check: "Scans the code again. The problem is gone when the scanner no longer finds it.", risk: "Depending on where the data comes from, someone could misuse it.", sure: LOOKALIKE, claude: "Read the code around it. If it is a real problem it repairs it; if not, it says why." };
-  return { what: i.detail ?? "An AI review marked this as a security problem.", check: "Cannot tell: an AI found this, not Rigora. Read the change, or run that review again.", risk: "See the finding for what someone could do with it.", sure: "An AI read your code and reported this. It can be a false alarm.", claude: "Check the finding first, and repair it if it is real." };
+  if (kind === "semgrep") return { what: "A piece of code looks like a known mistake.", mark: "a known mistake", said: saidOf(i), check: "Scans the code again. The problem is gone when the scanner no longer finds it.", risk: "Depending on where the data comes from, someone could misuse it.", sure: LOOKALIKE, claude: "Read the code around it. If it is a real problem it repairs it; if not, it says why." };
+  return { what: "An AI review marked this as a security problem.", mark: "a security problem", said: saidOf(i), check: "Cannot tell: an AI found this, not Rigora. Read the change, or run that review again.", risk: "See the finding for what someone could do with it.", sure: "An AI read your code and reported this. It can be a false alarm.", claude: "Check the finding first, and repair it if it is real." };
 };
+
+const saidOf = (i: Issue) => (i.detail && !hidesCode(i) && !holdsSecret(i.detail) ? i.detail : undefined);
 
 // Only what a pull request can change goes to Claude in a batch: a leaked key or a domain needs the user first.
 export const needsYou = (i: Issue) => i.key.startsWith("domain:") || i.key.startsWith("scanner:gitleaks:");
@@ -225,14 +228,68 @@ const SECRET = /secret|passw|pwd|credential|token|bearer|hard-?_?coded|(api|priv
 // the key or title; one too many hidden costs nothing.
 export const hidesCode = (i: Pick<Issue, "key" | "title">) => /^(scanner:gitleaks|payload:secret):/.test(i.key) || (i.key.startsWith("scanner:") && SECRET.test(`${i.key} ${i.title}`));
 
-// The line of an issue can be harmless and the one next to it not, so every line that is shown is looked at by itself too (plan 0077):
-// a word for a secret with a value behind it (also on the next line), a known kind of key, a password in an address, or a long random text.
+// The line of an issue can be harmless and the one next to it not, so every line that is shown is looked at by itself too (plan 0077).
 export const NOT_SHOWN = "Not shown here, because this line may hold a secret";
-const KEY = /-----BEGIN|\b(?:[spr]k[-_]|whsec_|gh[oprsu]_|github_pat_|glpat-|npm_|xox[a-z]-|shpat_|re_|SG\.|AKIA|ASIA|AIza|ya29\.|eyJ)[\w-]{8,}|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|:\/\/[^\s/:@'"`]*:[^\s/@'"`]+@/i;
-const random = (word: string) => word.split(/[/_-]/).some((part) => part.length >= 16 && /\d/.test(part) && /[a-z]/i.test(part));
-export const holdsSecret = (line: string, before = "") =>
-  KEY.test(line) || (SECRET.test(line) && /[:=("'`]/.test(line)) || (SECRET.test(before) && /[:=(|?&[]\s*$/.test(before)) || (line.match(/[\w+/=-]{16,}/g) ?? []).some(random);
-export const safeLines = (lines: string[], before?: string) => lines.map((l, n) => (holdsSecret(l, n ? lines[n - 1] : before) ? NOT_SHOWN : l));
+// A known kind of key, or a password in an address.
+const KEY = /\b(?:[spr]k[-_]|whsec_|gh[oprsu]_|github_pat_|glpat-|npm_|xox[a-z]-|shpat_|re_|SG\.|AKIA|ASIA|AIza|ya29\.|eyJ)[\w-]{8,}|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|:\/\/[^\s/:@'"`]*:[^\s/@'"`]+@|[?&](?:key|sig)=\w|\bBasic\s+[\w$]/i;
+// A word for a secret with a value behind it; the short words only as the name of something.
+const NAMED = [/(?:secret|passw|pwd|credential|token|bearer|authorization|hard-?_?coded|(?:api|private|access|service|auth|sign|signing|encrypt|encryption|account|master)[-_ ]?key)/i, /(?:^|[^a-z])(?:pass|pw|passphrase|pin|salt|jwt)["'`]?\s*[:=]/i, /[a-z](?:Pass|Pw|Pin|Salt|Jwt)["'`]?\s*[:=]/];
+// In plain text and commands: "password hunter2", curl -u name:password, mysql -ppassword.
+const LOOSE = /(?:password|passwd|pwd|secret)\s+\S*\d|\s-u\s+\S+:\S|\bmysql\w*\b.{0,200}?\s-p\S/i;
+const random = (line: string) => (line.match(/[\w+/=-]{16,}/g) ?? []).some((w) => w.split(/[/_-]/).some((part) => part.length >= 16 && /\d/.test(part) && /[a-z]/i.test(part)));
+const TOO_LONG = 1000; // characters: built or packed code, nothing to read there
+const NEAR = 3; // lines below a name where every value stays hidden: name: "DB_PASSWORD" with value: below it, or a function that returns it
+const VALUE = /["'`]|[:=]\s*(?!(?:true|false|null|undefined)\b)[^\s,;{}[\]()=>]/;
+const LONGEST = 60; // lines; shortcut: a value over more lines shows from there on, raise it when a project has one
+
+// Which lines of a file may hold a secret. From the top, because a value can stand lines below its name: behind a bracket, a
+// comment or "||", in a text of more lines, or in a key block.
+export function secretLines(all: string[]): boolean[] {
+  let block = false; // between BEGIN and END
+  let value: { depth: number; tick: boolean; lines: number; indent?: number } | undefined; // it goes on below
+  let ended = false; // it can still go on with an operator
+  let near = 0;
+  return all.map((line) => {
+    if (block || line.includes("-----BEGIN")) {
+      block = !line.includes("-----END");
+      return true;
+    }
+    if (line.length > TOO_LONG) return true;
+    const code = line.replace(/(^|\s)(?:\/\/|#|\/\*|\*\s).*$/, "").trimEnd();
+    const indent = line.search(/\S/);
+    if (value?.indent !== undefined && value.lines > 1 && indent >= 0 && indent <= value.indent) value = undefined; // a block of text in YAML ends where the indent does
+    const name = NAMED.map((r) => r.exec(line)?.index ?? -1).filter((n) => n >= 0 && /[:=("'`]|^\w*\s*$/.test(line.slice(n))); // with something behind it, or the last word of the line
+    const goesOn = value !== undefined || (ended && /^\s*(?:\|\||\?|:|\+|\.|&&)/.test(code));
+    if (!goesOn && !name.length) {
+      if (code.trim()) ended = false;
+      if (near > 0 && code.trim() && near-- && VALUE.test(code)) return true;
+      return KEY.test(line) || LOOSE.test(line) || random(line);
+    }
+    if (goesOn && !code.trim()) return true; // a comment or an empty line in between
+    if (name.length) near = NEAR;
+    const part = (goesOn ? code : code.slice(Math.min(...name))).replace(/"[^"]*"|'[^']*'/g, '""'); // a bracket in a text opens nothing
+    const count = (r: RegExp, text = part) => text.match(r)?.length ?? 0;
+    const depth = Math.max(0, (value?.depth ?? 0) + count(/[([{]/g) - count(/[)\]}]/g));
+    const tick = (value?.tick ?? false) !== (count(/`/g, code.replace(/```/g, "")) % 2 === 1); // the whole line: the name itself can stand between two of them
+    const lines = (value?.lines ?? 0) + 1;
+    const text = value?.indent ?? (/:\s*(?:[|>][-+]?)?$/.test(code) ? indent : undefined);
+    const body = !goesOn && /(?:\)|=>)[^{]*\{$/.test(code); // a function about secrets, not a value
+    const more = !body && lines < LONGEST && (depth > 0 || tick || text !== undefined || /[:=(|?&+[{]$/.test(code));
+    value = more ? { depth, tick, lines, indent: text } : undefined;
+    ended = !more && !body;
+    return true;
+  });
+}
+export const holdsSecret = (line: string) => secretLines([line])[0];
+// The error of a check, without the values in it; nothing when it is about a secret.
+export const safeError = (why: string): string | undefined => {
+  const text = why.replace(/"[^"]*"|`[^`]*`/g, '"…"').replace(/["`].*$/, (rest) => (rest.startsWith('"…"') ? rest : '"…"'));
+  return SECRET.test(text) || /\bpass\b/i.test(text) || holdsSecret(text) ? undefined : text.slice(0, 200);
+};
+// A scanner's title can quote the code; then Rigora's own sentence stands there.
+export const titleOf = (i: Issue): string => (/^scanner:(?!gitleaks:|osv:)/.test(i.key) && holdsSecret(i.title) ? explain(i).what : i.title);
+// Files that are there for keys and passwords.
+export const isEnvFile = (path: string) => path.split(/[\\/]/).some((p) => /^\.env|\.env(?:\.|$)|^\.dev\.vars/i.test(p));
 
 // The part of the line that is the problem, as [start, end], when Rigora knows it.
 export function codeMark(i: Pick<Issue, "key">, line: string): [number, number] | undefined {

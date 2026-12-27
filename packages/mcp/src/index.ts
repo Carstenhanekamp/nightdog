@@ -24,7 +24,7 @@ import { formatWorkflow, readWorkflow } from "./workflow.ts";
 import { formatUnchecked, projectChecks } from "./projectChecks.ts";
 import { formatJudged, judge, mainFolder } from "./judge.ts";
 import { isIssueKey, keysOf, oneLine, promptData } from "./taskPrompt.ts";
-import { aboutOf, blockOf, formatPlain, formatPlan, placeOf } from "./picks.ts";
+import { aboutOf, blockOf, findingsOf, formatPlain, formatPlan, placeOf } from "./picks.ts";
 import { addTask, formatTask, formatTasks, readTasks, recordCheck, reportTask, setChecking, taskPrompt } from "./tasks.ts";
 import { formatDomains, isStale, readDomains, refreshDomains } from "./domains.ts";
 import { bingLine, formatFindability, isFindStale, readFindability, readFindabilityReports, refreshFindability } from "./findability.ts";
@@ -142,12 +142,16 @@ async function withIndex<T>(cwd: string, path: string | undefined, use: (project
 async function readIssues(cwd: string, path: string | undefined, git: (path: string) => Promise<GitOverview | undefined>): Promise<{ project: Project; issues: Issue[]; checks: CheckRow[]; tasks: ClaudeTask[] }> {
   const [project, components, payload, indexedAt] = await withIndex(cwd, path, (project, index) => [project, index.componentInfo(), index.payloadIssues(), index.indexedAt] as const); // the index closes when this returns
   const overview = await git(project.path).catch(() => undefined);
-  const domains = await readDomains(project.path);
-  const security = await readSecurity(project.path);
-  const reports = await readFindabilityReports(project.path);
+  const home = await mainFolder(project.path).catch(() => project.path); // the scans of a project are kept once, also for a worktree of it
+  // What this folder has of its own wins: a scan or a review that ran in the worktree itself.
+  const [own, main] = [await readSecurity(project.path), await readSecurity(home)];
+  const security = { ...main, runs: [...own.runs, ...main.runs.filter((r) => !own.runs.some((o) => o.source === r.source))] };
+  const [names, sites] = [await readDomains(project.path), await readFindabilityReports(project.path)];
+  const domains = names.checks.length ? names : await readDomains(home);
+  const reports = sites.length ? sites : await readFindabilityReports(home);
   const docs = await readDocsReport(project.path);
   const issues = groupKeys(groupPackages(withIgnored(buildIssues(components, overview, domains.checks, security.runs.flatMap((r) => r.findings), reports, await readMemory(project.path), await payload, docs.issues), await readIgnored(project.path))));
-  const tasks = await readTasks(await mainFolder(project.path).catch(() => project.path)).catch(() => []); // the list also helps without them
+  const tasks = await readTasks(home).catch(() => []); // the list also helps without them
   return { project, issues, checks: projectChecks({ project, indexedAt, git: overview, security, domains, reports, docs, issues }), tasks };
 }
 
@@ -393,7 +397,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         const { issues, checks, tasks } = await readIssues(cwd, path, readGit);
         if (keys) return text(formatPlan(issues, tasks, keys));
         const unchecked = formatUnchecked(checks);
-        if (plain) return text([formatPlain(severity ? issues.filter((i) => i.severity === severity) : issues, tasks, cursor), ...(unchecked && !cursor ? [unchecked] : [])].join("\n"));
+        if (plain) return text([formatPlain(issues, tasks, cursor, severity), ...(unchecked && !cursor ? [unchecked] : [])].join("\n"));
         return text(formatIssues(issues, severity, ignored, ignored ? undefined : unchecked, tasks));
       } catch (error) {
         return failure(error);
@@ -682,8 +686,9 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
           const given = (issues ?? []).filter(isIssueKey);
           // As they are now: a row of the list stands for all its findings, and a solved issue still has its title in the proof.
           const now = given.length ? await readIssues(cwd, path, given.some((k) => k.startsWith("git:")) ? readGit : async () => undefined).then((r) => r.issues, () => []) : [];
-          const about = now.filter((i) => given.includes(i.key) || keysOf(i).some((k) => given.includes(k)));
-          const keys = [...new Set(given.flatMap((k) => about.find((i) => i.key === k)?.leaks?.map((l) => l.key) ?? [k]))];
+          // In the order they were given: each issue is one step.
+          const about = [...new Set(given.map((k) => now.find((i) => i.key === k || keysOf(i).includes(k))))].filter((i) => i !== undefined);
+          const keys = findingsOf(given, now);
           const made = await addTask(project.path, open, keys.length ? `${open}\n\nIssues: ${given.join(", ")}` : open, keys, undefined, about.map(aboutOf));
           const { task: t } = await reportTask(project.path, made.id, { ...report, start: true }, client);
           return text(`${formatTask(t)}\nUse task "${t.id}" for steps, rigora_check and done.`);
@@ -723,13 +728,15 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         const root = await mainFolder(folder);
         const known = task ? (await readTasks(root)).find((t) => t.id === task) : undefined;
         if (task && !known) throw new Error(`No task ${task}. Without task, rigora_task lists the open tasks.`);
-        if (known) await setChecking(root, known.id, Date.now());
+        const since = Date.now();
+        if (known) await setChecking(root, known.id, since);
         try {
-          const judged = await judge(folder, { issues: [...new Set([...(known?.issues ?? []), ...(issues ?? [])])], about: known?.about, large });
-          if (known) await recordCheck(root, known.id, judged);
+          const rows = issues?.some((k) => /^scanner:(osv:package|gitleaks:key):/.test(k)) ? await readIssues(cwd, path, async () => undefined).then((r) => r.issues, () => []) : [];
+          const judged = await judge(folder, { issues: [...new Set([...(known?.issues ?? []), ...findingsOf(issues ?? [], rows)])], about: known?.about, large });
+          if (known && !judged.busy) await recordCheck(root, known.id, judged);
           return text(formatJudged(judged, known?.about));
         } finally {
-          if (known) await setChecking(root, known.id);
+          if (known) await setChecking(root, known.id, since, true);
         }
       } catch (error) {
         return failure(error);

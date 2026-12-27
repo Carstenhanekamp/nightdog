@@ -15,7 +15,8 @@ import { git, leftOf, verifyTask, type Pkg } from "./verifyTask.ts";
 
 export const MAX_FILES = 300; // more than any one task needs; the source of plan 0070 changed 892
 // docs: documentation this branch made untrue, only a warning (plan 0074); null: that could not be looked at.
-export type Judged = { stop?: string; branch?: string; base?: string; pr?: string; commit?: string; checks: TaskCheck[]; open: string[]; problems: TaskProblem[]; deploy: string[]; docs?: Issue[] | null };
+// busy: another check of the same folder runs; that one has the result.
+export type Judged = { stop?: string; busy?: boolean; branch?: string; base?: string; pr?: string; commit?: string; checks: TaskCheck[]; open: string[]; problems: TaskProblem[]; deploy: string[]; docs?: Issue[] | null };
 const out = (cwd: string, args: string[]) => git(cwd, args).then((r) => r.stdout.trim(), () => undefined);
 
 // The folder Rigora knows the project by: the main folder of the repository, also when the agent works in a worktree of it.
@@ -77,7 +78,7 @@ export async function judge(folder: string, o: { issues?: string[]; about?: Task
   const age = await stat(lock).then((s) => Date.now() - s.mtimeMs, () => -1);
   if (age > 3 * 3600_000) await rm(lock, { force: true }); // left by a process that died; no check takes this long
   const held = await openFile(lock, "wx").then((h) => h.close().then(() => false), (e: NodeJS.ErrnoException) => (e.code === "EEXIST" ? true : Promise.reject(e)));
-  if (held) return stop("a check of this folder is already running", seen);
+  if (held) return stop("a check of this folder is already running", { ...seen, busy: true });
   try {
     const prefix = (await out(folder, ["rev-parse", "--show-prefix"])) ?? "";
     const keys = o.issues ?? [];
