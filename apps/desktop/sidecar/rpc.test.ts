@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
@@ -97,6 +98,60 @@ it("saves memory only over the text the edit started from", async () => {
   const now = (await rpc("memory.read", { id })).result;
   expect((await rpc("memory.save", { id, base: now, text: now + "Mine\n" })).result.items[0].id).toBe(id);
   expect((await rpc("memory.read", { id: "../../etc/passwd" })).error.message).toContain("No memory item");
+});
+
+it("reads and saves the documentation, and nothing outside the list", async () => {
+  const root = mkdtempSync(join(tmpdir(), "rigora-rpc-docs-"));
+  mkdirSync(join(root, "docs", "screens"), { recursive: true });
+  writeFileSync(join(root, "README.md"), "# Shop\r\n\r\nHello\r\n");
+  writeFileSync(join(root, "AGENTS.md"), "# Rules\n");
+  writeFileSync(join(root, "docs", "setup.md"), "```sh\n# install\n```\n\n# Set up\n");
+  writeFileSync(join(root, "docs", "screens", "cart.md"), "No title\n");
+  writeFileSync(join(root, "notes.md"), "mine\n");
+  const rpc = async (method: string, params: object) => JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 9, method, params }), () => {}))!);
+  await rpc("project.open", { path: root });
+  const m = (await rpc("memory.get", {})).result;
+  expect(m.items.map((i: any) => [i.kind, i.id, i.title])).toEqual([["agents", "AGENTS.md", "AGENTS.md"], ["doc", "README.md", "README.md"], ["doc", "docs/setup.md", "Set up"], ["doc", "docs/screens/cart.md", "cart.md"]]);
+  expect(m.budget).toBe(8); // documentation is not loaded into every session
+  // The editor gives \n back; the file keeps its Windows line endings.
+  const saved = await rpc("memory.save", { id: "README.md", base: "# Shop\n\nHello\n", text: "# Shop\n\nHello there\n" });
+  expect(saved.error).toBeUndefined();
+  expect(readFileSync(join(root, "README.md"), "utf8")).toBe("# Shop\r\n\r\nHello there\r\n");
+  for (const id of ["notes.md", "../x.md", "docs/../notes.md"]) expect((await rpc("memory.save", { id, base: "mine\n", text: "x" })).error.message).toContain("No memory item");
+  expect((await rpc("memory.load", { id: "docs/setup.md", load: "always" })).error.message).toContain("Only a decision or a plan");
+});
+
+it("never damages a file it cannot read as UTF-8, nor writes through a link out of the project", async () => {
+  const root = mkdtempSync(join(tmpdir(), "rigora-rpc-safe-"));
+  const outside = mkdtempSync(join(tmpdir(), "rigora-rpc-out-"));
+  mkdirSync(join(root, "docs", "sub"), { recursive: true });
+  const latin = Buffer.from("# Caf\xe9\n", "latin1");
+  writeFileSync(join(root, "docs", "latin.md"), latin);
+  writeFileSync(join(root, "docs", "mixed.md"), "a\r\nb\nc\nd\n");
+  writeFileSync(join(root, "docs", "sub", "a.md"), "in\n");
+  writeFileSync(join(outside, "a.md"), "in\n");
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["add", "."], { cwd: root });
+  const rpc = async (method: string, params: object) => JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 9, method, params }), () => {}))!);
+  await rpc("project.open", { path: root });
+  const change = async (id: string) => {
+    const base = (await rpc("memory.read", { id })).result;
+    return rpc("memory.save", { id, base, text: `${base}more\n` });
+  };
+  expect((await rpc("memory.read", { id: "docs/latin.md" })).error.message).toContain("not saved as UTF-8");
+  expect((await rpc("memory.save", { id: "docs/latin.md", base: "# Caf\uFFFD\n", text: "x" })).error.message).toContain("not saved as UTF-8");
+  expect(readFileSync(join(root, "docs", "latin.md")).equals(latin)).toBe(true);
+  await change("docs/mixed.md"); // one Windows line in it does not make them all so
+  expect(readFileSync(join(root, "docs", "mixed.md"), "utf8")).toContain("b\nc\nd\nmore\n");
+  if (process.platform === "win32") return; // links need rights there
+  // The folder becomes a link after Git listed it.
+  rmSync(join(root, "docs", "sub"), { recursive: true });
+  symlinkSync(outside, join(root, "docs", "sub"));
+  expect((await change("docs/sub/a.md")).error.message).toContain("No memory item");
+  mkdirSync(join(root, ".rigora"));
+  symlinkSync(outside, join(root, ".rigora", "memory"));
+  expect((await change(".rigora/memory/a.md")).error.message).toContain("outside the project");
+  expect(readFileSync(join(outside, "a.md"), "utf8")).toBe("in\n");
 });
 
 it("tests an API key before the UI stores it", async () => {

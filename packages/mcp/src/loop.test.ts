@@ -196,10 +196,10 @@ it("counts Semgrep hits against the commit the work started from, never against 
 
 it("never calls a check done that failed or did not run", () => {
   const security = { runs: [{ source: "osv", ranAt: 5, findings: [], resolved: [] }, { source: "semgrep", ranAt: 5, error: "no rules", findings: [], resolved: [] }], installed: { osv: true, semgrep: true, gitleaks: false }, ignored: [] } as unknown as SecurityOverview;
-  const rows = projectChecks({ project: { framework: "nextjs" }, indexedAt: 9, security, domains: { names: [], checks: [] }, reports: [], issues: [] });
+  const rows = projectChecks({ project: { framework: "nextjs" }, indexedAt: 9, security, domains: { names: [], checks: [] }, reports: [], docs: { issues: [], docs: 1, at: 7 }, issues: [] });
   const state = Object.fromEntries(rows.map((r) => [r.id, r.missing ? "missing" : r.state]));
-  expect(state).toEqual({ code: "ran", osv: "ran", ci: "never", gitleaks: "missing", semgrep: "failed", pages: "never", domains: "never", review: "never" });
+  expect(state).toEqual({ code: "ran", osv: "ran", ci: "never", gitleaks: "missing", semgrep: "failed", pages: "never", domains: "never", docs: "ran", review: "never" });
   expect(formatUnchecked(rows)).toContain("Unsafe code patterns (failed: no rules)");
   expect(formatUnchecked(rows.filter((r) => r.state === "ran"))).toBeUndefined();
-  expect(projectChecks({ project: { framework: "unknown" } as never, indexedAt: 9, security, domains: { names: [], checks: [] }, reports: [], issues: [] })[0].state).toBe("part");
+  expect(projectChecks({ project: { framework: "unknown" } as never, indexedAt: 9, security, domains: { names: [], checks: [] }, reports: [], docs: { issues: [], docs: 0, at: 7 }, issues: [] })[0].state).toBe("part");
 });

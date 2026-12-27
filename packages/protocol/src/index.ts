@@ -311,7 +311,7 @@ export interface GitPlaces {
 }
 
 // What Rigora can check in a project, and whether it did (plan 0068). An empty list of issues says nothing without this.
-export type CheckId = "code" | "osv" | "ci" | "gitleaks" | "semgrep" | "pages" | "domains" | "review";
+export type CheckId = "code" | "osv" | "ci" | "gitleaks" | "semgrep" | "pages" | "domains" | "docs" | "review";
 export interface CheckRow {
   id: CheckId;
   state: "ran" | "part" | "failed" | "never";
@@ -331,7 +331,7 @@ export type IssueArea = "structure" | "components" | "database" | "git" | "domai
 
 export interface Issue {
   key: string; // source + rule + place, stable across scans
-  source: "index" | "git" | "domain" | "scanner" | "findability" | "memory" | "payload";
+  source: "index" | "git" | "domain" | "scanner" | "findability" | "memory" | "payload" | "docs";
   severity: "error" | "warning";
   title: string;
   place: { file?: string; line?: number; branch?: string; url?: string };
@@ -456,7 +456,7 @@ export interface McpOverview {
   config: string; // the launch config as JSON, for "Kopieer MCP-config"
 }
 
-export type MemoryKind = "agents" | "decision" | "plan" | "inbox";
+export type MemoryKind = "agents" | "decision" | "plan" | "inbox" | "doc"; // doc: README, CLAUDE.md and docs/ (plan 0075)
 
 export interface MemoryItem {
   id: string; // the path in the project ("AGENTS.md", ".rigora/memory/0001-x.md"), or "inbox:<file>"
@@ -469,6 +469,7 @@ export interface MemoryItem {
   status?: string; // plans and decisions, from the frontmatter
   step?: string; // plans: design, build, check, test, ship
   branch?: string; // plans
+  unfilled?: boolean; // a decision that still says [TO FILL IN]
 }
 
 export interface Memory {

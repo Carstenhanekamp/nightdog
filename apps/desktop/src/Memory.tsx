@@ -1,7 +1,9 @@
 import type { GitOverview, Memory, MemoryItem, Project } from "@rigora/protocol";
 import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GitLoad } from "./Git.tsx";
+import { openUrl } from "./editor.ts";
+import { linkedItem, Markdown } from "./Markdown.tsx";
 import { call } from "./sidecar.ts";
 
 export type MemoryLoad = { state: "loading" } | { state: "ready"; memory: Memory } | { state: "error"; message: string };
@@ -20,11 +22,21 @@ const STEPS = [
 const stepIndex = (step?: string) => STEPS.findIndex(([id]) => id === step);
 const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
 const done = (i: MemoryItem) => i.status === "done";
-// New files get [TO FILL IN]; older ones still hold the Dutch [NOG INVULLEN].
-const UNFILLED = new Set(["[TO FILL IN]", "[NOG INVULLEN]"]);
 type Mode = "read" | "split" | "edit";
+type Tab = "memory" | "docs" | "plans";
+const tabOf = (kind: MemoryItem["kind"]): Tab => (kind === "plan" ? "plans" : kind === "doc" ? "docs" : "memory");
+const tabOfId = (id: string): Tab => (id.startsWith(".rigora/plans/") ? "plans" : id === "AGENTS.md" || id.startsWith(".rigora/") ? "memory" : "docs");
+const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+const LABEL: Record<Tab, string> = { memory: "Memory", docs: "Documentation", plans: "Plans" };
+const NONE: Record<Tab, [string, string]> = {
+  memory: ["No memory yet", "Put rules in AGENTS.md and decisions in .rigora/memory."],
+  docs: ["No documentation yet", "A README.md, a CLAUDE.md and the pages in docs show here."],
+  plans: ["No plans yet", "Plans live in .rigora/plans."],
+};
+// A file to open side by side: a decision to fill in, or a page with an issue at a line.
+export type MemoryFocus = { id: string; line?: number };
 
-// Geheugen board: AGENTS.md, decisions and the inbox; or the plans. The document opens on the right.
+// Geheugen board: AGENTS.md, decisions and the inbox; the documentation (plan 0075); or the plans. The document opens on the right.
 export function MemoryPage({
   project,
   load,
@@ -40,19 +52,18 @@ export function MemoryPage({
   git: GitLoad;
   drafts: Drafts;
   setDrafts: (change: (d: Drafts) => Drafts) => void;
-  focus?: string; // a decision to open, side by side, to fill in
+  focus?: MemoryFocus;
   onRetry: () => void;
   onChange: (m: Memory) => void;
 }) {
-  const [tab, setTab] = useState<"memory" | "plans">("memory");
-  const [selected, setSelected] = useState<Record<string, string>>(focus ? { memory: focus } : {});
+  const [tab, setTab] = useState<Tab>(focus && focus.id !== "AGENTS.md" && !focus.id.startsWith(".rigora/") ? "docs" : "memory");
+  const [selected, setSelected] = useState<Record<string, string>>(focus ? { [tab]: focus.id } : {});
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [mode, setMode] = useState<Mode>(focus ? "split" : "read");
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const [note, setNote] = useState<string>();
-  const [unfilled, setUnfilled] = useState<string[]>([]);
 
   const memory = load.state === "ready" ? load.memory : undefined;
   const items = memory?.items ?? [];
@@ -63,13 +74,21 @@ export function MemoryPage({
           ["Decisions", items.filter((i) => i.kind === "decision")],
           ["Inbox", items.filter((i) => i.kind === "inbox")],
         ]
-      : [
+      : tab === "docs"
+        ? [...new Set(items.filter((i) => i.kind === "doc").map((i) => folderOf(i.path)))].map((f) => [f || "Project", items.filter((i) => i.kind === "doc" && folderOf(i.path) === f)])
+        : [
           ["In progress", items.filter((i) => i.kind === "plan" && !done(i))],
           ["Finished", items.filter((i) => i.kind === "plan" && done(i))],
         ];
   const shown = groups.flatMap(([, list]) => list);
-  const current = shown.find((i) => i.id === selected[tab]) ?? shown[0];
   const key = (id: string) => `${project.path}\0${id}`;
+  // A file that is gone (another branch, a rename) while it was asked for or has an edit: said so, never another file in its place.
+  const wanted = selected[tab];
+  const gone = memory && wanted && !shown.some((i) => i.id === wanted) && (wanted === focus?.id || allDrafts[key(wanted)]) ? wanted : undefined;
+  // Unsaved text of a file that is gone keeps a row, so it stays within reach.
+  const lost = memory ? Object.keys(allDrafts).filter((k) => k.startsWith(key(""))).map((k) => k.slice(key("").length)).filter((id) => tabOfId(id) === tab && !items.some((i) => i.id === id)) : [];
+  if (lost.length) groups.push(["No longer there", lost.map((id) => ({ id, kind: "doc", title: id.slice(id.lastIndexOf("/") + 1), path: id, load: "request", size: 0, date: 0 }))]);
+  const current = gone ? undefined : (shown.find((i) => i.id === wanted) ?? shown[0]);
   const text = current && texts[current.id];
   const edit = current && allDrafts[key(current.id)];
   const dirty = edit !== undefined && edit.text !== edit.base;
@@ -81,23 +100,29 @@ export function MemoryPage({
     });
 
   // The list is read again after every index update; the open file's text then too, so the reader shows what is on disk.
-  useEffect(() => setTexts({}), [load]);
-  useEffect(() => setFailed(undefined), [current?.id]);
+  // What was read before stays until then, so the editor keeps its cursor.
+  const [round, setRound] = useState(0);
+  const again = () => setRound((n) => n + 1);
+  useEffect(again, [load]);
+  useEffect(() => setFailed(undefined), [current?.id, dirty]);
   useEffect(() => {
-    if (!current || texts[current.id] !== undefined) return;
-    call<string>("memory.read", { id: current.id }).then(
-      (t) => setTexts((all) => ({ ...all, [current.id]: t })),
-      (e) => setFailed((e as Error).message),
-    );
-  }, [current?.id, texts]);
-
-  // Decisions with a placeholder get a chip in the list; their text is read after every index update.
-  useEffect(() => {
+    if (!current) return;
     let live = true;
-    const decisions = items.filter((i) => i.kind === "decision");
-    Promise.all(decisions.map((i) => call<string>("memory.read", { id: i.id }).then((t) => [...UNFILLED].some((u) => t.includes(u)), () => false))).then((hits) => live && setUnfilled(decisions.filter((_, n) => hits[n]).map((i) => i.id)));
+    call<string>("memory.read", { id: current.id }).then(
+      (t) => live && setTexts((all) => ({ ...all, [current.id]: t.replace(/\r\n?/g, "\n") })), // as a text field gives it back
+      (e) => live && setFailed((e as Error).message),
+    );
     return () => void (live = false);
-  }, [memory]);
+  }, [current?.id, round]);
+
+  // An issue's line, selected once in the editor.
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const atLine = useRef(focus?.line);
+  useEffect(() => {
+    if (!atLine.current || current?.id !== focus?.id || draft === undefined || !editor.current) return;
+    showLine(editor.current, draft, atLine.current);
+    atLine.current = undefined;
+  }, [draft, current?.id]);
 
   // Every change answers with the new list; the file's text is read again.
   const act = async (method: string, params: object, after?: () => void) => {
@@ -106,7 +131,7 @@ export function MemoryPage({
     setNote(undefined);
     await call<Memory>(method, params)
       .then((m) => {
-        setTexts({});
+        again();
         after?.();
         onChange(m);
       }, (e) => setFailed((e as Error).message))
@@ -117,6 +142,7 @@ export function MemoryPage({
     if (!current || !edit || busy) return;
     const saved = edit.text;
     act("memory.save", { id: current.id, text: saved, base: edit.base }, () => (
+      setTexts((all) => ({ ...all, [current.id]: saved })),
       setNote(`Saved · commit on ${current.branch ?? head ?? "your current branch"}`),
       setAllDrafts(({ [key(current.id)]: now, ...rest }) => (!now || now.text === saved ? rest : { ...rest, [key(current.id)]: { text: now.text, base: saved } }))
     ));
@@ -124,6 +150,13 @@ export function MemoryPage({
   const plans = items.filter((i) => i.kind === "plan" && !done(i)).length;
   const branch = current?.branch && git.state === "ready" ? git.git?.branches.find((b) => b.name === current.branch) : undefined;
   const head = git.state === "ready" ? git.git?.branches.find((b) => b.current)?.name : undefined;
+  // A link in a document: a page of this list opens here, a web address in the browser.
+  const linkOf = (href: string) => {
+    if (/^https?:\/\//i.test(href)) return () => void openUrl(href).catch((e) => setFailed(String(e)));
+    const to = current && linkedItem(href, current.path, items.filter((i) => i.kind !== "inbox").map((i) => i.id));
+    const item = to && to !== current.id ? items.find((i) => i.id === to) : undefined;
+    return item && (() => (setTab(tabOf(item.kind)), setSelected((all) => ({ ...all, [tabOf(item.kind)]: item.id })), setNote(undefined)));
+  };
   // A new file opens in the editor; it is written, not committed (decision 0013).
   const create = async (title: string, kind: "decision" | "plan") => {
     const made = await call<{ id: string; memory: Memory }>("memory.new", { kind, title });
@@ -144,12 +177,13 @@ export function MemoryPage({
             value={tab}
             onChange={(t) => (setTab(t), setNote(undefined))}
             options={[
-              { id: "memory", label: `Memory ${items.filter((i) => i.kind !== "plan").length}` },
+              { id: "memory", label: `Memory ${items.filter((i) => tabOf(i.kind) === "memory").length}` },
+              { id: "docs", label: `Documentation ${items.filter((i) => i.kind === "doc").length}` },
               { id: "plans", label: `Plans ${plans}` },
             ]}
           />
         )}
-        {memory && <Button onPress={() => setAdding(true)}>New</Button>}
+        {memory && tab !== "docs" && <Button onPress={() => setAdding(true)}>New</Button>}
       </TopBar>
       {adding && <NewDialog title="New" kind={tab === "plans" ? "plan" : "decision"} submit="Create" onSubmit={create} onClose={() => setAdding(false)} />}
       {load.state === "loading" ? (
@@ -164,11 +198,11 @@ export function MemoryPage({
         </Panel>
       ) : (
         <div className="flex min-h-0 flex-1 gap-3">
-          <nav aria-label={tab === "memory" ? "Memory" : "Plans"} className={`${card} w-[280px] shrink-0 overflow-y-auto p-1.5`}>
+          <nav aria-label={LABEL[tab]} className={`${card} w-[280px] shrink-0 overflow-y-auto p-1.5`}>
             {groups.map(([title, list], g) => (
               <div key={title}>
                 <div className={`flex items-baseline justify-between px-2.5 pb-1 text-(length:--text-sm) font-medium text-fg-2 ${g ? "pt-3.5" : "pt-1"}`}>
-                  <span>{title}</span>
+                  <span className="min-w-0 truncate">{title}</span>
                   {title === "Always loaded" && <span className={`font-normal tabular-nums ${memory.budget > memory.advised ? "text-error-fg" : ""}`}>{kb(memory.budget)}</span>}
                 </div>
                 {title === "Always loaded" && (
@@ -177,7 +211,7 @@ export function MemoryPage({
                   </div>
                 )}
                 {list.map((i) => (
-                  <ItemButton key={i.id} item={i} selected={i.id === current?.id} failing={i.branch !== undefined && git.state === "ready" && git.git?.branches.find((b) => b.name === i.branch)?.ci === "failed"} unfilled={unfilled.includes(i.id)} onSelect={() => (setSelected((s) => ({ ...s, [tab]: i.id })), setNote(undefined))} />
+                  <ItemButton key={i.id} item={i} selected={i.id === (gone ?? current?.id)} failing={i.branch !== undefined && git.state === "ready" && git.git?.branches.find((b) => b.name === i.branch)?.ci === "failed"} onSelect={() => (setSelected((s) => ({ ...s, [tab]: i.id })), setNote(undefined))} />
                 ))}
                 {title === "Inbox" && list.length === 0 && <div className="px-2.5 pt-1 pb-2.5 text-(length:--text-sm) text-fg-2">No new notes. What Claude Code remembers locally about this project comes in here, so you can share it with the team.</div>}
               </div>
@@ -185,9 +219,14 @@ export function MemoryPage({
             {tab === "plans" && plans === 0 && items.every((i) => i.kind !== "plan") && <div className="px-2.5 py-2 text-(length:--text-sm) text-fg-2">No plans yet. A plan lives in .rigora/plans and starts at Design.</div>}
           </nav>
 
-          <section aria-label="Document" className={`${card} flex min-w-0 flex-1 flex-col overflow-hidden`}>
-            {!current ? (
-              <PanelState title={tab === "memory" ? "No memory yet" : "No plans yet"} text={tab === "memory" ? "Put rules in AGENTS.md and decisions in .rigora/memory." : "Plans live in .rigora/plans."} />
+          <section aria-label="Document" className={`${card} @container flex min-w-0 flex-1 flex-col overflow-hidden`}>
+            {gone ? (
+              <PanelState title="This file is no longer there" text={gone}>
+                {allDrafts[key(gone)] && <Button onPress={() => void navigator.clipboard.writeText(allDrafts[key(gone)].text)}>Copy your text</Button>}
+                <Button onPress={() => (setDraft(gone, undefined), setSelected(({ [tab]: _, ...rest }) => rest))}>{allDrafts[key(gone)] ? "Discard" : "Close"}</Button>
+              </PanelState>
+            ) : !current ? (
+              <PanelState title={NONE[tab][0]} text={NONE[tab][1]} />
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-3.5 py-2">
@@ -212,7 +251,7 @@ export function MemoryPage({
                         <Segmented label="Mode" value={mode} onChange={setMode} options={[{ id: "read", label: "Read" }, { id: "split", label: "Side by side" }, { id: "edit", label: "Edit" }]} />
                         {dirty && (
                           <>
-                            <Button onPress={() => (setDraft(current.id, undefined), setFailed(undefined), setTexts(({ [current.id]: _, ...rest }) => rest))}>Revert</Button>
+                            <Button onPress={() => (setDraft(current.id, undefined), setFailed(undefined), again())}>Revert</Button>
                             <Button variant="primary" isDisabled={busy} onPress={save}>
                               Save
                             </Button>
@@ -261,17 +300,19 @@ export function MemoryPage({
                         <label className={`flex min-w-0 flex-1 ${mode === "split" ? "border-r border-line" : ""}`}>
                           <span className="sr-only">Markdown of {current.title}</span>
                           <textarea
+                            key={current.id}
+                            ref={editor}
                             value={draft}
                             onChange={(e) => setDraft(current.id, e.target.value)}
                             onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "s" && (e.preventDefault(), dirty && save())}
                             spellCheck={false}
-                            className={`block w-full flex-1 resize-none border-0 bg-transparent px-8 py-6 text-(length:--text-ui) leading-relaxed outline-none ${mono}`}
+                            className={`block w-full flex-1 resize-none border-0 bg-transparent px-8 py-6 @max-[640px]:px-4 text-(length:--text-ui) leading-relaxed outline-none ${mono}`}
                           />
                         </label>
                       )}
                       {(mode !== "edit" || current.kind === "inbox") && (
-                        <article className="min-w-0 flex-1 overflow-y-auto px-10 py-8">
-                          <Markdown text={draft} />
+                        <article key={current.id} className={`min-w-0 flex-1 overflow-y-auto px-10 py-8 @max-[640px]:px-5 ${mode === "split" && current.kind !== "inbox" ? "@max-[520px]:hidden" : ""}`}>
+                          <Markdown text={draft} linkOf={linkOf} />
                         </article>
                       )}
                     </>
@@ -284,6 +325,20 @@ export function MemoryPage({
       )}
     </>
   );
+}
+
+// Selects a line and brings it into view. A long line wraps, so its place comes from a copy of the field with the text above it.
+function showLine(field: HTMLTextAreaElement, text: string, line: number) {
+  const lines = text.split("\n");
+  const start = lines.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0));
+  const copy = field.cloneNode() as HTMLTextAreaElement;
+  copy.style.cssText = `position:absolute;visibility:hidden;height:0;flex:none;width:${field.clientWidth}px`;
+  copy.value = text.slice(0, start);
+  field.after(copy);
+  field.scrollTop = Math.max(0, copy.scrollHeight - field.clientHeight / 3);
+  copy.remove();
 }
 
 const field = "h-(--size-input) w-full rounded-(--radius-sm) border border-line bg-bg px-2.5 text-(length:--text-ui) outline-none focus:ring-2 focus:ring-accent-4";
@@ -333,12 +388,15 @@ export function NewDialog({ title, kind: start, submit, onSubmit, onClose }: { t
   );
 }
 
-function ItemButton({ item: i, selected, failing, unfilled, onSelect }: { item: MemoryItem; selected: boolean; failing: boolean; unfilled: boolean; onSelect: () => void }) {
+function ItemButton({ item: i, selected, failing, onSelect }: { item: MemoryItem; selected: boolean; failing: boolean; onSelect: () => void }) {
   const at = stepIndex(i.step);
-  const chip = i.kind === "plan" ? (done(i) ? <Badge tone="live">done</Badge> : at >= 0 ? <Badge tone={failing ? "error" : "neutral"}>{STEPS[at][1]}</Badge> : null) : unfilled ? <Badge tone="warning">reason missing</Badge> : i.kind === "decision" && i.load === "always" ? <Badge>always</Badge> : null;
+  // Opened from an issue or a link, it can be far down the list.
+  const row = useRef<HTMLButtonElement>(null);
+  useEffect(() => void (selected && row.current?.scrollIntoView({ block: "nearest" })), [selected]);
+  const chip = i.kind === "plan" ? (done(i) ? <Badge tone="live">done</Badge> : at >= 0 ? <Badge tone={failing ? "error" : "neutral"}>{STEPS[at][1]}</Badge> : null) : i.unfilled ? <Badge tone="warning">reason missing</Badge> : i.kind === "decision" && i.load === "always" ? <Badge>always</Badge> : null;
   const sub = i.kind === "plan" ? (i.branch ?? i.path) : i.kind === "inbox" ? "Claude Code · local" : i.path;
   return (
-    <button type="button" aria-current={selected ? "true" : undefined} onClick={onSelect} className={`mt-0.5 block w-full rounded-(--radius-sm) px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent-4 ${selected ? "bg-surface-hover" : "hover:bg-surface"}`}>
+    <button ref={row} type="button" aria-current={selected ? "true" : undefined} onClick={onSelect} className={`mt-0.5 block w-full rounded-(--radius-sm) px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent-4 ${selected ? "bg-surface-hover" : "hover:bg-surface"}`}>
       <span className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate font-medium">{i.title}</span>
         {chip}
@@ -351,84 +409,4 @@ function ItemButton({ item: i, selected, failing, unfilled, onSelect }: { item: 
       )}
     </button>
   );
-}
-
-// **bold**, `code` and the [TO FILL IN] placeholder inside a line.
-function inline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[TO FILL IN\]|\[NOG INVULLEN\])/).map((part, i) =>
-    UNFILLED.has(part) ? (
-      <span key={i} className="text-warning-fg">
-        {part}
-      </span>
-    ) : part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
-      <strong key={i} className="font-semibold">
-        {part.slice(2, -2)}
-      </strong>
-    ) : part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
-      <code key={i} className={`rounded-[4px] bg-surface px-1 text-[0.9em] ${mono}`}>
-        {part.slice(1, -1)}
-      </code>
-    ) : (
-      part
-    ),
-  );
-}
-
-// Enough Markdown for decisions and plans: headings, lists, checkboxes, code blocks, paragraphs. Frontmatter is left out.
-export function Markdown({ text }: { text: string }) {
-  const out: ReactNode[] = [];
-  let para: string[] = [];
-  let code: string[] | undefined;
-  const flush = () => para.length && (out.push(<p key={out.length} className="m-0 mb-2.5 leading-relaxed text-fg">{inline(para.join(" "))}</p>), (para = []));
-  for (const line of text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").split("\n")) {
-    const l = line.trim();
-    if (l.startsWith("```")) {
-      if (code) (out.push(<pre key={out.length} className={`m-0 mb-3 overflow-x-auto rounded-(--radius-sm) bg-surface p-3 text-(length:--text-sm) ${mono}`}>{code.join("\n")}</pre>), (code = undefined));
-      else (flush(), (code = []));
-      continue;
-    }
-    if (code) {
-      code.push(line);
-      continue;
-    }
-    const h = /^(#{1,3})\s+(.*)$/.exec(l);
-    const check = /^- \[( |x)\]\s+(.*)$/i.exec(l);
-    const numbered = /^(\d+)\.\s+(.*)$/.exec(l);
-    if (!l) flush();
-    else if (h) (flush(), out.push(h[1].length === 1 ? <h1 key={out.length} className="m-0 mb-4 text-2xl font-semibold tracking-tight">{inline(h[2])}</h1> : <h2 key={out.length} className="m-0 mt-6 mb-2 text-(length:--text-md) font-semibold">{inline(h[2])}</h2>));
-    else if (check)
-      (flush(),
-        out.push(
-          <div key={out.length} className="flex items-start gap-2.5 py-0.5">
-            <span role="img" aria-label={check[1] === " " ? "Open" : "Done"} className={`mt-1 grid size-3.5 shrink-0 place-items-center rounded-[4px] ${check[1] === " " ? "border-[1.5px] border-line" : "bg-fg"}`}>
-              {check[1] !== " " && (
-                <svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="var(--bg)" strokeWidth="2.4">
-                  <path d="m3.5 8.5 3 3 6-7" />
-                </svg>
-              )}
-            </span>
-            <span className={check[1] === " " ? "" : "text-fg-2 line-through decoration-line"}>{inline(check[2])}</span>
-          </div>,
-        ));
-    else if (numbered)
-      (flush(),
-        out.push(
-          <div key={out.length} className="flex items-start gap-2.5 py-0.5">
-            <span className="w-4 shrink-0 text-right text-fg-2 tabular-nums">{numbered[1]}.</span>
-            <span>{inline(numbered[2])}</span>
-          </div>,
-        ));
-    else if (/^[-*]\s/.test(l))
-      (flush(),
-        out.push(
-          <div key={out.length} className="flex items-start gap-2.5 py-0.5">
-            <span aria-hidden="true" className="mt-2 size-[5px] shrink-0 rounded-full bg-fg-3" />
-            <span>{inline(l.slice(2))}</span>
-          </div>,
-        ));
-    else para.push(l);
-  }
-  flush();
-  if (code) out.push(<pre key={out.length} className={`m-0 mb-3 rounded-(--radius-sm) bg-surface p-3 text-(length:--text-sm) ${mono}`}>{code.join("\n")}</pre>);
-  return <>{out}</>;
 }

@@ -34,6 +34,33 @@ it("checks a small branch and says what to do next", async () => {
   expect(formatJudged(j)).toMatch(/^Rigora checked fix at \w{7}, compared with main: ready\.\n- lint passes\nOpen a draft pull request into main\.$/);
 });
 
+it("warns about documentation the branch made untrue, and stays ready", async () => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "rigora-judge-root-")));
+  git(root, "init", "-q", "-b", "main");
+  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { lint: "eslint" } }));
+  writeFileSync(join(root, "AGENTS.md"), "Orders are in `orders.ts`, carts in `cart.ts`. [Older](gone.md)\n");
+  writeFileSync(join(root, "cart.ts"), "");
+  commit(root, "orders.ts");
+  git(root, "switch", "-q", "-c", "fix");
+  git(root, "rm", "-q", "orders.ts");
+  git(root, "commit", "-q", "-m", "rename");
+  const j = await judge(root, noPull);
+  expect(j.open).toEqual([]);
+  const said = formatJudged(j);
+  expect(said).toMatch(/: ready\.\n- lint passes\n- documentation \(a warning\): "AGENTS\.md names orders\.ts, which was deleted", line 1\nCorrect the documentation on this branch too; it does not hold the work back\.\nOpen a draft pull request into main\.$/);
+  expect(said).not.toContain("gone.md"); // was wrong before the branch: on Issues, not here
+
+  // A task for that issue is not ready while it is still found.
+  const key = "docs:link:AGENTS.md:gone.md";
+  expect(await judge(root, { ...noPull, issues: [key] })).toMatchObject({ open: ["the problem is still found"], problems: [{ key, state: "open" }] });
+  commit(root, "AGENTS.md", "Carts are in `cart.ts`.\n");
+  expect(await judge(root, { ...noPull, issues: [key] })).toMatchObject({ open: [], docs: [], problems: [{ key, state: "gone" }] });
+
+  const many = Array.from({ length: 7 }, (_, i) => ({ ...j.docs![0], key: `docs:removed:AGENTS.md:${i}` }));
+  expect(formatJudged({ ...j, docs: many }).split("\n").filter((l) => l.startsWith("- doc") || l.startsWith("- and"))).toHaveLength(6);
+  expect(formatJudged({ ...j, docs: null })).toContain("- the documentation could not be checked");
+});
+
 it("stops before checking what cannot be judged", async () => {
   const root = project();
   writeFileSync(join(root, "loose.txt"), "x");

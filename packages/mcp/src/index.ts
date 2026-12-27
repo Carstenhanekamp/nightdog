@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { resolve } from "node:path";
 import { API_KEYS, baseRef, keyName, liveWeb, readCiLog, readGitOverview, readKeychain } from "@rigora/adapters";
 import { formatBranchScan, readBranchScan, scanBranch } from "./branchScan.ts";
+import { readDocsReport } from "./docs.ts";
 import { git } from "./verifyTask.ts";
 import { buildIssues, findApps, formatGap, formatMapSection, formatPath, groupKeys, groupPackages, logDecision, readIgnored, readMemory, readProject, withIgnored, writeJson, type Project } from "@rigora/core";
 import { existsSync } from "node:fs";
@@ -358,7 +359,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_list_issues",
     {
       description:
-        "Everything in the project that needs attention, in one list: failing CI, components that copy another, domain problems, decisions without a reason, Payload config risks (open write access, a secret in the code, uploads without alt text, no drafts), and more as checks are added. Errors first, the most urgent on top. Names the checks that did not run, because an empty list says nothing about those. Ignored issues are left out unless asked for.",
+        "Everything in the project that needs attention, in one list: failing CI, components that copy another, domain problems, decisions without a reason, Payload config risks (open write access, a secret in the code, uploads without alt text, no drafts), documentation that names files or scripts that are gone, and more as checks are added. Errors first, the most urgent on top. Names the checks that did not run, because an empty list says nothing about those. Ignored issues are left out unless asked for.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         severity: z.enum(["error", "warning"]).optional().describe("Only errors or only warnings"),
@@ -372,8 +373,9 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         const domains = await readDomains(project.path);
         const security = await readSecurity(project.path);
         const reports = await readFindabilityReports(project.path);
-        const issues = groupKeys(groupPackages(withIgnored(buildIssues(components, overview, domains.checks, security.runs.flatMap((r) => r.findings), reports, await readMemory(project.path), await payload), await readIgnored(project.path))));
-        return text(formatIssues(issues, severity, ignored, ignored ? undefined : formatUnchecked(projectChecks({ project, indexedAt, git: overview, security, domains, reports, issues }))));
+        const docs = await readDocsReport(project.path);
+        const issues = groupKeys(groupPackages(withIgnored(buildIssues(components, overview, domains.checks, security.runs.flatMap((r) => r.findings), reports, await readMemory(project.path), await payload, docs.issues), await readIgnored(project.path))));
+        return text(formatIssues(issues, severity, ignored, ignored ? undefined : formatUnchecked(projectChecks({ project, indexedAt, git: overview, security, domains, reports, docs, issues }))));
       } catch (error) {
         return failure(error);
       }
@@ -684,7 +686,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_check",
     {
       description:
-        "Rigora checks your work before you call it done: install, lint, typecheck, tests and build on your last commit, compared with the branch your pull request goes into, and whether the issues you fixed are gone. Commit first. It stops instead of passing when the work cannot be judged, for example a branch that did not start from its base. Takes minutes. With task, the result shows on that task in Rigora.",
+        "Rigora checks your work before you call it done: install, lint, typecheck, tests and build on your last commit, compared with the branch your pull request goes into, whether the issues you fixed are gone, and whether the documentation still names what you took away. Commit first. It stops instead of passing when the work cannot be judged, for example a branch that did not start from its base. Takes minutes. With task, the result shows on that task in Rigora.",
       inputSchema: {
         path: z.string().optional().describe("The folder you work in; defaults to the current folder"),
         task: z.string().optional().describe("Task id from rigora_task, to show the result there"),
@@ -907,5 +909,6 @@ export { mergeTask, readPull } from "./mergeTask.ts";
 export { checkMerges } from "./checkMerged.ts";
 export { readLive, readPlaces } from "./places.ts";
 export { projectChecks } from "./projectChecks.ts";
+export { readDocsReport, readDocumentation } from "./docs.ts";
 export { syncPulls } from "./mergedTasks.ts";
 export { readMcpConfig, setDefaultProfile, setTool, updateMcpConfig, writeMcpConfig, PROFILES } from "./tools.ts";

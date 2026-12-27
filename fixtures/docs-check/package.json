@@ -1,0 +1,7 @@
+{
+  "name": "docs-check",
+  "private": true,
+  "scripts": { "dev": "next dev", "build": "next build", "test:unit": "vitest run" },
+  "dependencies": { "next": "16.0.0" },
+  "devDependencies": { "@playwright/test": "1.58.0", "vitest": "4.0.0" }
+}

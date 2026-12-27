@@ -113,6 +113,7 @@ export function IssuesPage({
   onRetry,
   onIgnore,
   onOpenArea,
+  onOpenMemory,
 }: {
   project: Project;
   load: IssuesLoad;
@@ -121,6 +122,7 @@ export function IssuesPage({
   onRetry: () => Promise<void>;
   onIgnore: (keys: string[], ignored: boolean, reason?: string) => Promise<void>;
   onOpenArea: (area: IssueArea) => void;
+  onOpenMemory: (file: string, line?: number) => void;
 }) {
   const tasks = useTasks(project);
   const checks = useChecks(load);
@@ -231,6 +233,7 @@ export function IssuesPage({
                       onToggle={() => setUnfolded(unfolded === i.key ? undefined : i.key)}
                       onIgnore={onIgnore}
                       onOpenArea={onOpenArea}
+                      onOpenMemory={onOpenMemory}
                     />
                   ))}
                 </ul>
@@ -246,7 +249,7 @@ const small = "text-(length:--text-xs) text-fg-2";
 export const isKey = (i: Issue) => i.key.startsWith("scanner:gitleaks:");
 
 // One issue: a line, and opened in place what it is, what can go wrong and what happens next (plan 0068).
-function IssueRow({ issue: i, project, tasks, components, isOpen, isFocus, onToggle, onIgnore, onOpenArea }: { issue: Issue; project: Project; tasks: ReturnType<typeof useTasks>; components: ComponentInfo[]; isOpen: boolean; isFocus: boolean; onToggle: () => void; onIgnore: (keys: string[], ignored: boolean, reason?: string) => Promise<void>; onOpenArea: (area: IssueArea) => void }) {
+function IssueRow({ issue: i, project, tasks, components, isOpen, isFocus, onToggle, onIgnore, onOpenArea, onOpenMemory }: { issue: Issue; project: Project; tasks: ReturnType<typeof useTasks>; components: ComponentInfo[]; isOpen: boolean; isFocus: boolean; onToggle: () => void; onIgnore: (keys: string[], ignored: boolean, reason?: string) => Promise<void>; onOpenArea: (area: IssueArea) => void; onOpenMemory: (file: string, line?: number) => void }) {
   const [busy, setBusy] = useState(false);
   const [applying, setApplying] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -317,7 +320,7 @@ function IssueRow({ issue: i, project, tasks, components, isOpen, isFocus, onTog
       </div>
       {failed && <ErrorLine className="px-3.5 pb-2.5 pl-15">{failed}</ErrorLine>}
       {applying && canApply(i.package) && <ApplyWindow issue={i} pkg={i.package} onClose={() => setApplying(false)} onDone={() => setApplying(false)} />}
-      {isOpen && <IssueDetail issue={i} project={project} tasks={tasks} task={!!task} components={components} send={send({})} onOpenArea={onOpenArea} onFail={setFailed} />}
+      {isOpen && <IssueDetail issue={i} project={project} tasks={tasks} task={!!task} components={components} send={send({})} onOpenArea={onOpenArea} onOpenMemory={onOpenMemory} onFail={setFailed} />}
     </li>
   );
 }
@@ -359,7 +362,7 @@ function ApplyWindow({ issue: i, pkg, onClose, onDone }: { issue: Issue; pkg: { 
 export const pagesOf = (i: Issue, components: ComponentInfo[]) => (i.place.file ? [...new Set(components.filter((c) => c.file === i.place.file).flatMap((c) => c.usedIn))] : []);
 
 type Lines = { from: number; lines: string[] };
-function IssueDetail({ issue: i, project, tasks, task, components, send, onOpenArea, onFail }: { issue: Issue; project: Project; tasks: ReturnType<typeof useTasks>; task: boolean; components: ComponentInfo[]; send: ReactNode; onOpenArea: (area: IssueArea) => void; onFail: (message?: string) => void }) {
+function IssueDetail({ issue: i, project, tasks, task, components, send, onOpenArea, onOpenMemory, onFail }: { issue: Issue; project: Project; tasks: ReturnType<typeof useTasks>; task: boolean; components: ComponentInfo[]; send: ReactNode; onOpenArea: (area: IssueArea) => void; onOpenMemory: (file: string, line?: number) => void; onFail: (message?: string) => void }) {
   const [code, setCode] = useState<Lines | null>(null);
   const [log, setLog] = useState<LogLoad>();
   const e = explain(i);
@@ -459,6 +462,11 @@ function IssueDetail({ issue: i, project, tasks, task, components, send, onOpenA
         {i.area === "domains" && (
           <Button variant="ghost" onPress={() => onOpenArea("domains")}>
             Open Domains
+          </Button>
+        )}
+        {file && (i.source === "docs" || i.source === "memory") && (
+          <Button variant="ghost" onPress={() => onOpenMemory(file, line)}>
+            Open in Memory
           </Button>
         )}
         {file && (

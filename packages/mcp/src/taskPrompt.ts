@@ -50,7 +50,7 @@ export const isPackageTask = (t: { issues: string[] }) => t.issues.length > 0 &&
 // A new commit on a branch is a new failed build with a key of its own, but the same problem: without the commit.
 export const stemOf = (key: string) => key.replace(/^(git:ci-failed:.+):[0-9a-f]{7}$/, "$1");
 // A task can also be about a blog post or a hosting step; those are no issue Rigora can look for again.
-export const isIssueKey = (key: string) => /^(index|payload|memory|scanner|git:ci-failed|domain|findability):/.test(key);
+export const isIssueKey = (key: string) => /^(index|payload|memory|docs|scanner|git:ci-failed|domain|findability):/.test(key);
 
 // New feature on Workflows: a task like the others, that builds instead of solves (decision 0105).
 export const isFeature = (t: Pick<ClaudeTask, "issues">) => t.issues.some((k) => k.startsWith("feature:"));
@@ -64,9 +64,10 @@ export const CHECK_LABEL: Record<CheckId, string> = {
   semgrep: "Unsafe code patterns",
   pages: "Pages and search engines",
   domains: "Domain and mail",
+  docs: "Documentation",
   review: "Second look by Claude",
 };
 
 // The check that finds an issue with this key.
 export const checkOf = (key: string): CheckId =>
-  key.startsWith("scanner:") ? ((["semgrep", "gitleaks", "osv"] as const).find((s) => key.startsWith(`scanner:${s}:`)) ?? "review") : key.startsWith("git:") ? "ci" : key.startsWith("domain:") ? "domains" : key.startsWith("findability:") ? "pages" : "code";
+  key.startsWith("scanner:") ? ((["semgrep", "gitleaks", "osv"] as const).find((s) => key.startsWith(`scanner:${s}:`)) ?? "review") : key.startsWith("git:") ? "ci" : key.startsWith("domain:") ? "domains" : key.startsWith("findability:") ? "pages" : key.startsWith("docs:") ? "docs" : "code";

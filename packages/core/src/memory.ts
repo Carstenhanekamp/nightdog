@@ -3,7 +3,7 @@ import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { slugOf } from "./slug.ts";
-import { writeText } from "./write.ts";
+import { isInside, writeText } from "./write.ts";
 
 // A decision without its reason yet; the app and the issues list show it. Files from before plan 0064 have the Dutch one.
 export const UNFILLED = "[TO FILL IN]";
@@ -38,11 +38,32 @@ async function readItems(dir: string, kind: MemoryItem["kind"], prefix: string):
       const id = kind === "inbox" ? `inbox:${f}` : `${prefix}/${f}`;
       const title = (kind === "inbox" ? fm.description || fm.name : heading(text)) ?? f.replace(/\.md$/, "");
       const path = kind === "inbox" ? `~/.claude/projects/…/memory/${f}` : id;
-      const item: MemoryItem = { id, kind, title, path, load: fm.load === "always" ? "always" : "request", size: Buffer.byteLength(text), date: info.mtimeMs, status: fm.status, step: fm.step, branch: fm.branch };
+      const item: MemoryItem = { id, kind, title, path, load: fm.load === "always" ? "always" : "request", size: Buffer.byteLength(text), date: info.mtimeMs, status: fm.status, step: fm.step, branch: fm.branch, ...(kind === "decision" && isUnfilled(text) && { unfilled: true }) };
       return { item, text };
     }),
   );
   return read.filter((x) => x !== undefined);
+}
+
+// Documentation (plan 0075): only the files the caller lists, so what counts as documentation is decided in one place.
+export async function readDocs(root: string, files: string[]): Promise<{ items: MemoryItem[]; texts: Map<string, string> }> {
+  const read = await Promise.all(
+    files.map(async (id) => {
+      const file = join(root, ...id.split("/"));
+      const got = (await isInside(root, id, true)) ? await Promise.all([readFile(file, "utf8"), stat(file)]).catch(() => undefined) : undefined;
+      if (!got) return undefined;
+      const [text, info] = got;
+      const start = text.replace(/^\uFEFF/, "");
+      // A comment in a code block ("# install") is no heading. A README starts with its project's name, so it keeps its own.
+      const title = id.includes("/") ? frontmatter(start).title || heading(start.replace(/^(```|~~~)[\s\S]*?^\1/gm, ""))?.replace(/<\/?[a-z][^<>]*>/gi, "").replace(/`/g, "").trim() : undefined;
+      const item: MemoryItem = { id, kind: "doc", title: title || id.slice(id.lastIndexOf("/") + 1), path: id, load: "request", size: Buffer.byteLength(text), date: info.mtimeMs };
+      return { item, text };
+    }),
+  );
+  // The files of a folder stand together, the project folder first.
+  const folder = (id: string) => id.slice(0, id.lastIndexOf("/") + 1);
+  const found = read.filter((x) => x !== undefined).sort((a, b) => folder(a.item.id).localeCompare(folder(b.item.id), "en") || a.item.id.localeCompare(b.item.id, "en"));
+  return { items: found.map((x) => x.item), texts: new Map(found.map((x) => [x.item.id, x.text])) };
 }
 
 // An inbox note with its version: handled notes stay hidden until Claude Code changes them.
