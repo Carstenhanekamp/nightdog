@@ -1,7 +1,7 @@
 import type { ClaudeTask, Project, TaskCheck } from "@rigora/protocol";
 import { Button, PanelSkeleton } from "@rigora/ui";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { isPackageIssue, isPackageTask, stemOf } from "@rigora/mcp/task-prompt";
+import { isPackageTask, taskWith } from "@rigora/mcp/task-prompt";
 import { openUrl } from "./editor.ts";
 import { ago } from "./Git.tsx";
 import { askForNotices, mayAsk } from "./notifications.ts";
@@ -52,15 +52,8 @@ export function useTasks(project?: Project) {
   return { load, send, stop, retry, sending: false };
 }
 
-// The task of an issue that is not merged or stopped, for the chip that replaces its Naar Claude button.
-// A failed one stays, so the issue does not look unsent; Try again is in the list of tasks.
-// A merged one stays until the user's folder has the merge, because the issues come from that folder. Not for leaks in a task
-// that was not about packages: it may have left them.
-export const taskOf = (load: TasksLoad, key: string | string[]) => {
-  const keys = [key].flat();
-  const open = (t: ClaudeTask, k: string) => (t.behind || t.state === "pr" ? !isPackageIssue(k) || isPackageTask(t) : t.state !== "done" && t.state !== "stopped");
-  return load.state === "ready" ? load.tasks.find((t) => keys.some((k) => t.issues.some((i) => stemOf(i) === stemOf(k)) && open(t, k))) : undefined;
-};
+// For the chip that replaces the button of an issue that has a task; Try again of a failed one is in the list of tasks.
+export const taskOf = (load: TasksLoad, key: string | string[]) => (load.state === "ready" ? taskWith(load.tasks, [key].flat()) : undefined);
 // Packages change together on one lockfile, so a second task waits until this one is merged or gone.
 export const packageTaskOf = (load: TasksLoad) => (load.state === "ready" ? load.tasks.find((t) => isPackageTask(t) && t.state !== "failed" && t.state !== "done" && t.state !== "stopped") : undefined);
 const MISSING = "not in your folder yet";

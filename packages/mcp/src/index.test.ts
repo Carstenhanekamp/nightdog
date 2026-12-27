@@ -5,6 +5,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { expect, it } from "vitest";
 import type { ComponentInfo, GitOverview } from "@rigora/protocol";
+import { mainFolder } from "./judge.ts";
+import { readTasks, stopTask } from "./tasks.ts";
 import { createMcpServer, formatCiLog, formatComponents, formatGit, formatIssues, formatMap, formatUsedBy, gapLines } from "./index.ts";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
@@ -252,15 +254,29 @@ it("answers rigora_list_issues with counts and one line per issue", async () => 
   expect(answer.split("\n")).toEqual([
     "0 errors · 2 warnings · 0 ignored",
     "Not checked: Known leaks in packages; Build and tests on GitHub (no Git repository); Leaked keys and passwords; Unsafe code patterns; Pages and search engines; Domain and mail (no domain yet); Second look by Claude.",
-    "warning  CtaButton looks like Button  components/CtaButton.tsx  → Components",
-    "warning  PrimaryButton looks like Button  components/PrimaryButton.tsx  → Components",
+    '1.  warning  CtaButton looks like Button  components/CtaButton.tsx  → Components  key "index:near-duplicate:components/CtaButton.tsx#CtaButton"',
+    '2.  warning  PrimaryButton looks like Button  components/PrimaryButton.tsx  → Components  key "index:near-duplicate:components/PrimaryButton.tsx#PrimaryButton"',
   ]);
   expect((await call({ path: "example-shop", ignored: true }, "rigora_list_issues")).content[0].text).toBe("0 errors · 2 warnings · 0 ignored\nNothing ignored.");
 });
 
+it("lets the user choose in text: the plain list, the plan, and a task that remembers what was picked", async () => {
+  const say = async (args: Record<string, unknown>, tool = "rigora_list_issues") => (await call({ path: "example-shop", ...args }, tool)).content[0].text;
+  const list = await say({ plain: true });
+  expect(list).toMatch(/^1\. CtaButton looks like Button {2}\(warning\)\n {3}Two components look almost the same[^]*\nNot checked: /);
+  const key = JSON.parse(/key (".*")/.exec(list)![1]) as string;
+  expect(await say({ keys: [key] })).toMatch(/You do: Let the places[^]*wait for the user's yes/);
+  const id = /^(t\w+) /.exec(await say({ open: "Merge the buttons", issues: [key], steps: ["CtaButton"] }, "rigora_task"))![1];
+  const root = await mainFolder(join(fixtures, "example-shop"));
+  expect((await readTasks(root)).find((t) => t.id === id)).toMatchObject({ issues: [key], about: [{ key, keys: [key], title: "CtaButton looks like Button", severity: "warning", file: "components/CtaButton.tsx" }] });
+  expect(await say({ plain: true })).toContain(`- CtaButton looks like Button  (warning)\n   Two components look almost the same, and this one is used less.\n   Already in task ${id}.`);
+  await stopTask(root, id);
+  expect(await say({ plain: true })).toBe(list);
+});
+
 it("gives a Payload issue its fix on the line below", () => {
   const answer = formatIssues([{ key: "payload:secret:payload.config.ts", source: "payload", severity: "error", title: "Payload-secret staat in de code", place: { file: "payload.config.ts", line: 4 }, area: "database", fix: "Lees secret uit de omgeving." }]);
-  expect(answer.split("\n").slice(1)).toEqual(["error    Payload-secret staat in de code  payload.config.ts:4  → Database", "         fix: Lees secret uit de omgeving."]);
+  expect(answer.split("\n").slice(1)).toEqual(['1.  error    Payload-secret staat in de code  payload.config.ts:4  → Database  key "payload:secret:payload.config.ts"', "         fix: Lees secret uit de omgeving."]);
 
   const long = { key: "payload:a", source: "payload", severity: "warning", title: "a", place: {}, area: "database", fix: "x".repeat(300) } as const;
   expect(formatIssues([long]).split("\n")[2]).toHaveLength(9 + 5 + 300); // one issue: the fix in full

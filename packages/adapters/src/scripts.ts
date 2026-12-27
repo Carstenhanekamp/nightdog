@@ -16,7 +16,7 @@ export async function scriptsOf(root: string): Promise<string[]> {
 export const packageManager = (root: string) =>
   existsSync(join(root, "pnpm-lock.yaml")) ? "pnpm" : existsSync(join(root, "yarn.lock")) ? "yarn" : existsSync(join(root, "bun.lockb")) || existsSync(join(root, "bun.lock")) ? "bun" : "npm";
 
-export type ScriptResult = { script: string; ok: boolean; place?: string; tail: string; ms: number };
+export type ScriptResult = { script: string; ok: boolean; place?: string; why?: string; tail: string; ms: number };
 export type RunScript = (pm: string, script: string, cwd: string, signal?: AbortSignal) => Promise<{ code: number; output: string }>;
 
 // The whole tree: a package manager starts tsc, vitest and Next. Unix: its own process group; Windows: taskkill /T.
@@ -84,11 +84,21 @@ export function placeOf(output: string): string | undefined {
   return m ? `${m[1].replace(/^\.\//, "")}:${m[2]}` : undefined;
 }
 
+// The error itself, for someone who has to solve it: what stands behind or under that place, else the reason above.
+export function errorOf(output: string): string | undefined {
+  const lines = output.replace(/\u001b\[[0-9;]*m/g, "").split("\n").map((l) => l.trim());
+  const at = lines.findIndex((l) => placeOf(l));
+  const place = at < 0 ? undefined : placeOf(lines[at])!.replace(/:\d+$/, "");
+  const rest = place ? lines[at].slice(lines[at].indexOf(place) + place.length).replace(/^[\s(\[:,\d)\]-]+/, "") : "";
+  const before = place ? lines.slice(0, at).filter(Boolean).at(-1) : undefined; // a stack trace: the error stands above its place
+  return (rest || (/error/i.test(before ?? "") ? before : undefined) || (at < 0 ? undefined : lines.slice(at + 1).find(Boolean)) || failReason(output)).slice(0, 200) || undefined;
+}
+
 export async function runScript(root: string, script: string, run: RunScript = liveRun, signal?: AbortSignal): Promise<ScriptResult> {
   if (!/^[\w:-]+$/.test(script)) throw new Error(`Unknown script: ${script}`);
   const start = Date.now();
   const { code, output } = await run(packageManager(root), script, root, signal);
   const clean = output.replace(/\u001b\[[0-9;]*m/g, "").trim();
   const ok = code === 0;
-  return { script, ok, ...(ok ? {} : { place: placeOf(clean) }), tail: clean.split("\n").slice(-15).join("\n").slice(-2000), ms: Date.now() - start };
+  return { script, ok, ...(ok ? {} : { place: placeOf(clean), why: errorOf(clean) }), tail: clean.split("\n").slice(-15).join("\n").slice(-2000), ms: Date.now() - start };
 }

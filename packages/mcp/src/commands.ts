@@ -24,11 +24,22 @@ interface Command {
   code?: boolean; // may end in a change to the code, so it gets the way of working
 }
 
+// Choose, plan, work, proof in the chat (plan 0077). Written in the user's name: it is what they send by typing the command.
+const PICK = [
+  "I want to choose what you fix. Change nothing until I say go.",
+  '1. Call rigora_list_issues with plain, and show me that list as it is: the number, the title, what it means and the place. Leave the keys out; you need them later. Name the checks that did not run. For an issue without a number, tell me what I do first. Then ask which ones, with an example such as "1 and 2". When I say more, continue with cursor.',
+  "2. When I have chosen, call rigora_list_issues with keys (the keys of those issues) and show me the plan: per issue what you do and what I do. Say that it happens on a branch of its own and that I merge it myself. Then wait for my go, or for what I want different.",
+  "3. After my go, open one task with those keys in issues and one step per issue, in the same order. Report each step when that issue is done. At most eight issues in one task; a package is always a task of its own.",
+  "4. At the end, tell me per issue what rigora_check said: gone, still there, or cannot be checked here. Never call an issue gone when rigora_check did not. Then which checks passed, that nobody looked at the site in a browser, and what is left for me.",
+  "An issue that needs me first can only be chosen after I say that I did those steps. Never ask me for the value of a key or password.",
+].join("\n");
+
 // The user's own way in (plan 0071): AI tools show MCP prompts when the user types /. One per screen.
 // No arguments: Claude Code passes only the first word ("the missing sitemap" became "the"), but shows the agent the whole line.
 export const COMMANDS: Command[] = [
   // Work
   { name: "issues", title: "Show issues", description: "What Rigora found in this project, worst first", tools: ["rigora_list_issues"], text: "Call rigora_list_issues and tell me what Rigora found in this project, worst first, and which one to solve first. Change nothing yet." },
+  { name: "pick", title: "Pick what to fix", description: "Choose from what Rigora found, see the plan, then say go", tools: ["rigora_list_issues", "rigora_task", "rigora_check"], code: true, text: PICK },
   { name: "fix", title: "Fix an issue", description: "Fix what you type after it, or the worst issue, checked by Rigora", tools: ["rigora_list_issues", "rigora_task", "rigora_check"], code: true, text: "Fix what I typed after this command. If I typed nothing, fix the worst open issue Rigora found that you can solve without me." },
   { name: "feature", title: "Build something new", description: "A plan first, then build what you type after it", tools: ["rigora_task", "rigora_check"], code: true, text: "Build what I typed after this command; if I typed nothing, ask me what I want. Follow the workflow in AGENTS.md and .claude/skills when the project has one, and reuse the components and patterns that are there. First write a short plan in .rigora/plans/, show it to me and wait for my yes before you write code." },
   { name: "check", title: "Check my work", description: "Rigora's checks on the last commit of this branch", tools: ["rigora_check"], text: "Call rigora_check on the work in this folder and tell me whether it is ready and what is still open. If something is not committed, say so; do not commit or change anything without asking me." },

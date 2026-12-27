@@ -4,7 +4,7 @@ import { isFeature, isIssueKey, isOurs, keysOf, NO_ACCESS, stemOf, titlesIn, TOO
 import { useCallback, useEffect, useState } from "react";
 import { openUrl } from "./editor.ts";
 import { ago, Diff, type GitLoad } from "./Git.tsx";
-import { explain } from "./issueText.ts";
+import { explain } from "@rigora/mcp/issue-text";
 import { card, Line, mono, Section, sub, Tick } from "./parts.tsx";
 import { call } from "./sidecar.ts";
 import { copyText, labelOf, list, prLabel, PrButton, UpdateFolderButton } from "./Tasks.tsx";

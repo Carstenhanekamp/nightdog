@@ -383,17 +383,29 @@ export interface TaskCheck {
   ok: boolean;
   before?: boolean; // it failed before the task too, so it does not hold the PR back
   place?: string; // file:line
+  why?: string; // the first error it gave, one line
 }
 // Whether the problem a task was sent for is still found on its branch. later: only visible after it is live, or not at all.
 export interface TaskProblem {
   key: string; // Issue.key
   state: "gone" | "open" | "later";
+  diff?: string[]; // only when gone and small: the lines before ("-…") and after ("+…"), without lines that may hold a secret
+}
+// An issue as it was when its task was opened: once solved it is no longer in the list, and the proof still names it (plan 0077).
+export interface TaskIssue {
+  key: string; // the row on Issues
+  keys: string[]; // what it stands for: a package or a leaked key is one row with several findings
+  title: string;
+  severity: Issue["severity"];
+  file?: string;
+  line?: number;
 }
 export interface ClaudeTask {
   id: string; // "t" + base36, short enough to type
   title: string;
   prompt: string; // what the client gets from rigora_task
   issues: string[]; // Issue.key of the issues it handles
+  about?: TaskIssue[]; // the same issues, as they were when the task was opened
   state: ClaudeTaskState;
   own?: boolean; // Rigora started this run, so Rigora checks it and the client cannot change its branch
   client?: string; // the MCP client that reported, e.g. "claude-code"
@@ -403,6 +415,7 @@ export interface ClaudeTask {
   pr?: string; // URL or "#17"
   note?: string; // why it failed, what is open, or the check that runs now
   checks?: TaskCheck[]; // what Rigora ran itself
+  checking?: number; // ms, since when rigora_check looks at the work
   deploy?: string[]; // what a person must do before this goes live
   merged?: string; // the merge commit of its pull request (plan 0050)
   behind?: string; // the branch it was merged into, while the user's folder does not have that merge yet

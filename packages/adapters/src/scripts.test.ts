@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { failReason, runPackage, runScript } from "./scripts.ts";
+import { errorOf, failReason, runPackage, runScript } from "./scripts.ts";
 
 it("runs a real script, and a signal ends the script's children too", async () => {
   const root = mkdtempSync(join(tmpdir(), "rigora-script-"));
@@ -49,4 +49,12 @@ it("says why an install failed instead of where the log is", () => {
   expect(failReason("Lockfile is there\n ERR_PNPM_OUTDATED_LOCKFILE  Cannot install\n\nNote: more")).toBe("ERR_PNPM_OUTDATED_LOCKFILE  Cannot install");
   expect(failReason("pnpm not found")).toBe("pnpm not found");
   expect(failReason("")).toBe("");
+});
+
+it("finds the error itself in the output of a check", () => {
+  expect(errorOf("> tsc\n\npayload.config.ts(15,3): error TS2322: Type 'string | undefined' is not assignable to type 'string'.")).toBe("error TS2322: Type 'string | undefined' is not assignable to type 'string'.");
+  expect(errorOf("./app/page.tsx:3:10\nType error: Cannot find name 'x'.")).toBe("Type error: Cannot find name 'x'.");
+  expect(errorOf("TypeError: x is not a function\n    at src/a.ts:12:3")).toBe("TypeError: x is not a function");
+  expect(errorOf("something broke")).toBe("something broke");
+  expect(errorOf("")).toBeUndefined();
 });

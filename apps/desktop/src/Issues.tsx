@@ -5,7 +5,7 @@ import { BranchScanCard } from "./BranchScan.tsx";
 import { ChecksTab, missingText, ranOf, ranText, useChecks } from "./Checks.tsx";
 import { openFile, openUrl } from "./editor.ts";
 import { ago } from "./Git.tsx";
-import { explain, hidesCode, needsYou } from "./issueText.ts";
+import { explain, hidesCode, needsYou } from "@rigora/mcp/issue-text";
 import { MergedTab, useMerged } from "./Merged.tsx";
 import { card, Chevron, mono, Qa, qaList, sub } from "./parts.tsx";
 import { SendMany, type SendOption } from "./SendWindow.tsx";

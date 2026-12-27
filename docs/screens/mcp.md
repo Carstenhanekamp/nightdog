@@ -35,6 +35,7 @@ In Claude Code, type `/rigora` in a connected project to see them all (plan 0071
 | Command | What it does | Tools that must be on |
 |---|---|---|
 | `/mcp__rigora__issues` | What Rigora found in this project, worst first | `rigora_list_issues` |
+| `/mcp__rigora__pick` | Choose from what Rigora found, see the plan, then say go | `rigora_list_issues`, `rigora_task`, `rigora_check` |
 | `/mcp__rigora__fix` | Fix what you type after it, or the worst issue, checked by Rigora | `rigora_list_issues`, `rigora_task`, `rigora_check` |
 | `/mcp__rigora__feature` | A plan first, then build what you type after it | `rigora_task`, `rigora_check` |
 | `/mcp__rigora__check` | Rigora's checks on the last commit of this branch | `rigora_check` |
@@ -58,6 +59,7 @@ In Claude Code, type `/rigora` in a connected project to see them all (plan 0071
 
 - A command whose tool is off in the active profile says which one to turn on above, under *Tools*. On *Build* that goes for `domains`, `hosting`, `visitors`, `blog` and `content`.
 - `blog` and `content` save drafts only when `rigora_blog_draft` and `rigora_content_draft` are on; else you get the text in the chat.
+- `pick` shows the issues with a number. Answer with "1 and 3", or "more" for the next five. You then see the plan, and nothing happens until you say go. An issue without a number needs you first: say so when you did those steps, and you can pick it.
 - `workflow-setup` gives your agent the template that fits the project (see [Workflows](workflows.md#template)), with the project's own scripts as checks. It asks before it writes, and leaves steps that are already there as they are.
 - Changes to the code follow the same way of working: a task, an own branch, `rigora_check`, a draft pull request. No command merges, deploys, publishes or changes DNS.
 

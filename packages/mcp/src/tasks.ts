@@ -1,6 +1,6 @@
 import { writeJson } from "@rigora/core";
 import { cacheDir } from "@rigora/index";
-import type { ClaudeTask, TaskCheck, TaskProblem } from "@rigora/protocol";
+import type { ClaudeTask, TaskCheck, TaskIssue, TaskProblem } from "@rigora/protocol";
 import { createHash } from "node:crypto";
 import { mkdir, open, readFile, rm, stat } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -75,14 +75,14 @@ const PROOF = ["checks", "commit", "fresh", "problems"] as const;
 const FINISHED = new Set<ClaudeTask["state"]>(["plan", "check", "draft", "pr", "done", "failed"]); // for the client: nothing it reports changes these
 
 // id: made by the app (it copies the prompt before this call); a new one when left out.
-export const addTask = (root: string, title: string, prompt: string, issues: string[] = [], id = newTaskId()): Promise<ClaudeTask> =>
+export const addTask = (root: string, title: string, prompt: string, issues: string[] = [], id = newTaskId(), about?: TaskIssue[]): Promise<ClaudeTask> =>
   serial(root, async () => {
     if (typeof title !== "string" || !title.trim() || typeof prompt !== "string" || !prompt.trim()) throw new Error("A task has a title and a prompt");
     if (!TASK_ID.test(id)) throw new Error(`Not a valid task id: ${id}`);
     const tasks = await readTasks(root);
     if (tasks.some((t) => t.id === id)) throw new Error(`Task ${id} already exists`);
     const now = Date.now();
-    const task: ClaudeTask = { id, title: oneLine(title).trim().slice(0, 200), prompt: prompt.trim(), issues, state: "queue", created: now, updated: now };
+    const task: ClaudeTask = { id, title: oneLine(title).trim().slice(0, 200), prompt: prompt.trim(), issues, ...(about?.length ? { about } : {}), state: "queue", created: now, updated: now };
     await save(root, [...tasks, task]);
     return task;
   });
@@ -111,7 +111,7 @@ export const recordCheck = (root: string, id: string, j: { stop?: string; open: 
     // Rigora's own runs have their own check and second review; a waiting task or a plan is not worked on yet.
     if (!rigora && (isOurs(task) || ["queue", "plan", "check"].includes(task.state))) throw new Error(`${id} is checked by Rigora itself; nothing changed`);
     const open = j.stop ? [j.stop] : j.open;
-    for (const k of PROOF) delete task[k];
+    for (const k of [...PROOF, "checking"] as const) delete task[k];
     // While the agent works the task stays running, so its next reports still count; done picks draft while this is open.
     Object.assign(task, { state: task.state === "run" && !rigora ? "run" : open.length ? "draft" : j.pr ? "pr" : "done", ...(rigora ? { done: task.steps?.length } : {}), note: open.length ? open.join(" · ") : undefined, checks: j.checks, updated: Date.now() });
     if (j.commit && !open.length) task.commit = j.commit; // only a commit that passed can be merged (decision 0099)
@@ -120,6 +120,17 @@ export const recordCheck = (root: string, id: string, j: { stop?: string; open: 
     if (j.branch) task.branch = j.branch;
     await save(root, tasks);
     return task;
+  });
+
+// Rigora looks at the work now, so whoever follows the task can see that. since: left out when it ended without a result.
+export const setChecking = (root: string, id: string, since?: number): Promise<void> =>
+  serial(root, async () => {
+    const tasks = await readTasks(root);
+    const task = tasks.find((t) => t.id === id);
+    if (!task || task.checking === since) return;
+    if (since) task.checking = since;
+    else delete task.checking;
+    await save(root, tasks);
   });
 
 // What GitHub says about a task's pull request (plan 0050). Under the lock it must still be in the state that was asked about.

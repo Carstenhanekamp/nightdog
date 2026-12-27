@@ -98,4 +98,6 @@ Ignoring writes the key to `.rigora/ignored.json` in your project. Commit that f
 
 ## For AI tools
 
-`rigora_list_issues` gives the counts, which checks did not run or failed, and one line per open issue: severity, title, place and the screen; a package with leaks is one line, with the version that fixes them. A Payload issue has its fix on the line below: in full when one issue is listed, else cut at 120 characters. `severity` narrows to errors or warnings; `ignored: true` lists the ignored ones.
+`rigora_list_issues` gives the counts, which checks did not run or failed, and one line per open issue: its number, severity, title, place, the screen and its key, which `rigora_task` and `rigora_check` need. An issue without a number needs you first, or has a task already. A package with leaks is one line, with the version that fixes them. A Payload issue has its fix on the line below: in full when one issue is listed, else cut at 120 characters. `severity` narrows to errors or warnings; `ignored: true` lists the ignored ones.
+
+To let you choose in the chat (plan 0077): `plain: true` says in plain words what each issue means, five at a time (`cursor` for the next), and `keys` gives the plan for the ones you picked: what the agent does, what you do, and how Rigora checks it. Neither changes anything. The command [`pick`](mcp.md#slash-commands) walks through it.

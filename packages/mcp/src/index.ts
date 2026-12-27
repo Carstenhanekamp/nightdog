@@ -23,12 +23,13 @@ import { kindOf, readSteps, templateOf, TEMPLATES } from "./skills.ts";
 import { formatWorkflow, readWorkflow } from "./workflow.ts";
 import { formatUnchecked, projectChecks } from "./projectChecks.ts";
 import { formatJudged, judge, mainFolder } from "./judge.ts";
-import { isIssueKey } from "./taskPrompt.ts";
-import { addTask, formatTask, formatTasks, readTasks, recordCheck, reportTask, taskPrompt } from "./tasks.ts";
+import { isIssueKey, keysOf, oneLine, promptData } from "./taskPrompt.ts";
+import { aboutOf, blockOf, formatPlain, formatPlan, placeOf } from "./picks.ts";
+import { addTask, formatTask, formatTasks, readTasks, recordCheck, reportTask, setChecking, taskPrompt } from "./tasks.ts";
 import { formatDomains, isStale, readDomains, refreshDomains } from "./domains.ts";
 import { bingLine, formatFindability, isFindStale, readFindability, readFindabilityReports, refreshFindability } from "./findability.ts";
 import { cacheDir, ProjectIndex, readPreviews } from "@rigora/index";
-import type { Ci, CiLog, ComponentInfo, DataPath, GitOverview, IndexSummary, Issue, IssueArea, PathEdge, PathGap, PreviewStatus, Structure, StructureMap, Who } from "@rigora/protocol";
+import type { Ci, CiLog, ComponentInfo, DataPath, GitOverview, IndexSummary, CheckRow, ClaudeTask, Issue, IssueArea, PathEdge, PathGap, PreviewStatus, Structure, StructureMap, Who } from "@rigora/protocol";
 import { z } from "zod";
 
 const frameworkLabel = { nextjs: "Next.js", unknown: "Unknown framework" } as const;
@@ -135,6 +136,19 @@ async function withIndex<T>(cwd: string, path: string | undefined, use: (project
   } finally {
     index.close();
   }
+}
+
+// Everything the project's checks found, as the Issues screen shows it. git: left out for a client that only needs what is in the code.
+async function readIssues(cwd: string, path: string | undefined, git: (path: string) => Promise<GitOverview | undefined>): Promise<{ project: Project; issues: Issue[]; checks: CheckRow[]; tasks: ClaudeTask[] }> {
+  const [project, components, payload, indexedAt] = await withIndex(cwd, path, (project, index) => [project, index.componentInfo(), index.payloadIssues(), index.indexedAt] as const); // the index closes when this returns
+  const overview = await git(project.path).catch(() => undefined);
+  const domains = await readDomains(project.path);
+  const security = await readSecurity(project.path);
+  const reports = await readFindabilityReports(project.path);
+  const docs = await readDocsReport(project.path);
+  const issues = groupKeys(groupPackages(withIgnored(buildIssues(components, overview, domains.checks, security.runs.flatMap((r) => r.findings), reports, await readMemory(project.path), await payload, docs.issues), await readIgnored(project.path))));
+  const tasks = await readTasks(await mainFolder(project.path).catch(() => project.path)).catch(() => []); // the list also helps without them
+  return { project, issues, checks: projectChecks({ project, indexedAt, git: overview, security, domains, reports, docs, issues }), tasks };
 }
 
 const text = (body: string) => ({ content: [{ type: "text" as const, text: body }] });
@@ -255,14 +269,19 @@ export function formatGit(o: GitOverview, branch?: string, now = Date.now()): st
 const areaText: Record<IssueArea, string> = { structure: "Structure", components: "Components", database: "Database", git: "Git", domains: "Domains", security: "Security", findability: "Findability", memory: "Memory" };
 
 const FIX = 120; // a fix in full only when one issue is listed; the Send to Claude prompt always has all of it
-// Counts, then one line per issue: severity, title, place, the screen it belongs to.
-export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored = false, unchecked?: string): string {
+// Counts, then one line per issue: its number, severity, title, place, the screen it belongs to and its key. Without a number: the user
+// first, or it already has a task.
+export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored = false, unchecked?: string, tasks: ClaudeTask[] = []): string {
   const open = all.filter((i) => !i.ignored);
   const errors = open.filter((i) => i.severity === "error").length;
   const head = `${plural(errors, "error")} · ${plural(open.length - errors, "warning")} · ${all.length - open.length} ignored`;
   const list = all.filter((i) => !!i.ignored === ignored && (!severity || i.severity === severity));
-  const place = (i: Issue) => [i.place.file && (i.place.line ? `${i.place.file}:${i.place.line}` : i.place.file), i.place.branch, i.place.url].filter(Boolean).join("  ");
-  const lines = list.slice(0, PAGE).map((i) => `${i.severity.padEnd(7)}  ${i.title}  ${place(i)}${i.package?.fix ? `  needs at least ${i.package.fix}` : ""}  → ${areaText[i.area]}${i.fix ? `\n         fix: ${list.length === 1 || i.fix.length <= FIX ? i.fix : `${i.fix.slice(0, FIX)}…`}` : ""}`);
+  const wait = { you: "the user first", only: "only the user", package: "", task: "in task" };
+  const lines = list.slice(0, PAGE).map((i, n) => {
+    const block = ignored ? undefined : blockOf(i, tasks);
+    const note = block && wait[block.why] ? `  (${wait[block.why]}${block.task ? ` ${block.task}` : ""})` : "";
+    return `${(note ? "-" : `${n + 1}.`).padEnd(4)}${i.severity.padEnd(7)}  ${oneLine(i.title)}  ${placeOf(i.place)}${i.package?.fix ? `  needs at least ${i.package.fix}` : ""}  → ${areaText[i.area]}${note}  key ${promptData(i.key, 300)}${i.fix ? `\n         fix: ${list.length === 1 || i.fix.length <= FIX ? i.fix : `${i.fix.slice(0, FIX)}…`}` : ""}`;
+  });
   if (list.length > PAGE) lines.push(`… ${list.length - PAGE} more; narrow with severity`);
   return [head, ...(unchecked ? [unchecked] : []), ...(lines.length ? lines : [ignored ? "Nothing ignored." : unchecked ? "No open issues in what was checked." : "No open issues."])].join("\n");
 }
@@ -359,23 +378,23 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_list_issues",
     {
       description:
-        "Everything in the project that needs attention, in one list: failing CI, components that copy another, domain problems, decisions without a reason, Payload config risks (open write access, a secret in the code, uploads without alt text, no drafts), documentation that names files or scripts that are gone, and more as checks are added. Errors first, the most urgent on top. Names the checks that did not run, because an empty list says nothing about those. Ignored issues are left out unless asked for.",
+        "Everything in the project that needs attention, in one list: failing CI, components that copy another, domain problems, decisions without a reason, Payload config risks (open write access, a secret in the code, uploads without alt text, no drafts), documentation that names files or scripts that are gone, and more as checks are added. Errors first, the most urgent on top. Names the checks that did not run, because an empty list says nothing about those. Ignored issues are left out unless asked for. Each issue has its key, for rigora_task and rigora_check. To let the user choose: plain, then keys with what they chose.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         severity: z.enum(["error", "warning"]).optional().describe("Only errors or only warnings"),
         ignored: z.boolean().optional().describe("List the ignored issues instead"),
+        plain: z.boolean().optional().describe("What each open issue means in plain words, five at a time, to let the user choose what to fix"),
+        cursor: z.number().int().min(0).optional().describe("With plain: where the list continues, from the previous answer"),
+        keys: z.array(z.string().max(300)).max(50).optional().describe("The plan for these issues: what you do, what the user does, how Rigora checks it. Changes nothing"),
       },
     },
-    async ({ path, severity, ignored }) => {
+    async ({ path, severity, ignored, plain, cursor, keys }) => {
       try {
-        const [project, components, payload, indexedAt] = await withIndex(cwd, path, (project, index) => [project, index.componentInfo(), index.payloadIssues(), index.indexedAt] as const); // the index closes when this returns
-        const overview = await readGit(project.path).catch(() => undefined);
-        const domains = await readDomains(project.path);
-        const security = await readSecurity(project.path);
-        const reports = await readFindabilityReports(project.path);
-        const docs = await readDocsReport(project.path);
-        const issues = groupKeys(groupPackages(withIgnored(buildIssues(components, overview, domains.checks, security.runs.flatMap((r) => r.findings), reports, await readMemory(project.path), await payload, docs.issues), await readIgnored(project.path))));
-        return text(formatIssues(issues, severity, ignored, ignored ? undefined : formatUnchecked(projectChecks({ project, indexedAt, git: overview, security, domains, reports, docs, issues }))));
+        const { issues, checks, tasks } = await readIssues(cwd, path, readGit);
+        if (keys) return text(formatPlan(issues, tasks, keys));
+        const unchecked = formatUnchecked(checks);
+        if (plain) return text([formatPlain(severity ? issues.filter((i) => i.severity === severity) : issues, tasks, cursor), ...(unchecked && !cursor ? [unchecked] : [])].join("\n"));
+        return text(formatIssues(issues, severity, ignored, ignored ? undefined : unchecked, tasks));
       } catch (error) {
         return failure(error);
       }
@@ -660,8 +679,12 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         const client = server.server.getClientVersion()?.name || "MCP client";
         if (open !== undefined) {
           if (task) throw new Error("open makes a new task; leave out task");
-          const keys = (issues ?? []).filter(isIssueKey);
-          const made = await addTask(project.path, open, keys.length ? `${open}\n\nIssues: ${keys.join(", ")}` : open, keys);
+          const given = (issues ?? []).filter(isIssueKey);
+          // As they are now: a row of the list stands for all its findings, and a solved issue still has its title in the proof.
+          const now = given.length ? await readIssues(cwd, path, given.some((k) => k.startsWith("git:")) ? readGit : async () => undefined).then((r) => r.issues, () => []) : [];
+          const about = now.filter((i) => given.includes(i.key) || keysOf(i).some((k) => given.includes(k)));
+          const keys = [...new Set(given.flatMap((k) => about.find((i) => i.key === k)?.leaks?.map((l) => l.key) ?? [k]))];
+          const made = await addTask(project.path, open, keys.length ? `${open}\n\nIssues: ${given.join(", ")}` : open, keys, undefined, about.map(aboutOf));
           const { task: t } = await reportTask(project.path, made.id, { ...report, start: true }, client);
           return text(`${formatTask(t)}\nUse task "${t.id}" for steps, rigora_check and done.`);
         }
@@ -700,9 +723,14 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         const root = await mainFolder(folder);
         const known = task ? (await readTasks(root)).find((t) => t.id === task) : undefined;
         if (task && !known) throw new Error(`No task ${task}. Without task, rigora_task lists the open tasks.`);
-        const judged = await judge(folder, { issues: [...new Set([...(known?.issues ?? []), ...(issues ?? [])])], large });
-        if (known) await recordCheck(root, known.id, judged);
-        return text(formatJudged(judged));
+        if (known) await setChecking(root, known.id, Date.now());
+        try {
+          const judged = await judge(folder, { issues: [...new Set([...(known?.issues ?? []), ...(issues ?? [])])], about: known?.about, large });
+          if (known) await recordCheck(root, known.id, judged);
+          return text(formatJudged(judged, known?.about));
+        } finally {
+          if (known) await setChecking(root, known.id);
+        }
       } catch (error) {
         return failure(error);
       }
@@ -907,6 +935,7 @@ export { readBranchScan, scanBranch } from "./branchScan.ts";
 export { addTask, formatTasks, readTasks, reportTask, shownTasks, stopTask, taskPrompt } from "./tasks.ts";
 export { mergeTask, readPull } from "./mergeTask.ts";
 export { checkMerges } from "./checkMerged.ts";
+export { readLines } from "./readLines.ts";
 export { readLive, readPlaces } from "./places.ts";
 export { projectChecks } from "./projectChecks.ts";
 export { readDocsReport, readDocumentation } from "./docs.ts";
