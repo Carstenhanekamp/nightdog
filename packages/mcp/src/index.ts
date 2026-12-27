@@ -346,9 +346,10 @@ function registerPanel(server: McpServer, cwd: string, readGit: (path: string) =
           stop: z.boolean().optional(),
           scan: z.boolean().optional(),
         },
-        _meta: { ui: { resourceUri: PANEL, visibility: ["app"] } },
+        // The answer goes to the panel and not to a model, so Claude may leave it whole.
+        _meta: { ui: { resourceUri: PANEL, visibility: ["app"] }, "anthropic/maxResultSizeChars": 500_000 },
       },
-      async (ask) => panel(ask).then((data) => answer(data, "Read."), failure),
+      async (ask) => panel(ask).then((data) => answer(data, JSON.stringify(data)), failure),
     );
   };
 }

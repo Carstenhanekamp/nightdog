@@ -34,6 +34,17 @@ export interface PanelTask {
   merged?: boolean;
   own?: boolean; // started by the app, which stops it too
 }
+// The Code tab of Claude gives a call from the panel only the text of the answer, so the data stands there too.
+export function panelOf(r: { isError?: boolean; structuredContent?: unknown; content?: unknown }): IssuePanel | undefined {
+  if (r.isError) return undefined;
+  if (r.structuredContent) return r.structuredContent as IssuePanel;
+  try {
+    const data = JSON.parse((r.content as { text: string }[])[0].text);
+    return Array.isArray(data?.issues) ? data : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export interface IssuePanel {
   path: string;
   at: number; // ms, when Rigora began to read

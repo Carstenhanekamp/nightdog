@@ -7,8 +7,7 @@ import type { IssuePanel, PanelIssue, PanelLine, PanelRow, PanelTask } from "./d
 // What the panel in the chat shows, from what the server sent and what the user did (plan 0077). No DOM here: every state is tested.
 
 export const MAX_PICKS = 8; // a task has at most eight steps, and each issue is one
-export const FIRST = 5;
-export const MORE = 10;
+export const PAGE = 5; // issues at a time: more rows and the Code tab of Claude folds the panel
 const SOON = 600_000; // ms: an agent often asks for the check right after it says it is done
 const PATIENCE = 20_000; // ms after Start before the panel offers another way
 
@@ -17,7 +16,7 @@ export interface Ui {
   open?: string | null; // the row the user opened; null: the explanation that belongs to no row
   picked: string[];
   did: string[]; // issues whose own steps the user did
-  shown: number;
+  from: number; // the first issue on the page
   gone: string[]; // picked, and no longer found when Start read the list again
   sent?: { at: number; text: string; keys: string[] };
   refused?: string; // the chat did not take this text
@@ -26,7 +25,7 @@ export interface Ui {
   lost?: string; // the server did not answer
   busy?: boolean;
 }
-export const start = (): Ui => ({ step: "pick", picked: [], did: [], shown: FIRST, gone: [] });
+export const start = (): Ui => ({ step: "pick", picked: [], did: [], from: 0, gone: [] });
 
 export type Icon = "box" | "none" | "wait" | "busy" | "done" | "gone" | "bad" | "ask" | "off";
 // Read out by a screen reader; the sighted user sees the shape.
@@ -82,7 +81,8 @@ const canPick = (i: PanelIssue, ui: Ui) => !i.block || (i.block.why === "you" &&
 const TAG = { you: "You first", only: "For you", package: "Own task", task: "In a task", name: "In the app" } as const;
 
 function pick(d: IssuePanel, ui: Ui): Screen {
-  const rows = d.issues.slice(0, ui.shown).map((i): Row => {
+  const from = ui.from < d.issues.length ? ui.from : 0;
+  const rows = d.issues.slice(from, from + PAGE).map((i): Row => {
     const [free, checked] = [canPick(i, ui), ui.picked.includes(i.key)];
     const e = i.text;
     const own = i.block?.why;
@@ -113,9 +113,10 @@ function pick(d: IssuePanel, ui: Ui): Screen {
       },
     };
   });
-  const rest = d.issues.length - ui.shown;
-  if (rest > 0) rows.push({ id: "more", name: `Show ${Math.min(MORE, rest)} more`, icon: "none", more: true });
-  else if (d.total > d.issues.length) rows.push({ id: "rest", name: `${d.total - d.issues.length} more in the Rigora app`, icon: "none" });
+  const [rest, app] = [d.issues.length - from - PAGE, d.total - d.issues.length];
+  if (rest > 0) rows.push({ id: "more", name: `Show the next ${Math.min(PAGE, rest)} of ${d.total}`, icon: "none", more: true });
+  else if (from) rows.push({ id: "more", name: `Back to the first ${PAGE}${app > 0 ? ` (${app} more in the app)` : ""}`, icon: "none", more: true });
+  else if (app > 0) rows.push({ id: "rest", name: `${app} more in the Rigora app`, icon: "none" });
   const n = ui.picked.length;
   return { step: 0, rows, note: n >= MAX_PICKS ? `${n} picked, the most for one task` : n ? `${n} picked` : "Pick one or more", buttons: [{ act: "plan", label: "See the plan", off: !n }] };
 }

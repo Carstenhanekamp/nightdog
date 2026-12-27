@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { createMcpServer } from "./index.ts";
 import { NOT_SHOWN } from "./issueText.ts";
-import type { IssuePanel } from "./panel/data.ts";
+import { type IssuePanel, panelOf } from "./panel/data.ts";
 import { addTask, readTasks, recordCheck, reportTask } from "./tasks.ts";
 import { readPanel } from "./panel.ts";
 import { readSecurity, reportFindings } from "./security.ts";
@@ -101,7 +101,10 @@ it("finds the task the agent opened after Start, follows it and stops it", async
   const ask = async (args: object) => {
     const r = await c.callTool({ name: "rigora_panel", arguments: { path: root, ...args } });
     if (r.isError) throw new Error((r.content as { text: string }[])[0].text);
-    return r.structuredContent as unknown as IssuePanel;
+    // As the Code tab of Claude passes it on: only the text.
+    const data = panelOf({ content: r.content })!;
+    expect(data).toEqual(r.structuredContent);
+    return data;
   };
   await addTask(root, "Before", "Before.", [KEY]);
   await new Promise((r) => setTimeout(r, 5));

@@ -2,12 +2,13 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { NOT_SHOWN } from "../issueText.ts";
 import { stemOf } from "../taskPrompt.ts";
-import type { IssuePanel, PanelIssue } from "./data.ts";
-import { type Act, type Block, type Detail, follows, followText, ICON_TEXT, type Icon, MAX_PICKS, MORE, type Row, screen, type Screen, start, startText, toStart, type Ui } from "./model.ts";
+import { type IssuePanel, type PanelIssue, panelOf } from "./data.ts";
+import { type Act, type Block, type Detail, follows, followText, ICON_TEXT, type Icon, MAX_PICKS, PAGE, type Row, screen, type Screen, start, startText, toStart, type Ui } from "./model.ts";
 
 // The panel in the chat (plan 0077): draws what model.ts says and passes clicks on. Text from outside only through textContent.
 
 const EVERY = 5000; // ms between two looks at a running task
+const FOLD = 280; // px: the Code tab of Claude folds a higher panel and lays its own button over the text
 const OLD = 60_000; // ms: a list older than this comes from a chat that was opened again
 let data: IssuePanel | undefined;
 let ui: Ui = start();
@@ -26,9 +27,10 @@ async function ask(args: Ask): Promise<IssuePanel | undefined> {
   try {
     const r = await app.callServerTool({ name: "rigora_panel", arguments: { ...(data ? { path: data.path } : asked), ...args } });
     if (mine !== asking) return undefined;
-    if (r.isError || !r.structuredContent) throw new Error(textOf(r));
+    const next = panelOf(r);
+    if (!next) throw new Error(r.isError ? textOf(r) : "the panel cannot read the answer");
     ui.lost = undefined;
-    return r.structuredContent as unknown as IssuePanel;
+    return next;
   } catch (e) {
     if (mine === asking) ui.lost = (e instanceof Error ? e.message : String(e)).slice(0, 200);
     return undefined;
@@ -95,7 +97,7 @@ const acts: Record<Act, (arg?: string) => void | Promise<void>> = {
     }
     Object.assign(ui, { open: undefined, refused: undefined, copied: undefined });
   },
-  more: () => void (ui.shown += MORE),
+  more: () => void Object.assign(ui, { from: ui.from + PAGE < data!.issues.length ? ui.from + PAGE : 0, open: undefined }),
   did: (key) => {
     ui.did.push(key!);
     if (ui.picked.length < MAX_PICKS) ui.picked.push(key!);
@@ -236,7 +238,40 @@ const status = foot.querySelector("span")!; // stays, so a screen reader hears e
 const steps = [...root.querySelectorAll(".uh li")];
 let shown = ""; // what is on the screen: drawn again only when it changed, so a selection and the focus stay
 let step: Screen["step"] = 0;
+let page = { of: "", n: 0 }; // which part of a long explanation is on the screen
 let kept: string | undefined; // the button with the focus, while it is off
+
+// What does not fit next to the rows goes to a next page: nothing scrolls and the buttons stay in sight.
+function paginate(pane: HTMLElement) {
+  if (root.offsetWidth <= 560) return; // there the explanation stands between the rows, and is as long as it is
+  const last = [...grid.querySelectorAll<HTMLElement>(".rw")].at(-1);
+  const room = Math.max(FOLD - (root.offsetHeight - grid.offsetHeight), last ? last.offsetTop + last.offsetHeight - grid.offsetTop : 0);
+  const top = pane.offsetTop - grid.offsetTop;
+  if (top + pane.offsetHeight <= room) return;
+  const parts = ([...pane.children] as HTMLElement[]).filter((e) => !e.matches("h3, .pt, .now"));
+  const next = el("button", { class: "nx", type: "button", "data-id": "next" }, "Next");
+  pane.append(next);
+  for (const p of parts) p.hidden = true;
+  const pages: HTMLElement[][] = [[]];
+  for (const p of parts) {
+    p.hidden = false;
+    if (top + pane.offsetHeight > room && pages.at(-1)!.length) {
+      for (const e of pages.at(-1)!) e.hidden = true;
+      pages.push([]);
+    }
+    pages.at(-1)!.push(p);
+  }
+  if (pages.length < 2) return next.remove();
+  page.n %= pages.length;
+  for (const p of parts) p.hidden = !pages[page.n].includes(p);
+  const to = pages[page.n + 1]?.[0];
+  next.textContent = to ? `Next${to.querySelector("h4") ? `: ${to.querySelector("h4")!.textContent}` : ""}` : "Back to the start";
+  next.onclick = () => {
+    page.n = to ? page.n + 1 : 0;
+    shown = "";
+    draw();
+  };
+}
 
 function draw(after?: Act) {
   let s = screen(data, ui);
@@ -257,6 +292,7 @@ function draw(after?: Act) {
   grid.className = s.rows.length || s.loading ? "g" : "g one";
   grid.style.gridTemplateRows = `repeat(${Math.max(rows.length, 1)}, auto) 1fr`; // the explanation stands next to all rows, however many
   grid.replaceChildren(...rows);
+  grid.dataset.rows = String(s.rows.length);
   steps.forEach((li, i) => (i === s.step ? li.setAttribute("aria-current", "step") : li.removeAttribute("aria-current")));
   if (status.textContent !== s.note) status.textContent = s.note;
   foot.replaceChildren(status, ...s.buttons.map((b) => {
@@ -264,6 +300,10 @@ function draw(after?: Act) {
     e.onclick = () => void act(b.act);
     return e;
   }));
+  const of = `${s.step} ${pane ? s.open : ""}`;
+  if (page.of !== of) page = { of, n: 0 };
+  const text = grid.querySelector<HTMLElement>(".d");
+  if (text) paginate(text);
   root.setAttribute("aria-busy", String(!!s.loading || !!ui.busy));
   const back = focus && [...root.querySelectorAll<HTMLElement>("[data-id]")].find((e) => e.dataset.id === focus && !(e as HTMLButtonElement).disabled);
   kept = focus && !back && ui.busy ? focus : undefined;
@@ -280,13 +320,21 @@ function theme() {
 }
 app.onhostcontextchanged = theme;
 app.ontoolinput = (p) => void (asked = p.arguments ?? {});
+let wide = 0;
+addEventListener("resize", () => {
+  if (wide === innerWidth) return; // the chat sets the height after each drawing
+  wide = innerWidth;
+  shown = "";
+  draw();
+});
 app.ontoolresult = async (r) => {
-  if (r.isError || !r.structuredContent) {
+  if (r.isError) {
     ui.lost = textOf(r);
     return draw();
   }
-  data = r.structuredContent as unknown as IssuePanel;
+  data = panelOf(r) ?? (await ask(asked.task ? {} : { list: true })); // a chat that kept only the text: ask again
   draw();
+  if (!data) return;
   // Opened again: the task that came from this list, or a fresh list.
   if (Date.now() - data.at > OLD) take(await ask(data.task ? { task: data.task.id } : { list: true, keys: data.issues.map((i) => i.key).slice(0, 100), since: data.at }));
   if (noTask()) await reset();

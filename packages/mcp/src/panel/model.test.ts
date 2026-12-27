@@ -29,13 +29,14 @@ it("lets the user pick what an agent can do, and only that", () => {
   expect(s.rows[2].detail!.act).toMatchObject({ act: "did", arg: leak.key });
   expect(screen(panel(), ui({ did: [leak.key] })).rows[2].icon).toBe("box");
   expect(screen(panel(), ui({ did: [dns.key] })).rows[3].icon).toBe("none"); // nothing for an agent, whatever the user did
-  // Five at first, then ten more; at most eight in one task.
+  // Five at a time; at most eight in one task.
   const many = Array.from({ length: 30 }, (_, n) => issue(`payload:no-drafts:${n}`));
   const more = screen(panel({ issues: many, total: 50 }), ui());
-  expect([more.rows.length, more.rows.at(-1)!.name]).toEqual([6, "Show 10 more"]);
-  expect(screen(panel({ issues: many, total: 50 }), ui({ shown: 35 })).rows.at(-1)!.name).toBe("20 more in the Rigora app");
-  const full = screen(panel({ issues: many, total: 30 }), ui({ shown: 15, picked: many.slice(0, MAX_PICKS).map((i) => i.key) }));
-  expect([full.rows[0].full, full.rows[9].full, full.note]).toEqual([false, true, "8 picked, the most for one task"]);
+  expect([more.rows.length, more.rows.at(-1)!.name]).toEqual([6, "Show the next 5 of 50"]);
+  expect(screen(panel({ issues: many, total: 50 }), ui({ from: 25 })).rows.at(-1)!.name).toBe("Back to the first 5 (20 more in the app)");
+  expect(screen(panel(), ui({ from: 25 })).rows[0].id).toBe(posts.key); // the list became shorter
+  const full = screen(panel({ issues: many, total: 30 }), ui({ from: 5, picked: many.slice(0, MAX_PICKS).map((i) => i.key) }));
+  expect([full.rows[0].full, full.rows[4].full, full.note]).toEqual([false, true, "8 picked, the most for one task"]);
 });
 
 it("shows the plan, and what changed since the list was read", () => {

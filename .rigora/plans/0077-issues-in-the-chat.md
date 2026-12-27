@@ -70,7 +70,7 @@ Start sends one message: that the user pressed Start in the panel, the picked is
 
 **Layout.** Rows of one line on the left, the explanation of the open row on the right. Below 560 px the explanation opens under its row. Nothing scrolls inside the panel. At most two buttons at the bottom. Rows and buttons are 44 px high when narrow or on a touch screen, else as on the board.
 
-**Pick.** `what`, the place, the line of code, `risk`, `sure`. Five rows, then *Show more* in place. At most 8 picked: a task has at most 8 steps and each issue is one.
+**Pick.** `what`, the place, the line of code, `risk`, `sure`. Five issues at a time; the last row shows the next five. At most 8 picked: a task has at most 8 steps and each issue is one.
 
 - `needsYou()` stays. A leaked key shows *You first*, its steps and *I did these steps*; only then it gets a tick box. The panel remembers this until it is reloaded, and the message tells the agent that the user said so.
 - A domain problem has nothing for an agent. It shows the steps for the user and never gets a tick box.
@@ -120,6 +120,7 @@ The board shows examples; these follow from what Rigora really knows.
 - **Darker orange in light mode**, so the "?" and the dots can be read (the board's orange is 2.5:1).
 - **A scan that failed gets a dashed circle**, not a red cross: it found nothing wrong, it did not look.
 - **An issue whose name may hold a key, or is too long**, shows *In the app* and has no tick box: its key does not go to the chat.
+- **The panel is 280 px high on a wide screen**, not 404. The Code tab folds a higher panel and lays its own see-through button over the text. A long explanation goes on behind *Next*, and the list goes on in fives in place of growing. Nothing scrolls. Higher than 280 px, and so folded, are: the narrow layout, a touch screen, more than seven rows, the text to copy when a chat refuses it, and one very long part.
 - **Titles are the real ones** ("Anyone can update and delete posts"), the same as in the app.
 - **Every icon has a text for screen readers**, also the ones for waiting, done and not checked.
 - **Name, logo and folder** stay those of the app now: Rigora and `.rigora/`.
@@ -136,7 +137,7 @@ The board shows examples; these follow from what Rigora really knows.
 
 ### Part 2: the panel (second pull request, built)
 
-6. `rigora_show_issues` (input: `task`, optional) and `rigora_panel`, registered in `oninitialized` when `getUiCapability` has the MCP Apps type. The agent gets one or two lines, the panel gets `structuredContent`.
+6. `rigora_show_issues` (input: `task`, optional) and `rigora_panel`, registered in `oninitialized` when `getUiCapability` has the MCP Apps type. The agent gets one or two lines, the panel gets `structuredContent`. The Code tab passes only the text of an answer on to the panel when the panel itself asks, so `rigora_panel` gives the same data as text too.
 7. The view in plain TypeScript and CSS: no React, no Tailwind, no network. One function builds the HTML with esbuild. `build-sidecar.mjs` puts the result in the sidecar; `pnpm rigora mcp` builds it at the first request.
 8. Pick and Plan, then Work with Stop, then Proof, then the other states.
 9. Refresh every 5 seconds, only while the panel is visible and a task runs.
