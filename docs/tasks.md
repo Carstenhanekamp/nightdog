@@ -43,7 +43,7 @@ A script that fails runs once more on the commit the branch started from. When i
 
 ### Documentation
 
-When the branch takes something away that your documentation still names, or adds a line that names something that is not there, `rigora_check` says so with the file and line, and asks the agent to correct it in the same pull request (plan 0074). It is a warning: the work is still ready. What was wrong before the branch is not repeated there; that is on Issues. A task for a documentation issue itself is only ready when that issue is no longer found.
+When the branch takes something away that your documentation still names, or adds a line that names something that is not there, `rigora_check` says so with the file and line, and asks the agent to correct it in the same pull request (plan 0074). It is a warning: the work is still ready. What was wrong before the branch is not repeated there, also when the branch renamed the page; that is on Issues. A task for a documentation issue itself is only ready when that issue is no longer found.
 
 ### Before the deploy
 

@@ -27,10 +27,12 @@ A throwaway prototype (not in this repo) ran over real versions of this repo and
 | 54 public packages, first version of the rules | 184 findings in 6 projects whose docs folder is the source of a docs site, nearly all false; 0 there with the rules below |
 | All 54 packages, with the rules below | 32 findings, all in the other packages: 6 look right, 26 name files the published package probably leaves out, so they cannot be judged |
 
+The built version, measured again: 2 findings on `3ea274b`, 0 on `main`, 33 in the 54 packages and no warning in the 115 steps of `main`, as the prototype. Then a reviewer wrote about 340 small documents to break it. That found many false findings these repositories do not have: a renamed file ("`middleware.ts` was renamed to `proxy.ts`"), `pnpm 9` as a command, headings with code in them, a page about a moment. The rules were rewritten for them; of the cases that must stay quiet 6 still speak, all rare or open to debate, such as a tool that is not installed. Each group is a test now.
+
 What this changed in the proposal:
 
 1. **"It does not exist" is not enough.** This repo's docs name `vercel.json`, `src/app` and `pnpm dev` all the time: they are about the *user's* project. A path is only reported with evidence that it should be here (decision 0112).
-2. **Part 2 is cheap insurance, not the largest win.** It works when something named goes away, but in this repo that never reached `main`. It is worth building because it reuses part 1.
+2. **Part 2 is cheap insurance, not the largest win.** It works when something named goes away, or when a new line is wrong from the start, but in this repo that never reached `main`. It is worth building because it reuses part 1.
 3. **Neither part finds the largest group**, texts about behaviour. `rigora_security_report` is not found either: that name was never in the code, only in the docs. Both need part 3.
 4. The rules were adjusted on the same packages they were measured on, so another project can still show a new kind of false finding. *Ignore* covers that until the rule is fixed.
 
@@ -50,7 +52,9 @@ Never reported:
 
 - A path that never existed, outside a folder list: `apps/web` in `docs/screens/onboarding.md`.
 - Placeholders (`<name>`, `NNNN`, `[slug]` as an example), globs, web addresses, routes (`/api/orders`), package names, and what `.gitignore` covers (`.env.local`, `dist/`).
-- A line that says so itself: *planned*, *not built yet*, *later*, *removed*, *no longer*, in English or Dutch. This does not count for links.
+- A text that says so itself, in English or Dutch. *Planned*, *renamed*, *removed* and the like count for the whole paragraph and for all under a heading; *never*, *without*, *instead of* and the like for their own sentence. This does not count for links.
+- A path that exists in another folder, and deleted files in pages about a moment (`docs/adr/`, `docs/plans/`, release notes, migration guides).
+- Commands after a `cd` to a folder that is not here, and scripts of a `package.json` the page itself shows.
 - Footnotes (`[^1]:`) and links inside code.
 
 How it decides:
@@ -58,20 +62,22 @@ How it decides:
 - **What exists** comes from `git ls-files` (with new files, without deleted ones), not from the disk. macOS and Windows ignore capitals and Linux does not; this gives one answer on all three.
 - **What was deleted** comes from one `git log --diff-filter=D`, kept per commit in Rigora's cache folder and stopped after 10 seconds.
 - **A shallow clone, or a log that was stopped**: `removed` knows less. The other rules work as always, and *Checks* says *Partly checked: older deleted files are not known*.
+- **Slow pages**: lines over 5,000 characters, pages over 1 MB and trees over 30 levels deep are left out, so no text can stop the app.
 - **No Git**: the folder is walked, without `removed`.
 - **A docs site** is recognised by its config file (MkDocs, Sphinx, MyST, Docusaurus, Mintlify, VitePress, Starlight and the like). Such a tool makes its own pages and headings.
 
 ## Part 2: in `rigora_check`
 
-`rigora_check` runs the same check on the agent's commit and on the commit the branch started from. What is only in the first is new on this branch: the branch removed or renamed something the docs still name, or it wrote a wrong line itself. What the branch deleted comes from the comparison, so a shallow clone does not matter here.
+`rigora_check` runs the same check on the agent's commit and on the commit the branch started from. What is only in the first is new on this branch: the branch removed or renamed something the docs still name, or it wrote a wrong line itself. A page the branch renamed keeps its old mistakes, and so does a list or a command that only counts now because of something else the branch did. What the branch deleted comes from the comparison, so a shallow clone does not matter here.
 
 The answer gets one extra part, and *ready* stays *ready*:
 
 ```
 Rigora checked feature/x at 1a2b3c4, compared with main: ready.
 - typecheck passes
-- Documentation (a warning): "AGENTS.md:37" names "apps/server", which this branch removed
-Correct the documentation in this pull request.
+- documentation (a warning): "AGENTS.md lists apps/server, which does not exist", line 37
+Correct the documentation on this branch too; it does not hold the work back.
+Open a draft pull request into main.
 ```
 
 It runs before the install, so it costs little: well under a second in this repo. At most 5 lines, then a count. The task page shows nothing extra: when the agent leaves it, part 1 lists it on Issues after the merge.

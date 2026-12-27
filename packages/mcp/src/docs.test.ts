@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -92,4 +92,40 @@ it("compares a branch with where it started", async () => {
   expect((await newDocsIssues(root, from)).map((i) => i.key)).toEqual(["docs:removed:README.md:src/a.ts", "docs:link:docs/new.md:nowhere.md"]);
   put("README.md", "Uses `src/b.ts`. [was wrong](old.md)\n"), rmSync(join(root, "docs"), { recursive: true }), commit();
   expect(await newDocsIssues(root, from)).toEqual([]);
+});
+
+it("blames a branch only for what it did", async () => {
+  const { root, put, commit } = repo();
+  const list = "```\nsrc/  code\nlib/  helpers\nhooks/  hooks\nutils/  small things\nstate/  the state\n```\n";
+  put("docs/a.md", "# A\n\n[x](nowhere.md)\n\nMore words, so Git sees the rename.\n"), put("README.md", `${list}\nRun \`pnpm zap\`.\n`), put("src/a.ts", ""), put("lib/a.ts", ""), put("hooks/a.ts", "");
+  const from = commit();
+  // A renamed page, a list that is only now mostly right, and the first package.json: all old mistakes.
+  rmSync(join(root, "docs/a.md")), put("docs/b.md", "# A\n\n[x](nowhere.md)\n\nMore words, so Git sees the rename.\n"), put("state/a.ts", ""), put("package.json", "{}"), commit();
+  expect((await readDocsReport(root)).issues.map((i) => i.key)).toEqual(expect.arrayContaining(["docs:layout:README.md:utils", "docs:command:README.md:pnpm zap", "docs:link:docs/b.md:nowhere.md"]));
+  expect(await newDocsIssues(root, from)).toEqual([]);
+  rmSync(join(root, "lib"), { recursive: true }), put("README.md", `${list}\nRun \`pnpm zap\` and \`pnpm zip\`.\n`), commit();
+  expect((await newDocsIssues(root, from)).map((i) => i.key)).toEqual(expect.arrayContaining(["docs:command:README.md:pnpm zip"]));
+});
+
+it("asks Git about a name that means something to Git", async () => {
+  const { root, put, commit } = repo();
+  put(".gitignore", "made/\n"), put("README.md", "[a](:!x.md) [b](made/x.md) [c](./-x.md)\n"), commit();
+  expect((await readDocsReport(root)).issues.map((i) => i.key)).toEqual(["docs:link:README.md::!x.md", "docs:link:README.md:./-x.md"]);
+});
+
+it("reads on when what it kept is damaged", async () => {
+  const { root, put, commit } = repo();
+  put("README.md", "Uses `src/old.ts`.\n"), put("src/old.ts", ""), put("src/b.ts", ""), commit(), rmSync(join(root, "src/old.ts")), commit();
+  const cache = process.env.RIGORA_CACHE_DIR!;
+  await readDocsReport(root);
+  for (const text of ["[null]", '[{"head":"x"}]', "{}", "", "[{"]) {
+    for (const f of readdirSync(cache).filter((f) => f.startsWith("docs-deleted-"))) writeFileSync(join(cache, f), text);
+    expect((await readDocsReport(root)).issues.map((i) => i.key), text).toEqual(["docs:removed:README.md:src/old.ts"]);
+  }
+});
+
+it("reads a project in a folder its repository ignores", async () => {
+  const { root, put, commit } = repo();
+  put(".gitignore", "sites/\n"), put("README.md", "x\n"), commit(), put("sites/shop/README.md", "[a](nope.md)\n");
+  expect(await readDocsReport(join(root, "sites", "shop"))).toMatchObject({ docs: 1, issues: [{ key: "docs:link:README.md:nope.md" }] });
 });

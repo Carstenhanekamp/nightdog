@@ -62,17 +62,20 @@ An AI tool reads your documentation as the truth. Rigora looks whether what it n
 | A link leads to a heading that is not on that page | all |
 | A folder list in a code block names something that is not there, while at least two thirds of the list is | `README.md`, `AGENTS.md`, `CLAUDE.md` |
 | A path in code is not there, and Git knows it was deleted | all |
-| A command such as `pnpm lint:all` is no script in any `package.json` of the repository | `README.md`, `AGENTS.md`, `CLAUDE.md` |
+| A command such as `pnpm lint:all` is no script in any `package.json` of the repository, and no installed tool | `README.md`, `AGENTS.md`, `CLAUDE.md` |
 
 It is better to miss something than to cry wolf (decision 0112), so Rigora says nothing about:
 
 - a path that never existed and is in no folder list: that is often an example or a file of the reader;
+- a path that is right in another folder, such as `src/index.ts` in a text about every package;
 - what `.gitignore` covers, placeholders, wildcards, routes, package names and web addresses;
-- a line that says it is planned, not built yet, removed or no longer there (in English or Dutch), except for links;
+- a text, or the heading above it, that says it is planned, renamed, removed, or not there (in English or Dutch), except for links;
+- commands after a `cd` to a folder that is not in the repository: those are about another project;
+- deleted files in pages about a moment, such as `docs/adr/`, `docs/plans/`, release notes and migration guides;
 - links in a folder of which a tool makes a site (Docusaurus, MkDocs, Mintlify and others), unless the page was deleted: such a tool makes pages of its own;
 - changelogs, and `.rigora/memory` and `.rigora/plans`, which describe what was true then.
 
-Whether the rest of a text is right, Rigora cannot tell. With a clone that has only a part of the Git history, *Checks* says that older deleted files are not known.
+Whether the rest of a text is right, Rigora cannot tell. With a clone that has only a part of the Git history, or a history that takes longer than 10 seconds to read, *Checks* says that older deleted files are not known.
 
 *Open in Memory* opens the file there at the line. After a save, or a correction by your agent, the issue leaves by itself.
 

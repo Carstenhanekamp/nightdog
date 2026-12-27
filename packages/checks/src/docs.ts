@@ -1,5 +1,7 @@
 import type { Issue } from "@rigora/protocol";
+import { createHash } from "node:crypto";
 import { posix } from "node:path";
+import { hasAnchor, linksIn, parseDocs } from "./docsText.ts";
 
 // Documentation that names something that is not there (plan 0074). A missing path alone is no error: docs name examples and the
 // reader's own files all the time. Each rule asks for evidence that it should be here (decision 0112). Quiet goes before complete.
@@ -16,24 +18,46 @@ export interface DocsFinding {
 // All paths are as Git writes them: from the top of the repository, with "/", on every system.
 export interface DocsInput {
   prefix: string; // the project inside its repository: "" or "apps/shop/"
+  names?: string[]; // what the project's own folder is called: the first line of a folder tree
   files: string[]; // everything in the repository; a symbolic link or a submodule counts as a file
   links?: string[]; // which of those are symbolic links: never read
   removed: string[]; // what Git knows was deleted
-  read: (file: string) => Promise<string>;
+  bins?: string[]; // the commands installed packages bring
+  read: (file: string) => Promise<string>; // fails when it cannot be read
 }
 
 const ROOT_DOC = /^(README|AGENTS|CLAUDE)\.md$/i;
 // file: from the project folder. The Documentation view of Memory lists the same files (plan 0075).
 export const isDoc = (file: string) => ROOT_DOC.test(file) || (/^docs\/.*\.mdx?$/i.test(file) && !/(^|\/)change-?log/i.test(file));
+// Pages about a moment: what they name was there then, so a deleted file in them is no error.
+const MOMENT = /(^|[/_-])(adrs?|decisions?|plans?|rfcs?|history|releases?|release-?notes?|migrat\w*|upgrad\w*|archived?)([/_.-]|$)/i;
 
-// The line says itself that it is not there (yet, or any more).
-const SAID = /\b(planned|not (yet )?built|not yet|yet to|coming|later|todo|will be|future|does not exist|doesn't exist|removed|deleted|no longer|used to|gepland|nog niet|komt nog|bestaat niet|verwijderd|niet meer)\b/i;
+// The text says itself that it is not there. These words count for the whole paragraph:
+const LEFT = String.raw`planned|(?:not|yet to) (?:be )?(?:built|made)|not yet|will be|(?:does|do) not exist|(?:doesn|don)['’]t exist|removed|deleted|dropped|gone|no longer|(?<!\b(?:is|are|be|was|were|been)\s)used to|renamed|moved (?:to|into|from)|replaced|replaces|formerly|previously|deprecated|obsolete|gepland|nog niet|nog geen|komt nog|bestaat niet|verwijderd|niet meer|hernoemd|verplaatst|vervangen|voorheen`;
+// and these, which are in many a text, only for their own sentence.
+const NOT = String.raw`coming|later|todo|future|instead of|rather than|(?:is|are) now|now called|old|(?:is|are|has|have|with|contains?) no|without|create|rm|another repo\w*|other repo\w*|(?:do not|don['’]t|must not|should not|avoid) (?:\w+ )?(?:create|creating|add|adding|commit|committing|use|using|run|running|recreate|introduce|call|write|need)|never|vroeger|oude|in plaats van|geen|nooit|zonder`;
+const [WHOLE, ANY] = [new RegExp(String.raw`\b(?:${LEFT})\b`, "i"), new RegExp(String.raw`\b(?:${LEFT}|${NOT})\b`, "i")];
+const NEVER_EDIT = /\bnever (edit|change|touch|modify)\b/gi; // names a file that should be there
+const words = (text: string) => text.replace(/\]\([^()]*\)/g, "]").replace(NEVER_EDIT, " ");
+const says = (text: string) => ANY.test(words(text));
+const sentence = (text: string, at: number) => text.slice(Math.max(0, at - 400), at).split(/[.!?]\s/).at(-1)! + text.slice(at, at + 400).split(/[.!?](?:\s|$)/)[0];
+const LISTED = /\b(optional|optionally|generated|created|creates?|at runtime|if needed|when needed|example|soon|optioneel|gemaakt)\b/i;
 // Made by a build or kept out of Git in nearly every project, also where no .gitignore can tell.
-const MADE = /(^|\/)(node_modules|dist|build|out|coverage|target|\.next|\.turbo|\.vercel|\.git|\.DS_Store|\.env(\.[\w.]+)?)(\/|$)/;
+const MADE = /(^|\/)(node_modules|dist|build|out|coverage|target|te?mp|logs?|uploads|\.next|\.turbo|\.vercel|\.git|\.DS_Store|\.env(\.[\w.]+)?)(\/|$)/;
+const PLACEHOLDER = /NNNN|XXXX|YYYY|(^|\/)(path\/to|your|my|some|foo|bar|example)([/_.-]|$)|^(file|page|image|script-name)(\.\w+)?$|…/i;
 // A tool that makes a site of the docs folder makes its own pages and headings, so a link there can be right without a file.
-const SITE = /^(mkdocs\.ya?ml|zensical\.toml|(docs\/(source\/)?)?(conf\.py|myst\.yml|mint\.json|docs\.json)|(docs\/|website\/)?docusaurus\.config\.\w+|(docs\/)?\.vitepress\/config\.\w+|(docs\/)?book\.toml|docs\/(package\.json|_config\.yml|theme\.config\.\w+|astro\.config\.\w+))$/;
+const SITE = [
+  /(^|\/)(docusaurus|rspress)\.config\.\w+$/,
+  /^(docs\/|docs\/source\/|website\/)?(mkdocs\.ya?ml|zensical\.toml|_config\.yml|\.vitepress\/config|\.vuepress\/|book\.toml|hugo\.(toml|ya?ml)|\.gitbook\.ya?ml|retype\.yml|mint\.json|docs\.json|myst\.yml)/,
+  /^(docs\/(source\/)?)?conf\.py$/,
+  /(^|\/)docs\/(.*\/)?(package\.json|Gemfile|index\.html|config\.toml|conf\.py|mkdocs\.yml|antora\.yml|\.?eleventy(\.config)?\.\w+|(theme|astro|next|quartz|source)\.config\.\w+|sidebars\.\w+|_sidebar\.md|[^/]*\.mdx)$/i,
+  /^source\.config\.\w+$/,
+];
+// Names that every project and every example has.
+const COMMON = /^(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|(config|settings|data|index|main|app)\.\w+)$/;
+const MAX_TEXT = 1024 * 1024; // a page this long is no page
 
-const clean = (s: string, max = 120) => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").slice(0, max);
+const clean = (s: string, max: number) => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").slice(0, max);
 
 export async function checkDocs(o: DocsInput): Promise<DocsFinding[]> {
   const files = new Set(o.files);
@@ -43,63 +67,104 @@ export async function checkDocs(o: DocsInput): Promise<DocsFinding[]> {
   const removed = new Set(o.removed);
   const removedFolders = foldersOf(o.removed);
   const gone = (p: string) => (removed.has(p) || (p !== "." && removedFolders.has(p))) && !has(p);
+  // "src/index.ts" of a text about every package: right somewhere, so not wrong.
+  const seen = new Map<string, boolean>();
+  const elsewhere = (t: string) => seen.get(t) ?? seen.set(t, has(t) || o.files.some((f) => f.endsWith(`/${t}`) || f.includes(`/${t}/`))).get(t)!;
   const links = new Set(o.links);
   const inProject = (f: string) => f.slice(o.prefix.length);
   const mine = o.files.filter((f) => f.startsWith(o.prefix));
-  const site = mine.some((f) => SITE.test(inProject(f)));
+  const site = mine.some((f) => SITE.some((s) => s.test(inProject(f))));
   const docs = mine.filter((f) => isDoc(inProject(f)) && !links.has(f));
-  const tools = docs.length ? await readTools(o) : undefined;
-  const texts = new Map<string, Promise<string>>();
-  const read = (f: string) => texts.get(f) ?? texts.set(f, o.read(f).catch(() => "")).get(f)!;
-  const anchors = new Map<string, Set<string>>();
+  if (!docs.length) return [];
+  const tools = await readTools(o);
+  const names = new Set([".", "root", "repo", "repository", "project", ...(o.names ?? []), ...(tools?.name ? [tools.name] : [])].map(bare));
+  const texts = new Map<string, Promise<string | undefined>>();
+  const read = (f: string) => texts.get(f) ?? texts.set(f, o.read(f).then((t) => (t.length > MAX_TEXT || t.includes("\0") ? undefined : t), () => undefined)).get(f)!;
+  const anchors = new Map<string, (anchor: string) => boolean>();
 
   const out = new Map<string, DocsFinding>();
   for (const file of docs) {
+    const text = await read(file);
+    if (text === undefined) continue;
     const root = ROOT_DOC.test(inProject(file));
+    const moment = !root && MOMENT.test(inProject(file).slice("docs/".length));
     const here = posix.dirname(file);
     const add = (rule: DocsRule, target: string, line: number, path?: string) => {
       const key = `${rule}\0${file}\0${target}`;
       if (!out.has(key)) out.set(key, { rule, file, line, target, ...(path !== undefined && { path }) });
     };
-    const { lines, blocks } = parse(await read(file));
+    const blocks = parseDocs(text);
+    // Scripts of a package.json the page shows are the reader's.
+    const shown = new Set(blocks.flatMap((b) => (b.fence !== undefined && /^jsonc?$/i.test(b.fence) ? [...b.text.matchAll(/"([\w:.-]{1,60})"\s{0,9}:\s{0,9}"/g)].map((m) => m[1]) : [])));
+    const command = (code: string, line: number, sure: boolean) => {
+      if (!root || !tools) return true;
+      // One after another: after cd to a folder that is not here, or a fresh project, the rest is about that.
+      for (const part of code.split(/&&|\|\||;/)) {
+        const cd = /^\s*(?:[$>]\s+)?cd\s+["']?([^\s"']+)/.exec(part)?.[1];
+        if (cd && ![posix.join(o.prefix, cd), posix.join(here, cd)].some((p) => has(p.replace(/\/$/, "")))) return false;
+        if (/\bgit\s+clone\b|\b(npx|pnpx|bunx|dlx|npm|pnpm|yarn|bun)\s+(create|init|(\S+\s+){0,2}create-)/.test(part)) return false;
+        const missing = missingScript(part, tools, sure);
+        if (missing && !shown.has(missing.name)) add("command", missing.said, line);
+      }
+      return true;
+    };
+    const place = (word: string, line: number) => {
+      const t = word.trim().replace(/(:\d+([:-]\d+)?|#L\d+(-L?\d+)?)$/, "").replace(/[.,:]$/, "");
+      if (moment || !isPath(t) || PLACEHOLDER.test(t) || COMMON.test(t)) return;
+      const places = [...new Set([posix.join(o.prefix, t), posix.join(here, t), posix.normalize(t)])].map((p) => p.replace(/\/$/, ""));
+      if (places.some((p) => p.startsWith("..") || has(p))) return;
+      // Two words with a "/" and no more can be anything (client/server), unless the folder they are in is still here.
+      const was = places.find((p) => gone(p) && (/\.\w+$|\/$/.test(t) || has(posix.dirname(p))));
+      if (was && !elsewhere(posix.normalize(t).replace(/\/$/, ""))) add("removed", t.replace(/^\.\//, ""), line, was);
+    };
 
-    for (const l of lines) {
-      for (const href of l.fence === undefined ? linksIn(l.prose) : []) {
+    for (const b of blocks) {
+      if (b.fence !== undefined) {
+        const lines = b.text.split("\n");
+        const shell = /^(sh|bash|shell|zsh|console|terminal|)$/i.test(b.fence);
+        let ours = true;
+        lines.forEach((l, i) => {
+          if (l.length > 2000) return;
+          const about = l.replace(/\S*[/.]\S*/g, " "); // the words, not a path like lib/old.ts
+          if (says(about) || says(b.heading)) return;
+          if (shell && ours && !/^\s*#/.test(l)) ours = command(l, b.line + i, !!b.fence || /^\s*\$\s/.test(l));
+          for (const word of l.split(/[\s"'`,;(){}=]+/)) place(word, b.line + i);
+        });
+        if (root && /^(text|txt|plain|plaintext|tree|ascii|sh|bash|shell|console|md|markdown|)$/i.test(b.fence))
+          for (const m of layout(lines, names, (p) => has(posix.join(o.prefix, p)))) if (!says(b.heading)) add("layout", m.path, b.line + m.at, posix.join(o.prefix, m.path));
+        continue;
+      }
+      for (const { href, line } of linksIn(b)) {
         if (/^([a-z][a-z\d+.-]*:|\/|\{|<|\$)/i.test(href)) continue; // another site, the root of a site, a template
-        const [before, anchor] = [href.replace(/#.*$/s, ""), /#(.*)$/s.exec(href)?.[1]];
-        const path = before.replace(/\?.*$/s, "");
+        const anchor = /#(.*)$/s.exec(href)?.[1];
+        const path = href.replace(/[?#].*$/s, "").replace(/(\.\w+):\d+$/, "$1");
+        if (/^www\.|^[^/]*@|%s/.test(path)) continue;
         const to = path ? posix.join(here, decoded(path)).replace(/\/$/, "") : file;
         if (to.startsWith("..")) continue; // ../../issues leads to a page of GitHub
-        const found = [to, `${to}.md`, `${to}.mdx`, posix.join(to, "index.md"), posix.join(to, "README.md")].find((p) => files.has(p));
+        const found = [to, `${to}.md`, `${to}.mdx`, posix.join(to, "index.md"), posix.join(to, "README.md"), to.replace(/\.html$/, ".md")].find((p) => files.has(p));
         const strict = root || !site;
         if (!found && !has(to)) {
-          if (strict || gone(to) || gone(`${to}.md`)) add("link", href, l.n, to);
-        } else if (anchor && strict && found && /\.mdx?$/i.test(found) && !links.has(found)) {
-          if (!anchors.has(found)) anchors.set(found, anchorsOf(await read(found)));
-          if (!anchors.get(found)!.has(decoded(anchor).toLowerCase())) add("anchor", href, l.n);
+          if (!/[./]/.test(path) && !/^[A-Z]+$/.test(path) && !gone(to)) continue; // one word: [x](y) is often no link at all
+          if (!PLACEHOLDER.test(path) && !MADE.test(to) && (strict || gone(to) || gone(`${to}.md`))) add("link", href, line, to);
+        } else if (anchor && strict && found && /\.mdx?$/i.test(found) && !links.has(found) && !/^(L\d|:~:|(user-content-)?fn)/.test(anchor)) {
+          const page = await read(found);
+          if (page === undefined) continue;
+          if (!anchors.has(found)) anchors.set(found, hasAnchor(page));
+          if (!anchors.get(found)!(decoded(anchor).replace(/^user-content-/, ""))) add("anchor", href, line);
         }
       }
-      if (SAID.test(l.text)) continue;
-      const code = l.fence === undefined ? l.code : [l.text];
-      if (root && tools && (l.fence === undefined || /^(sh|bash|shell|zsh|console|terminal|)$/i.test(l.fence)))
-        for (const c of code) {
-          const missing = missingScript(c, tools);
-          if (missing) add("command", missing, l.n);
-        }
-      for (const word of l.fence === undefined ? code : l.text.split(/[\s"'`,;(){}=]+/)) {
-        const t = word.trim().replace(/:\d+(:\d+)?$/, "").replace(/[.,:]$/, "");
-        if (!isPath(t)) continue;
-        const places = [...new Set([posix.join(o.prefix, t), posix.join(here, t), posix.normalize(t)])].map((p) => p.replace(/\/$/, ""));
-        if (places.some((p) => p.startsWith("..") || has(p))) continue;
-        const was = places.find(gone);
-        if (was) add("removed", t, l.n, was);
+      if (WHOLE.test(words(b.prose)) || says(b.heading)) continue;
+      for (const c of b.code) {
+        if (says(sentence(b.prose, c.at))) continue;
+        command(c.text, c.line, true);
+        place(c.text, c.line);
       }
     }
-    if (root) for (const b of blocks) for (const m of layout(b, (p) => has(posix.join(o.prefix, p)))) add("layout", m.path, m.n, posix.join(o.prefix, m.path));
   }
   // A path in a folder list that was deleted is one finding, not two.
   const list = [...out.values()];
-  return list.filter((f) => f.rule !== "removed" || !list.some((x) => x !== f && x.rule === "layout" && x.file === f.file && x.path === f.path));
+  const listed = new Set(list.filter((f) => f.rule === "layout").map((f) => `${f.file}\0${f.path}`));
+  return list.filter((f) => f.rule !== "removed" || !listed.has(`${f.file}\0${f.path}`));
 }
 
 const FIX: Record<DocsRule, string> = {
@@ -109,17 +174,18 @@ const FIX: Record<DocsRule, string> = {
   removed: "Look what replaced it in the code and correct the text around it too, or take it out.",
   command: "Use the script that does this now (see package.json), or take it out.",
 };
-const said: Record<DocsRule, (file: string, target: string) => string> = {
+const TITLE: Record<DocsRule, (file: string, target: string) => string> = {
   link: (f, t) => `${f} links to ${t}, which does not exist`,
   anchor: (f, t) => `${f} links to ${t}, but that heading does not exist`,
   layout: (f, t) => `${f} lists ${t}, which does not exist`,
   removed: (f, t) => `${f} names ${t}, which was deleted`,
   command: (f, t) => `${f} says to run ${t}, which is no script of this project`,
 };
-// The line is not in the key: an ignore survives an edit higher up in the file.
+// The line is not in the key: an ignore survives an edit higher up in the file. A cut target gets a mark of its own.
 export const docsIssue = (f: DocsFinding, prefix = ""): Issue => {
   const file = f.file.slice(prefix.length);
-  return { key: `docs:${f.rule}:${file}:${clean(f.target)}`, source: "docs", severity: "warning", title: said[f.rule](file, clean(f.target)), place: { file, line: f.line }, area: "memory", fix: FIX[f.rule] };
+  const target = f.target.length > 120 ? `${clean(f.target, 110)}~${createHash("sha256").update(f.target).digest("hex").slice(0, 8)}` : clean(f.target, 120);
+  return { key: `docs:${f.rule}:${clean(file, 300)}:${target}`, source: "docs", severity: "warning", title: TITLE[f.rule](clean(file, 120), clean(f.target, 120)), place: { file, line: f.line }, area: "memory", fix: FIX[f.rule] };
 };
 
 // ---------------------------------------------------------------------------
@@ -144,146 +210,61 @@ const decoded = (s: string) => {
     return s;
   }
 };
-
-// ---------------------------------------------------------------------------
-// Markdown: only what the rules need
-
-type Line = { n: number; text: string; prose: string; code: string[]; fence?: string }; // fence: the language of the code block it is in
-type Block = { n: number; text: string }[];
-
-function parse(text: string): { lines: Line[]; blocks: Block[] } {
-  const lines: Line[] = [];
-  const blocks: Block[] = [];
-  let open: { mark: string; lang: string } | undefined;
-  let comment = false;
-  const all = text.split(/\r?\n/);
-  // Frontmatter is for tools, not for readers.
-  const start = all[0]?.trim() === "---" ? Math.max(0, all.findIndex((l, i) => i > 0 && l.trim() === "---") + 1) : 0;
-  for (let i = start; i < all.length; i++) {
-    let l = all[i];
-    const f = /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})\s*([^\s`{]*)/.exec(l);
-    if (open) {
-      if (f && f[1].startsWith(open.mark) && /^[\s>]*[`~]+\s*$/.test(l)) open = undefined;
-      else {
-        lines.push({ n: i + 1, text: l, prose: "", code: [], fence: open.lang });
-        blocks.at(-1)!.push({ n: i + 1, text: l });
-      }
-      continue;
-    }
-    if (f && !comment) {
-      open = { mark: f[1], lang: f[2] };
-      blocks.push([]);
-      continue;
-    }
-    // Comments are not shown, so nothing in them is checked.
-    if (comment) {
-      const end = l.indexOf("-->");
-      if (end < 0) continue;
-      l = l.slice(end + 3);
-      comment = false;
-    }
-    l = l.replace(/<!--.*?-->/g, " ");
-    const from = l.indexOf("<!--");
-    if (from >= 0) {
-      l = l.slice(0, from);
-      comment = true;
-    }
-    const code: string[] = [];
-    const prose = l.replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (m, _t, c: string) => (code.push(c.trim()), " ".repeat(m.length)));
-    lines.push({ n: i + 1, text: l, prose, code });
-  }
-  return { lines, blocks };
-}
-
-function linksIn(prose: string): string[] {
-  const inline = [...prose.matchAll(/\]\(\s*(?:<([^>]+)>|([^()\s]+(?:\([^()\s]*\)[^()\s]*)*))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g)].map((m) => m[1] ?? m[2]);
-  const defined = [...prose.matchAll(/^\s{0,3}\[(?!\^)[^\]]+\]:\s*<?([^\s>]+)>?(?:\s+["'(].*)?\s*$/g)].map((m) => m[1]); // [^1]: is a footnote
-  const html = [...prose.matchAll(/<(?:a|img|source|video|audio)\b[^>]*?\s(?:src|href)=["']([^"']+)["']/gi)].map((m) => m[1]);
-  const sets = [...prose.matchAll(/\ssrcset=["']([^"']+)["']/gi)].flatMap((m) => m[1].split(",").map((s) => s.trim().split(/\s+/)[0]));
-  return [...inline, ...defined, ...html, ...sets].filter(Boolean);
-}
-
-// The anchors GitHub makes of the headings, and the ones written by hand.
-export function anchorsOf(text: string): Set<string> {
-  const out = new Set(["", "top", "readme"]);
-  const seen = new Map<string, number>();
-  const { lines } = parse(text);
-  const heading = (h: string) => {
-    for (const s of new Set([slug(h), slug(h.replace(/:[\w+-]+:/g, ""))])) {
-      const n = seen.get(s) ?? 0;
-      seen.set(s, n + 1);
-      out.add(n ? `${s}-${n}` : s);
-    }
-  };
-  lines.forEach((l, i) => {
-    if (l.fence !== undefined) return;
-    for (const m of l.text.matchAll(/\s(?:id|name)=["']([^"']+)["']/g)) out.add(m[1].toLowerCase());
-    for (const m of l.text.matchAll(/\{\s*#([\w:.-]+)[^}]*\}/g)) out.add(m[1].toLowerCase());
-    const hash = /^\s{0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/.exec(l.text);
-    const under = lines[i + 1]?.n === l.n + 1 && lines[i + 1].fence === undefined && /^\s{0,3}(=+|-+)\s*$/.test(lines[i + 1].text) && l.text.trim();
-    if (hash) heading(hash[1]);
-    else if (under) heading(under);
-    for (const m of l.text.matchAll(/<h[1-6][^>]*>(.*?)<\/h[1-6]>/gi)) heading(m[1]);
-  });
-  return out;
-}
-const slug = (h: string) =>
-  h
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]+>/g, "")
-    .replace(/\{\s*#[^}]*\}/g, "")
-    .replace(/[*`]/g, "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, "")
-    .replace(/\s/g, "-");
+const bare = (name: string) => name.toLowerCase().replace(/^@[^/]*\//, "").replace(/[^a-z\d.]/g, "");
 
 // ---------------------------------------------------------------------------
 // A folder list in a code block, flat or as a tree. Only when most of it is there it is about this project.
 
-function layout(block: Block, has: (path: string) => boolean): { path: string; n: number }[] {
-  const tree = block.some((l) => /[├└]|\|--|\+--/.test(l.text));
-  const rows: { path: string; n: number; text: string }[] = [];
+function layout(lines: string[], names: Set<string>, has: (path: string) => boolean): { path: string; at: number }[] {
+  const tree = lines.some((l) => /[├└]|\|--|\+--/.test(l));
+  const rows: { path: string; at: number; text: string }[] = [];
   const stack: { depth: number; path: string }[] = [];
   let other = 0;
-  for (const { text, n } of block) {
+  if (lines.length > 1000) return [];
+  for (const [at, text] of lines.entries()) {
     if (!text.trim() || /^[\s│|]*$/.test(text)) continue;
-    const m = /^([\s│|├└─+`\\-]*)([\w.@()[\]][\w.@()[\]/+-]*)(\s{2,}\S.*|\s+(?:#|\/\/|←|<-|→|—|–|-)\s*.*|\s*)$/.exec(text);
+    const m = text.length > 500 ? null : /^([\s│|├└─+`\\-]*)([\w.@()[\]][\w.@()[\]/+-]*)(\s{2,}\S.*|\s+(?:#|\/\/|←|<-|→|—|–|-)\s*.*|\s*)$/.exec(text);
     if (!m) {
+      if (tree && !rows.length && !stack.length) return []; // <feature>/
       if (!/^[\s│|├└─+`\\-]*(\.\.\.|…)/.test(text)) other++;
       continue;
     }
     const [, lead, name] = m;
     if (/^\.{3}/.test(name)) continue;
     while (stack.length && stack.at(-1)!.depth >= lead.length) stack.pop();
-    const own = name.replace(/\/+$/, "");
-    // The first line of a tree is often the project itself ("my-app/"), which is no folder in it.
+    if (stack.length > 30) return [];
+    const own = name.replace(/\/+$/, "") || ".";
+    // The first line of a tree is often the project itself. Any other name that is not here makes it a tree of something else.
     const top = tree && !lead && !stack.length && !rows.length && (own === "." || !has(own));
+    if (top && !names.has(bare(own))) return [];
     const path = top ? "" : posix.join(stack.at(-1)?.path ?? "", own);
     stack.push({ depth: lead.length, path });
-    if (!top) rows.push({ path, n, text });
+    if (!top) rows.push({ path, at, text: m[3] });
   }
-  const folders = rows.filter((r) => r.path.includes("/") || /\/(\s|$)/.test(r.text) || tree);
-  const missing = rows.filter((r) => !has(r.path) && !MADE.test(r.path));
-  const wrong = missing.filter((r) => !SAID.test(r.text)); // a line that says it is planned counts for neither side
+  const folders = rows.filter((r) => r.path.includes("/") || /\/$/.test(lines[r.at].trim().split(/\s/).find((w) => w.includes(posix.basename(r.path))) ?? "") || tree);
+  const missing = rows.filter((r) => !has(r.path) && !MADE.test(r.path) && !/^\(|(^|\/)next-env\.d\.ts$/.test(r.path));
+  const wrong = missing.filter((r) => !says(r.text) && !LISTED.test(r.text)); // a line that says it is planned counts for neither side
   const there = rows.length - missing.length;
   if (rows.length < 3 || rows.length < (rows.length + other) * 0.7 || folders.length < rows.length / 2 || there < 2 * wrong.length) return [];
-  return wrong.filter((r) => !/NNNN|XXXX/.test(r.path));
+  return wrong.filter((r) => !PLACEHOLDER.test(r.path));
 }
 
 // ---------------------------------------------------------------------------
 // Commands
 
-type Tools = { scripts: Set<string>; packages: string[] };
-async function readTools(o: DocsInput): Promise<Tools | undefined> {
+type Tools = { name?: string; scripts: Set<string>; packages: string[]; bins: Set<string> };
+export async function readTools(o: Pick<DocsInput, "files" | "links" | "prefix" | "read" | "bins">): Promise<Tools | undefined> {
   const found = o.files.filter((f) => posix.basename(f) === "package.json" && !o.links?.includes(f));
-  if (!found.length) return undefined;
-  const tools: Tools = { scripts: new Set(), packages: [] };
-  for (const text of await Promise.all(found.map((f) => o.read(f).catch(() => "")))) {
+  if (!found.includes(`${o.prefix}package.json`) && !found.includes("package.json")) return undefined; // only examples have one
+  if (o.files.some((f) => /(^|\/)package\.(ya?ml|json5)$/.test(f))) return undefined;
+  const tools: Tools = { scripts: new Set(), packages: [], bins: new Set(o.bins) };
+  for (const [i, text] of (await Promise.all(found.map((f) => o.read(f).catch(() => "")))).entries()) {
     try {
       const p = JSON.parse(text);
       for (const s of Object.keys(p.scripts ?? {})) tools.scripts.add(s);
-      tools.packages.push(...Object.keys({ ...p.dependencies, ...p.devDependencies, ...p.optionalDependencies }));
+      for (const b of typeof p.bin === "string" ? [String(p.name ?? "").replace(/^@[^/]*\//, "")] : Object.keys(p.bin ?? {})) tools.bins.add(b);
+      tools.packages.push(...Object.keys({ ...p.dependencies, ...p.devDependencies, ...p.optionalDependencies, ...p.peerDependencies }));
+      if (found[i] === `${o.prefix}package.json` && typeof p.name === "string") tools.name = p.name;
     } catch {
       return undefined; // one that cannot be read may hold the script
     }
@@ -293,20 +274,28 @@ async function readTools(o: DocsInput): Promise<Tools | undefined> {
 
 // Commands of the package managers themselves. test and start are not here: they run a script.
 const OWN = new Set(
-  "access add approve-builds audit bin bugs build-native c cache cat-file ci completion config constraints create dedupe deploy deprecate diff dist-tag dlx docs doctor edit env exec explain explore fetch find-dupes fund generate-lock-entry get global help hook i import info init install install-completion install-test licenses link list ll login logout ls node npm nuke org outdated owner pack patch patch-commit patch-remove ping pkg plugin pm prefix profile prune publish query rb rebuild recursive remove repo restart rm root run sbom search self-update server set set-script setup shrinkwrap star stars stop store team token un uninstall unlink unplug unpublish unstar up update upgrade upgrade-interactive version versions view why whoami with workspace workspaces x yarn catalog".split(" "),
+  "access add approve-builds audit autoclean bin bugs build-native c cache cat-file catalog check-files ci completion config constraints create dedupe deploy deprecate diff dist-tag dlx docs doctor edit env exec explain explore feedback fetch find find-dupes fmt fund generate-lock-entry get global help hook i ignored-builds import info init install install-completion install-test it la licenses link list ll ln login logout ls node npm nuke org outdated owner pack patch patch-commit patch-remove ping pkg plugin pm policies prefix profile prune publish query rb rebuild recursive remove repl repo restart rm root run sbom search self-update server set set-script setup shrinkwrap star stars stop store t team token tst un uninstall unlink unplug unpublish unstar up update upgrade upgrade-interactive version versions view why whoami with workspace workspaces x yarn".split(" "),
 );
 const USUAL = new Set(["dev", "build", "start", "test", "lint", "format", "typecheck", "type-check", "check", "preview", "e2e"]);
+// Words after a package manager's name that make no command: `pnpm workspace`, `yarn berry`.
+const NOUN = /^(monorepos?|workspaces?|lockfiles?|berry|classic|projects?|repo(sitory)?|packages?|users?|modules?|scripts?|commands?|cli|registry|versions?|error|warn|success|only|and|or|is|not)$/;
+const TOOL: Record<string, string> = { ncu: "npm-check-updates", tsgo: "@typescript/native-preview", tsc: "typescript" };
 
 // The command when its script is nowhere in the project; nothing when that is not sure.
-function missingScript(code: string, tools: Tools): string | undefined {
-  const m = /^\s*(?:[$>]\s+)?(pnpm|npm|yarn|bun)\s+(run\s+)?([\w:-]+(?:\.[\w:-]+)*)(?=$|[\s;&|)])/.exec(code);
+// sure: written as a command. In a block without a language it can be the output of one.
+function missingScript(code: string, tools: Tools, sure: boolean): { name: string; said: string } | undefined {
+  const m = /^\s*(?:[$>]\s+)?(pnpm|npm|yarn|bun)\s+(run\s+)?([\w:-]+(?:\.[\w:-]+)*)(?=$|[\s|)])/.exec(code);
   if (!m) return undefined;
   const [, pm, run, name] = m;
-  if (name.startsWith("-") || tools.scripts.has(name)) return undefined;
-  if (!run && (pm === "npm" ? !["test", "start"].includes(name) : OWN.has(name) || (pm === "bun" && ["test", "build"].includes(name)))) return undefined;
+  if (/^(-|v?\d)/.test(name) || NOUN.test(name) || PLACEHOLDER.test(name) || tools.scripts.has(name)) return undefined;
+  if (!sure && !USUAL.has(name) && !/[:-]/.test(name)) return undefined;
+  if (!run && (pm === "npm" ? !["test", "start"].includes(name) : OWN.has(name) || (pm === "yarn" && name === "check") || (pm === "bun" && ["test", "build"].includes(name)))) return undefined;
   if (pm === "bun" && /\.\w+$/.test(name)) return undefined; // bun run file.ts
-  // Without run it can be a tool of an installed package: pnpm tsc, pnpm playwright.
-  if (!run && !USUAL.has(name) && (name === "tsc" || tools.packages.some((p) => p.includes(name)))) return undefined;
+  // Without run it can be a tool of an installed package: pnpm tsc, pnpm playwright, pnpm svelte-kit.
+  if (!run && !USUAL.has(name) && !name.includes(":")) {
+    const parts = [name, ...name.split("-")].filter((p) => p.length > 2);
+    if (name === "tsc" || tools.bins.has(name) || tools.packages.some((p) => p === TOOL[name] || p.split(/[@/]/).includes(name) || parts.some((x) => p.includes(x)))) return undefined;
+  }
   if (name === "start" && pm === "npm" && !run) return undefined; // npm start also runs server.js
-  return `${pm} ${run ? "run " : ""}${name}`;
+  return { name, said: `${pm} ${run ? "run " : ""}${name}` };
 }
