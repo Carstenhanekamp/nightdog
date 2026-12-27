@@ -178,12 +178,13 @@ it("never reads or pushes to a branch from a fork with a name like Rigora's", as
 });
 
 it("refuses every path that is not a content file, also through a link", async () => {
-  const { root, origin } = project({ ...FILES, "secret.md": "secret", "content/.Git/config.md": "x", "private/x.md": "secret" });
+  const { root, origin } = project({ ...FILES, "secret.md": "secret", "private/x.md": "secret" });
   symlinkSync(join(root, "secret.md"), join(root, "content", "blog", "link.md"));
   symlinkSync(join(root, "private"), join(root, "content", "linked"), "dir");
   git(root, "add", ".");
   git(root, "commit", "-q", "-m", "links");
   git(root, "push", "-q", "origin", "main");
+  put(root, "content/.Git/config.md", "x"); // not in the commit: Git on Linux refuses this name
   const { gh } = github(origin);
   const paths = ["secret.md", "content/../secret.md", "content/blog/../../secret.md", join(root, FIRST), "/etc/hosts.md", "content/.Git/config.md", "content/blog/link.md", "content/linked/x.md", "content/blog/photo.png", "content\\blog\\first.mdx", "Content/Blog/First.mdx", "--help.md", "content/blog/none.md", ""];
   for (const path of paths) {
