@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/nightdog-wordmark-white.png">
-    <img src="docs/brand/nightdog-wordmark.png" alt="Nightdog" width="260">
+    <img src="docs/brand/nightdog-wordmark.png" alt="Nightdog" width="360">
   </picture>
 </p>
 
