@@ -22,7 +22,7 @@ pub mod mac {
     use tauri::{AppHandle, Emitter, Manager, Wry};
 
     // Greyed out while no project is open.
-    const NEEDS_PROJECT: &[&str] = &["feature", "editor", "screen:overview", "screen:issues", "screen:git", "screen:findability", "claude", "reindex", "scan", "deploy"];
+    const NEEDS_PROJECT: &[&str] = &["editor", "screen:overview", "screen:issues", "screen:git", "screen:findability", "claude", "reindex", "scan", "deploy"];
 
     struct Handles {
         project: Vec<MenuItem<Wry>>,
@@ -67,8 +67,6 @@ pub mod mac {
             )
             .item(
                 &SubmenuBuilder::new(app, "File")
-                    .item(&item("feature", "New Feature", "Cmd+N")?)
-                    .separator()
                     .item(&item("open", "Open Project…", "Cmd+O")?)
                     .item(&recent)
                     .separator()

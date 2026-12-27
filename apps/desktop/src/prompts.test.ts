@@ -1,6 +1,7 @@
 import type { ClaudeTask, Finding, FindPage, GitCommit, HostingEnv, Issue } from "@rigora/protocol";
 import { expect, it } from "vitest";
-import { fixPrompt, issuePrompt, questionPrompt } from "./Findability.tsx";
+import { RECIPES } from "@rigora/mcp";
+import { fixPrompt, issuePrompt, questionPrompt, recipeFor } from "./Findability.tsx";
 import { commitPrompt } from "./Git.tsx";
 import { movePrompt, promptFor } from "./Hosting.tsx";
 import { batchOf, issuesPrompt, sendTitle } from "./Issues.tsx";
@@ -95,4 +96,8 @@ it("says why a button is off, and keeps a merged task on its issues until the fo
   expect(whyNot(load(task("failed", ["code"])), ["code"])).toContain("Try again");
   expect(whyNot(load(task("run", ["code"])), ["code"])).toContain("Your agent already works on this");
   expect([packageTaskOf(load(task("pr", [leak])))?.state, packageTaskOf(load(task("pr", ["code", leak]), task("failed", [leak])))]).toEqual(["pr", undefined]);
+});
+
+it("installs only recipes that exist from a findability problem", () => {
+  for (const id of Object.values(recipeFor)) expect(RECIPES.map((r) => r.id)).toContain(id);
 });

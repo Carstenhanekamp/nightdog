@@ -6,7 +6,6 @@ import { delimiter, join } from "node:path";
 // Werkwijzen (plan 0012): the project's own check scripts, run with its package manager on a click.
 
 export const CHECK_SCRIPTS = ["lint", "typecheck", "type-check", "check-types", "tsc"];
-export const TEST_SCRIPTS = ["test", "test:unit", "e2e", "test:e2e"];
 
 export async function scriptsOf(root: string): Promise<string[]> {
   const pkg = await readFile(join(root, "package.json"), "utf8").then(JSON.parse, () => ({}));

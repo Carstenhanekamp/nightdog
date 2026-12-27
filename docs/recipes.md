@@ -1,15 +1,6 @@
-# Packages
+# Recipes
 
-The quick installer: recipes that add a common piece to a Next.js (+ Payload) project, which of them the project already has, and exactly what installing one would change.
-
-## The screen
-
-- **Cards**: one per recipe, with its category; recipes of the project itself carry a *Custom* badge. *Installed* when Rigora finds it in the project, otherwise *Install*. That button on a card only selects it: the side panel then shows every change, and the *Install* button there applies them. *All* / *Installed* in the top bar filters the cards.
-- **Add custom recipe**: the last card. A dialog with name, category and steps (one per line) writes a starter `.rigora/recipes/<name>.json` and opens it in your editor; fill in files and packages there. It never overwrites a file, and refuses the name of one of Rigora's recipes.
-- **Recipe**: the selected recipe. For one that is not installed, *Steps* lists every change: files it creates, lines it adds (`.gitignore`, names in `.env.example`), scripts in `package.json`, the package manager command, and what you still do by hand. For an installed one, what Rigora found.
-- **View recipe** opens the whole recipe, installed or not: its steps in words, every file with its text, the lines it adds, its packages and commands, and what you do by hand. For a project recipe also *Open in editor*.
-- **Install** applies exactly that list and then shows how each step went. If the project changed after the list was shown (a file appeared, a package was added), nothing is applied and the new list is shown.
-- **Custom recipes not loaded**: a project recipe that Rigora does not list, one line each with the reason. The other recipes still show.
+A recipe adds a common piece to a Next.js (+ Payload) project. You find them on [Setup](screens/setup.md) under *Parts*, and next to the problem they solve on Findability.
 
 ## Recipes of the project
 
@@ -17,13 +8,14 @@ Put a recipe in `.rigora/recipes/<id>.json` of the project, in the format below.
 
 - `exec` and `scripts` are not allowed: a project recipe only creates files, adds lines and installs packages. A file with either is refused.
 - It may not write files through which tools run code: `package.json`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.*`, `.yarnrc*`, `.yarn/`, `bunfig.toml`, `.husky/`, `lefthook.yml`, `.vscode/`, `.idea/`, `.devcontainer/`, `.claude/`, `.cursor/`, `.mcp.json`, `.github/`, `.gitlab-ci.yml` (in any folder).
-- *Install* first shows a dialog with every change, the full text of every new file and every added line (hidden characters such as text-direction marks shown as `⟨U+202E⟩`), every package as `name@latest` (whose install scripts run) and the package manager command, and says that the recipe comes from the project, not from Rigora. Nothing happens before *Install* in that dialog.
+- The *Install* window says that the recipe comes from the project, not from Rigora, and shows hidden characters such as text-direction marks as `⟨U+202E⟩`. It lists every package as `name@latest`, whose install scripts run.
 - The same path rules as for Rigora's recipes, checked when the file is read and again when it is applied. A recipe file that is a link to outside the project is refused.
 - A recipe with the id or name of one of Rigora's recipes is refused: Rigora's wins. Two files with the same id: the second is refused.
 - A file that is not valid JSON or not a valid recipe is refused with the field that is wrong, and so is one whose path is only wrong once the placeholders are filled in.
 
 ## What installing does and does not do
 
+- Applies exactly the list in the window. If the project changed after that (a file appeared, a package was added), nothing is applied and the new list is shown.
 - Creates files that do not exist. A file that exists is never overwritten; the step says it is left alone.
 - Adds missing lines to `.gitignore` and missing names to `.env.example` as `NAME=`. Values never go in a file; fill them in at your host or in your own `.env.local`.
 - Adds a script to `package.json` only when no script has that name.
@@ -32,7 +24,7 @@ Put a recipe in `.rigora/recipes/<id>.json` of the project, in the format below.
 - Never writes through a linked folder that points outside the project, and keeps the line endings (LF or CRLF) of the files it changes.
 - Does not commit, does not touch DNS or hosting, and does not edit your existing code. Where a recipe needs that (for example `<RybbitScript />` in the root layout), it is a step to do by hand.
 
-## Recipes
+## Rigora's recipes
 
 | Recipe | Installed when | Adds |
 |---|---|---|

@@ -9,6 +9,7 @@ import { Mark } from "./Domains.tsx";
 import { openFile } from "./editor.ts";
 import { readKey } from "./keys.ts";
 import { ago } from "./Git.tsx";
+import { InstallDialog } from "./Recipes.tsx";
 import { useBusy } from "./running.ts";
 import { call, on } from "./sidecar.ts";
 import { staleText } from "./states.ts";
@@ -72,13 +73,27 @@ export function Card({ title, detail, children }: { title: string; detail?: Reac
 }
 
 // What a Naar Claude button needs. keyOf: the key of the same problem on Issues, so its task shows on both.
-export type ToClaude = { project: string; host: string; tasks: ReturnType<typeof useTasks>; keyOf: (i: Pick<FindIssue, "rule" | "severity">) => string; onFail: (message?: string) => void };
+export type ToClaude = { project: string; host: string; tasks: ReturnType<typeof useTasks>; keyOf: (i: Pick<FindIssue, "rule" | "severity">) => string; onFail: (message?: string) => void; onInstall: (recipe: string) => void };
 
-// A problem's button: its task when there is one, else Copy for your agent.
+// A problem that one of Rigora's recipes solves (plan 0078). Not robots-missing: that recipe counts as installed once there is a sitemap.
+export const recipeFor: Record<string, string> = { "sitemap-missing": "sitemap-robots", "llms-missing": "llms-txt" };
+
+// A problem's buttons: its task when there is one, else Install (when a recipe solves it) and Copy for your agent.
 function IssueSend({ issue, claude, small }: { issue: FindIssue; claude: ToClaude; small?: boolean }) {
   const task = taskOf(claude.tasks.load, claude.keyOf(issue));
   if (task) return <TaskChip task={task} onRetry={claude.tasks.retry} />;
-  return <SendButton aria-label={`Copy for your agent: ${issue.title}`} className={small ? "h-6 px-2.5 text-(length:--text-sm)" : undefined} tasks={claude.tasks} title={issue.title} prompt={() => issuePrompt(claude.project, claude.host, issue)} issues={[claude.keyOf(issue)]} onFail={claude.onFail} />;
+  const size = small ? "h-6 px-2.5 text-(length:--text-sm)" : undefined;
+  const recipe = recipeFor[issue.rule];
+  const send = <SendButton aria-label={`Copy for your agent: ${issue.title}`} className={size} tasks={claude.tasks} title={issue.title} prompt={() => issuePrompt(claude.project, claude.host, issue)} issues={[claude.keyOf(issue)]} onFail={claude.onFail} />;
+  if (!recipe) return send;
+  return (
+    <span className="flex items-center gap-2">
+      <Button className={size} aria-label={`Install: ${issue.title}`} onPress={() => claude.onInstall(recipe)}>
+        Install
+      </Button>
+      {send}
+    </span>
+  );
 }
 
 // One problem: what, how many pages, where to change it; the pages fold open.
@@ -660,7 +675,7 @@ function Ai({ r, d, claude, keys, usage, testing, failed, onSaved, onNavigate }:
               {signals.map(([name, sub, good, rules]) => {
                 const issue = good ? undefined : issueOf(rules);
                 return (
-                  <li key={name} className="flex items-center gap-3 border-t border-line px-4 py-2 first:border-t-0">
+                  <li key={name} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line px-4 py-2 first:border-t-0">
                     <Mark state={good ? "ok" : "warning"}>
                       <span className="text-fg">{name}</span>
                     </Mark>
@@ -844,12 +859,14 @@ export function FindabilityPage({ project, onChange, onNavigate }: { project: Pr
   const testsNow = useBusy("findability.aitest", (error) => testing || (setAiFailed(error && `Test failed: ${error}`), reread()));
   const busy = !!d?.site && (crawling.has(d.site) || (crawlsNow && !crawling.size));
   const onOpen = (file: string) => void openFile(project.path, file).catch((e) => setProblem(String(e)));
+  const [installing, setInstalling] = useState<string>();
   const claude: ToClaude = {
     project: project.name,
     host,
     tasks,
     keyOf: (i) => findabilityKey({ site: r!.site, named: d!.sites.length > 1, primary: d!.sites[0] === r!.site }, i), // only called on rows of r
     onFail: setProblem,
+    onInstall: setInstalling,
   };
   // Nu testen: only on this click, since every answer costs the user money. The keys are read from the keychain here and passed along.
   const test = async () => {
@@ -936,6 +953,7 @@ export function FindabilityPage({ project, onChange, onNavigate }: { project: Pr
           </Button>
         )}
       </TopBar>
+      {installing && <InstallDialog id={installing} onClose={() => setInstalling(undefined)} />}
       {d && (
         <SitesDialog
           isOpen={editing}

@@ -39,7 +39,7 @@ export function stepsOf(t: ClaudeTask, live?: boolean): Step[] {
   ];
 }
 
-export function Strip({ steps }: { steps: Step[] }) {
+function Strip({ steps }: { steps: Step[] }) {
   return (
     <ol className={`m-0 flex shrink-0 list-none flex-wrap overflow-hidden p-0 ${card}`}>
       {steps.map((s, i) => (
@@ -106,8 +106,7 @@ export function proofOf(t: ClaudeTask, preview?: string): { state: "ok" | "open"
 }
 
 // One task from found to live (plan 0068): the plan, what changed, how Rigora knows, and the merge.
-// from: the screen it was opened from, for the way back.
-export function FixPage({ project, id, from, git, issues, onBack, onChange }: { project: Project; id: string; from: string; git: GitLoad; issues: Issue[]; onBack: () => void; onChange: () => void }) {
+export function FixPage({ project, id, git, issues, onBack, onChange }: { project: Project; id: string; git: GitLoad; issues: Issue[]; onBack: () => void; onChange: () => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [live, setLive] = useState<boolean>();
   const [failed, setFailed] = useState<string>();
@@ -141,8 +140,8 @@ export function FixPage({ project, id, from, git, issues, onBack, onChange }: { 
     await call(method, { id, ...params }).then(refresh, (e: Error) => setFailed(e.message));
     setBusy(false);
   };
-  const crumbs = [project.name, from, t?.title ?? "Task"];
-  const back = <Button onPress={onBack}>Back to {from}</Button>;
+  const crumbs = [project.name, "Issues", t?.title ?? "Task"];
+  const back = <Button onPress={onBack}>Back to Issues</Button>;
 
   if (!t)
     return (
