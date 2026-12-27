@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { failReason, runPackage, runScript } from "./scripts.ts";
+import { errorOf, failReason, runPackage, runScript } from "./scripts.ts";
 
 it("runs a real script, and a signal ends the script's children too", async () => {
   const root = mkdtempSync(join(tmpdir(), "rigora-script-"));
@@ -49,4 +49,15 @@ it("says why an install failed instead of where the log is", () => {
   expect(failReason("Lockfile is there\n ERR_PNPM_OUTDATED_LOCKFILE  Cannot install\n\nNote: more")).toBe("ERR_PNPM_OUTDATED_LOCKFILE  Cannot install");
   expect(failReason("pnpm not found")).toBe("pnpm not found");
   expect(failReason("")).toBe("");
+});
+
+it("finds the error itself in the output of a check", () => {
+  expect(errorOf("> tsc\n\npayload.config.ts(15,3): error TS2322: Type 'string | undefined' is not assignable to type 'string'.")).toBe("error TS2322: Type 'string | undefined' is not assignable to type 'string'.");
+  expect(errorOf("/p/src/a.ts\n  3:7  error  'x' is assigned a value but never used  no-unused-vars\n\n✖ 1 problem (1 error, 0 warnings)\n[ELIFECYCLE] Command failed with exit code 1.")).toBe("'x' is assigned a value but never used no-unused-vars");
+  expect(errorOf('FAIL a.test.ts\nAssertionError: expected 1 to be 2\n  1| import { expect } from "vitest";\n ❯ a.test.ts:3:5')).toBe("AssertionError: expected 1 to be 2");
+  expect(errorOf("./app/page.tsx\nModule not found: Can't resolve './x'\n[ELIFECYCLE] Command failed")).toBe("Module not found: Can't resolve './x'");
+  expect(errorOf("./app/page.tsx:3:10\nType error: Cannot find name 'x'.")).toBe("Type error: Cannot find name 'x'.");
+  expect(errorOf("TypeError: x is not a function\n    at src/a.ts:12:3")).toBe("TypeError: x is not a function");
+  expect(errorOf("something broke")).toBe("something broke");
+  expect(errorOf("")).toBeUndefined();
 });

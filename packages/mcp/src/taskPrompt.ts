@@ -47,6 +47,14 @@ export const canApply = (p?: { name: string; version: string; fix?: string }): p
   !!p?.fix && /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/i.test(p.name) && VERSION.test(p.version) && VERSION.test(p.fix) && sameLine(p.version, p.fix) && newer(p.fix, p.version);
 export const isPackageTask = (t: { issues: string[] }) => t.issues.length > 0 && t.issues.every(isPackageIssue);
 
+// The task of an issue that is not merged or stopped. A failed one stays, so the issue does not look unsent.
+// A merged one stays until the user's folder has the merge, because the issues come from that folder. Not for leaks in a task
+// that was not about packages: it may have left them.
+export const taskWith = (tasks: ClaudeTask[], keys: string[]): ClaudeTask | undefined => {
+  const open = (t: ClaudeTask, k: string) => (t.behind || t.state === "pr" ? !isPackageIssue(k) || isPackageTask(t) : t.state !== "done" && t.state !== "stopped");
+  return tasks.find((t) => keys.some((k) => t.issues.some((i) => stemOf(i) === stemOf(k)) && open(t, k)));
+};
+
 // A new commit on a branch is a new failed build with a key of its own, but the same problem: without the commit.
 export const stemOf = (key: string) => key.replace(/^(git:ci-failed:.+):[0-9a-f]{7}$/, "$1");
 // A task can also be about a blog post or a hosting step; those are no issue Rigora can look for again.

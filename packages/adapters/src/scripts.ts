@@ -16,7 +16,7 @@ export async function scriptsOf(root: string): Promise<string[]> {
 export const packageManager = (root: string) =>
   existsSync(join(root, "pnpm-lock.yaml")) ? "pnpm" : existsSync(join(root, "yarn.lock")) ? "yarn" : existsSync(join(root, "bun.lockb")) || existsSync(join(root, "bun.lock")) ? "bun" : "npm";
 
-export type ScriptResult = { script: string; ok: boolean; place?: string; tail: string; ms: number };
+export type ScriptResult = { script: string; ok: boolean; place?: string; why?: string; tail: string; ms: number };
 export type RunScript = (pm: string, script: string, cwd: string, signal?: AbortSignal) => Promise<{ code: number; output: string }>;
 
 // The whole tree: a package manager starts tsc, vitest and Next. Unix: its own process group; Windows: taskkill /T.
@@ -84,11 +84,23 @@ export function placeOf(output: string): string | undefined {
   return m ? `${m[1].replace(/^\.\//, "")}:${m[2]}` : undefined;
 }
 
+// The error itself, for someone who has to solve it, as TypeScript, Next.js, ESLint, Biome and test runners print it.
+const ERRORS = [/\berror TS\d+: .+/, /\bModule not found.*|\bCan't resolve .+/, /\b(?:[A-Z]\w*Error|Error|[Tt]ype error): .+/, /^\d+:\d+\s+error\s+(.+)/, /^[✖×]\s+(.+)/];
+export function errorOf(output: string): string | undefined {
+  const lines = output.replace(/\u001b\[[0-9;]*m/g, "").split("\n").map((l) => l.trim());
+  for (const r of ERRORS)
+    for (const l of lines) {
+      const m = r.exec(l);
+      if (m) return (m[1] ?? m[0]).replace(/\s{2,}/g, " ").slice(0, 900); // shortened where it is shown, after its values are out
+    }
+  return failReason(output) || undefined;
+}
+
 export async function runScript(root: string, script: string, run: RunScript = liveRun, signal?: AbortSignal): Promise<ScriptResult> {
   if (!/^[\w:-]+$/.test(script)) throw new Error(`Unknown script: ${script}`);
   const start = Date.now();
   const { code, output } = await run(packageManager(root), script, root, signal);
   const clean = output.replace(/\u001b\[[0-9;]*m/g, "").trim();
   const ok = code === 0;
-  return { script, ok, ...(ok ? {} : { place: placeOf(clean) }), tail: clean.split("\n").slice(-15).join("\n").slice(-2000), ms: Date.now() - start };
+  return { script, ok, ...(ok ? {} : { place: placeOf(clean), why: errorOf(clean) }), tail: clean.split("\n").slice(-15).join("\n").slice(-2000), ms: Date.now() - start };
 }

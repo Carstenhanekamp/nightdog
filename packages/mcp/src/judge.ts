@@ -1,12 +1,13 @@
 import { baseRef, GhMissing, ghRun, readGit, runPackage, type Run } from "@rigora/adapters";
 import { cacheDir } from "@rigora/index";
-import type { Issue, TaskCheck, TaskProblem } from "@rigora/protocol";
+import type { Issue, TaskCheck, TaskIssue, TaskProblem } from "@rigora/protocol";
 import { createHash } from "node:crypto";
 import { mkdir, open as openFile, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { detectProblems } from "./detect.ts";
 import { newDocsIssues } from "./docs.ts";
-import { promptData } from "./taskPrompt.ts";
+import { diffOf, outcomesOf } from "./picks.ts";
+import { oneLine, promptData } from "./taskPrompt.ts";
 import { git, leftOf, verifyTask, type Pkg } from "./verifyTask.ts";
 
 // rigora_check (plan 0070): Rigora judges the work of an agent in the agent's own folder. It runs the project's checks on the
@@ -14,7 +15,8 @@ import { git, leftOf, verifyTask, type Pkg } from "./verifyTask.ts";
 
 export const MAX_FILES = 300; // more than any one task needs; the source of plan 0070 changed 892
 // docs: documentation this branch made untrue, only a warning (plan 0074); null: that could not be looked at.
-export type Judged = { stop?: string; branch?: string; base?: string; pr?: string; commit?: string; checks: TaskCheck[]; open: string[]; problems: TaskProblem[]; deploy: string[]; docs?: Issue[] | null };
+// busy: another check of the same folder runs; that one has the result.
+export type Judged = { stop?: string; busy?: boolean; branch?: string; base?: string; pr?: string; commit?: string; checks: TaskCheck[]; open: string[]; problems: TaskProblem[]; deploy: string[]; docs?: Issue[] | null };
 const out = (cwd: string, args: string[]) => git(cwd, args).then((r) => r.stdout.trim(), () => undefined);
 
 // The folder Rigora knows the project by: the main folder of the repository, also when the agent works in a worktree of it.
@@ -26,7 +28,7 @@ export async function mainFolder(folder: string): Promise<string> {
   return resolve(dirname(common), (await out(folder, ["rev-parse", "--show-prefix"])) ?? ""); // resolve: no trailing slash, the key of the task file
 }
 
-export async function judge(folder: string, o: { issues?: string[]; large?: boolean; gh?: Run; pkg?: Pkg; detect?: typeof detectProblems; say?: (line: string) => Promise<void> } = {}): Promise<Judged> {
+export async function judge(folder: string, o: { issues?: string[]; about?: TaskIssue[]; large?: boolean; gh?: Run; pkg?: Pkg; detect?: typeof detectProblems; say?: (line: string) => Promise<void> } = {}): Promise<Judged> {
   const none = { checks: [], open: [], problems: [], deploy: [] };
   const stop = (why: string, more: Partial<Judged> = {}): Judged => ({ ...none, ...more, stop: why });
   const branch = await out(folder, ["branch", "--show-current"]);
@@ -76,7 +78,7 @@ export async function judge(folder: string, o: { issues?: string[]; large?: bool
   const age = await stat(lock).then((s) => Date.now() - s.mtimeMs, () => -1);
   if (age > 3 * 3600_000) await rm(lock, { force: true }); // left by a process that died; no check takes this long
   const held = await openFile(lock, "wx").then((h) => h.close().then(() => false), (e: NodeJS.ErrnoException) => (e.code === "EEXIST" ? true : Promise.reject(e)));
-  if (held) return stop("a check of this folder is already running", seen);
+  if (held) return stop("a check of this folder is already running", { ...seen, busy: true });
   try {
     const prefix = (await out(folder, ["rev-parse", "--show-prefix"])) ?? "";
     const keys = o.issues ?? [];
@@ -84,7 +86,12 @@ export async function judge(folder: string, o: { issues?: string[]; large?: bool
     const docs = await newDocsIssues(folder, from, commit).catch(() => null);
     const proof = await verifyTask(folder, { base, branch, pr: false, prefix, at }, say, o.pkg ?? runPackage, undefined, undefined, keys.length ? (p) => (o.detect ?? detectProblems)(p, keys, from) : undefined);
     if (proof.commit !== commit) return stop("work was added during the check; check again", seen);
-    return { ...seen, checks: proof.checks, open: proof.open, problems: proof.problems, deploy: proof.deploy, docs };
+    const problems = await Promise.all(proof.problems.map(async (p) => {
+      const about = p.state === "gone" ? o.about?.find((a) => a.keys.length === 1 && a.keys[0] === p.key) : undefined;
+      const diff = about && (await diffOf(folder, from, commit, prefix, about));
+      return diff ? { ...p, diff } : p;
+    }));
+    return { ...seen, checks: proof.checks, open: proof.open, problems, deploy: proof.deploy, docs };
   } finally {
     await rm(lock, { force: true });
   }
@@ -92,11 +99,16 @@ export async function judge(folder: string, o: { issues?: string[]; large?: bool
 
 const DOCS_SHOWN = 5;
 // A few lines for the agent: what was checked, and what it must do now.
-export function formatJudged(j: Judged): string {
+const OUTCOME = { gone: "gone", open: "still there", later: "cannot be checked here" } as const;
+const OUTCOMES_SHOWN = 10;
+export function formatJudged(j: Judged, about?: TaskIssue[]): string {
   const where = j.branch && j.base ? ` ${j.branch}${j.commit ? ` at ${j.commit.slice(0, 7)}` : ""}, compared with ${j.base}` : "";
   if (j.stop) return `Rigora stopped${where}: ${j.stop}. Nothing was checked. Tell the user if you cannot solve this yourself.`;
   const checks = j.checks.map((c) => `${c.name} ${c.ok ? "passes" : c.before ? "fails, also before this branch" : "fails"}${c.place ? ` (${c.place})` : ""}`);
-  const problems = j.problems.length ? [`${j.problems.filter((p) => p.state !== "open").length} of ${j.problems.length} problems are gone`] : [];
+  // Never more than was seen: only "gone" is gone (plan 0077).
+  const all = outcomesOf(j.problems, about).sort((a, b) => Number(b.state === "open") - Number(a.state === "open"));
+  const problems = all.slice(0, OUTCOMES_SHOWN).map((o) => [`${OUTCOME[o.state]}: ${promptData(o.title ?? o.key, 200)}`, ...(o.diff ?? []).map(oneLine)].join("\n    "));
+  if (all.length > OUTCOMES_SHOWN) problems.push(`and ${all.length - OUTCOMES_SHOWN} more problems: ${(["gone", "open", "later"] as const).map((s) => [all.slice(OUTCOMES_SHOWN).filter((o) => o.state === s).length, OUTCOME[s]] as const).filter(([n]) => n).map(([n, s]) => `${n} ${s}`).join(", ")}`);
   const docs = j.docs ?? [];
   const wrong = docs.slice(0, DOCS_SHOWN).map((i) => `documentation (a warning): ${promptData(i.title, 200)}, line ${i.place.line}`);
   if (docs.length > DOCS_SHOWN) wrong.push(`and ${docs.length - DOCS_SHOWN} more in the documentation`);

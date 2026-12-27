@@ -3,7 +3,7 @@ import type { CheckRow, ClaudeTask, Issue } from "@rigora/protocol";
 import { APPROVED, CHANGE, NO_ACCESS } from "@rigora/mcp/task-prompt";
 import { expect, it } from "vitest";
 import { nextStepOf, proofOf, solvesOf, stepsOf } from "./Fix.tsx";
-import { explain, hidesCode, needsYou } from "./issueText.ts";
+import { explain, hidesCode, needsYou } from "@rigora/mcp/issue-text";
 import { issueOptions, issuesPrompt } from "./Issues.tsx";
 import { outcomeOf, outcomeText } from "./merged.ts";
 import { withLimits } from "./SendWindow.tsx";

@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { safeError } from "./issueText.ts";
 
 // The proof behind Klaar voor review (plan 0048, decision 0072): Rigora runs the project's own checks on the task's commit.
 
@@ -109,7 +110,7 @@ export async function verifyTask(dir: string, on: { base: string; branch: string
     }
     const before = await failedBefore(project, results.filter((r) => !r.ok).map((r) => r.script));
     if (before.size) await say(`Rigora: ${[...before].join(", ")} already failed before this task`);
-    const checks = results.map((r): TaskCheck => ({ name: r.script, ok: r.ok, ...(before.has(r.script) && { before: true }), ...(r.place && { place: r.place }) }));
+    const checks = results.map((r): TaskCheck => ({ name: r.script, ok: r.ok, ...(before.has(r.script) && { before: true }), ...(r.place && { place: r.place }), ...(r.why && safeError(r.why) && { why: safeError(r.why) }) }));
     for (const c of checks) if (!c.ok && !c.before) open.push(`${c.name} fails${c.place ? ` (${c.place})` : ""}`);
     if (!checks.some((c) => c.ok) && !open.length) open.push("no check passes, not even before this task");
     return checks;

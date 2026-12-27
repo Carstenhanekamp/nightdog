@@ -8,15 +8,15 @@ import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from
 import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, testAi } from "@rigora/mcp";
 import { connectVisitors, disconnectVisitors, readVisitors } from "@rigora/mcp";
 import { addRecipe, installRecipe, readPackages, retryExec } from "@rigora/mcp";
-import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
+import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
 import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, runChecksOnce, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, startFeature, syncAgents, updateMcpConfig } from "@rigora/mcp";
 import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@rigora/protocol";
 import { isUtf8 } from "node:buffer";
-import { readFile, realpath, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { activityOf, begin, LONG, once, onActivity } from "./activity.ts";
 import { cancelDevServer, openPage, stopDevServers } from "./devserver.ts";
 import { endedTasks, mergedNotice, securityNotices, taskNotice, watchNotices } from "./notices.ts";
-import { basename, join, resolve, sep } from "node:path";
+import { join } from "node:path";
 import { buildPreview, clean, clearPreviews, record } from "./preview/index.ts";
 
 // JSON-RPC 2.0 over stdio, one message per line. Notifications (no id) go out through `notify`.
@@ -152,18 +152,6 @@ function restartNotices(notify: Notify) {
 export function closeIndex() {
   index?.close();
   index = undefined;
-}
-
-// Two lines before and after, at most 300 characters each.
-async function readLines(dir: string, file: string, line: number): Promise<{ from: number; lines: string[] } | null> {
-  if (!file || !Number.isInteger(line) || line < 1) return null;
-  const [base, path] = [await realpath(dir), await realpath(resolve(dir, file)).catch(() => "")];
-  // The keys and passwords of a project never go to the screen.
-  if (!path.startsWith(base + sep) || /^\.env/.test(basename(path)) || (await stat(path)).size > 2_000_000) return null;
-  const all = (await readFile(path, "utf8")).split(/\r?\n/);
-  if (line > all.length) return null;
-  const from = Math.max(1, line - 2);
-  return { from, lines: all.slice(from - 1, line + 2).map((l) => l.slice(0, 300)) };
 }
 
 // Inbox notes moved to AGENTS.md or ignored, per project, on this computer only. Each is kept with its

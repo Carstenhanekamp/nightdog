@@ -37,7 +37,7 @@ export function payloadIssues(path: string, text: string): Issue[] {
           write ? "error" : "warning",
           `Anyone can ${andList(ops.map((op) => WRITE[op]))} ${slug}`,
           `Anyone on the internet can do this through the API without signing in. Give ${ops.join(", ")} in access a function that requires a signed-in user, such as ({ req }) => Boolean(req.user); read may stay open for public content.${ops.includes("create") ? " If visitors must send something here (a form), leave create open." : ""}`,
-          obj.getProperty("access")!,
+          access!.getProperty(ops.find((op) => !write || op !== "create")!)!, // the rule itself, not the block it stands in
         );
 
       // 3. An image upload without a required alt text. Only when every field can be read: a spread may hold one.

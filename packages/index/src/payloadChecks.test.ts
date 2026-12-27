@@ -5,11 +5,13 @@ const collection = (body: string, type = "CollectionConfig") => `import type { $
 const keys = (text: string, path = "collections/Posts.ts") => payloadIssues(path, text).map((i) => `${i.key} ${i.severity}`);
 
 describe("payloadIssues: open write access", () => {
-  it("finds update and delete open to everyone as an error, with the line of access", () => {
+  it("finds update and delete open to everyone as an error, with the line of the first open rule", () => {
     const [issue, ...rest] = payloadIssues("collections/Posts.ts", collection(`  access: { read: () => true, update: () => true, delete: ({ req }) => true },\n  fields: [],`));
     expect(rest).toEqual([]);
     expect(issue).toMatchObject({ key: "payload:open-write:collections/Posts.ts#posts", source: "payload", severity: "error", title: "Anyone can update and delete posts", area: "database", place: { file: "collections/Posts.ts", line: 4 } });
     expect(issue.fix).toContain("({ req }) => Boolean(req.user)");
+    const lines = collection(`  access: {\n    create: () => true,\n    read: () => true,\n    delete: () => true,\n  },\n  fields: [],`);
+    expect(payloadIssues("c.ts", lines)[0].place.line).toBe(7);
   });
 
   it("finds a return-true function, a shorthand and a name for one in the same file", () => {

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { createMcpServer } from "./index.ts";
 import { mainFolder } from "./judge.ts";
-import { addTask, formatTasks, readTasks, reportTask, shownTasks, stopTask, taskPrompt } from "./tasks.ts";
+import { addTask, formatTasks, readTasks, reportTask, setChecking, shownTasks, stopTask, taskPrompt } from "./tasks.ts";
 
 process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-tasks-"));
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
@@ -70,6 +70,22 @@ it("answers rigora_task: the list, one prompt, and an update", async () => {
   expect((await readTasks(project.path)).find((t) => t.id === id)).toMatchObject({ issues: ["findability:canonical:/blog"], client: "claude-code", state: "run" });
   expect(await ask({ open: "x", task: id })).toMatch(/leave out task/);
   await client.close();
+});
+
+it("shows that a check runs, and only the check that started it ends that", async () => {
+  const root = mkdtempSync(join(tmpdir(), "rigora-checking-"));
+  const { id } = await addTask(root, "Fix it", "Fix it.");
+  const now = async () => (await readTasks(root))[0].checking;
+  const at = Date.now();
+  await setChecking(root, id, at);
+  await setChecking(root, id, at + 5); // a second one while the first runs
+  await setChecking(root, id, at + 5, true);
+  expect(await now()).toBe(at);
+  await setChecking(root, id, at, true);
+  expect(await now()).toBeUndefined();
+  await setChecking(root, id, at - 2 * 3600_000); // left by a process that died
+  await setChecking(root, id, at);
+  expect(await now()).toBe(at);
 });
 
 it("keeps both tasks of a double click and never overwrites a broken file", async () => {
