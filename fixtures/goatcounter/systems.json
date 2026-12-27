@@ -1,0 +1,20 @@
+{
+  "more": false,
+  "stats": [
+    {
+      "id": "macOS",
+      "name": "macOS",
+      "count": 220
+    },
+    {
+      "id": "iOS",
+      "name": "iOS",
+      "count": 100
+    },
+    {
+      "id": "Windows",
+      "name": "Windows",
+      "count": 80
+    }
+  ]
+}

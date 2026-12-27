@@ -1,6 +1,7 @@
-import { findScripts, keyName, readStats, VISITOR_PERIODS, type StatsGet } from "@rigora/adapters";
+import { findScripts, keyName, liveWeb, readDetails, readStats, VISITOR_PERIODS, type StatsGet, type Web } from "@rigora/adapters";
 import { readConfig, updateConfig } from "@rigora/core";
-import type { AnalyticsScript, VisitorsConfig, VisitorsOverview } from "@rigora/protocol";
+import type { AnalyticsScript, VisitorDetails, VisitorsConfig, VisitorsOverview, VisitorsSite } from "@rigora/protocol";
+import { sitesOf } from "./findability.ts";
 
 // Visitors (plans 0021 and 0081): the user's own GoatCounter or Rybbit. Address and site ID in .rigora/config.json, the key never here.
 
@@ -37,6 +38,26 @@ export async function readVisitors(root: string, files: readonly string[], key?:
   }
 }
 
+// Countries, devices, browsers, systems and languages; only GoatCounter has them here.
+export async function readVisitorDetails(root: string, key: string, days?: unknown, get?: StatsGet): Promise<VisitorDetails | null> {
+  const config = await readVisitorsConfig(root);
+  return config?.provider === "goatcounter" && key ? readDetails(config, key, period(days), get) : null;
+}
+
+// Is the script on the production site? The component of the recipe names its address in the page.
+export async function readVisitorsSite(root: string, web: Pick<Web, "get"> = liveWeb()): Promise<VisitorsSite> {
+  const [config, { production, domains }] = await Promise.all([readVisitorsConfig(root), sitesOf(root)]);
+  const site = production ?? domains[0];
+  if (!site || !config) return { script: false };
+  try {
+    const page = await web.get(site);
+    if (page.status >= 400) return { site, script: false, error: `HTTP ${page.status}` };
+    return { site, script: page.body.includes(new URL(config.url).host) };
+  } catch (e) {
+    return { site, script: false, error: (e as Error).message };
+  }
+}
+
 // The key leaves the computer only for the address the user typed, over https. Saved only when the service accepts it.
 export async function connectVisitors(root: string, files: readonly string[], input: { provider?: unknown; url?: unknown; site?: unknown; key?: unknown }, days?: unknown, get?: StatsGet): Promise<VisitorsOverview> {
   const url = String(input.url ?? "").trim().replace(/\/+$/, "");
@@ -56,11 +77,11 @@ export async function connectVisitors(root: string, files: readonly string[], in
 export const disconnectVisitors = (root: string) => updateConfig(root, "visitors", () => undefined);
 
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
-const top = (list: { value: string; count: number }[]) => list.slice(0, 5).map((r) => `${r.value || "(direct)"} ${n(r.count)}`).join(" · ") || "none";
+const top = (list: { value: string; count: number }[], none = "direct") => list.slice(0, 5).map((r) => `${r.value || `(${none})`} ${n(r.count)}`).join(" · ") || "none";
 const scriptLine = (scripts: AnalyticsScript[]) => (scripts.length ? `Tracking script in code: ${scripts.map((s) => `${providerLabel[s.provider]} (${s.file})`).join(", ")}.` : "No analytics script found in the code.");
 
 // keyMissing: connected, but the key could not be read here.
-export function formatVisitors(o: VisitorsOverview, keyMissing = false): string {
+export function formatVisitors(o: VisitorsOverview, keyMissing = false, details?: VisitorDetails | null): string {
   if (!o.config) return `Visitor stats not connected. ${scriptLine(o.scripts)} Connect GoatCounter or Rybbit on Rigora's Visitors screen.`;
   const goat = o.config.provider === "goatcounter";
   const head = `${goat ? "GoatCounter" : "Rybbit"} ${new URL(o.config.url).host}${goat ? "" : `, site ${o.config.site}`}`;
@@ -71,9 +92,10 @@ export function formatVisitors(o: VisitorsOverview, keyMissing = false): string 
   return [
     `${head}, last ${s.days} days`,
     goat
-      ? `${n(s.visitors)} visits (a person counts once per page)`
+      ? `${n(s.visitors)} visits (a person counts once per page)${s.change === undefined ? "" : `, ${s.change > 0 ? "+" : ""}${s.change}% against the ${s.days} days before`}`
       : `${n(s.visitors)} visitors · ${n(s.pageviews ?? 0)} pageviews · ${n(s.sessions ?? 0)} sessions · bounce ${Math.round(s.bounceRate ?? 0)}% · avg visit ${Math.floor(duration / 60)}m ${Math.round(duration % 60)}s`,
     `Top pages: ${top(s.pages)}`,
     `Top sources: ${top(s.sources)}`,
+    ...Object.entries(details ?? {}).flatMap(([name, list]) => (list.length ? [`${name[0].toUpperCase()}${name.slice(1)}: ${top(list, "unknown")}`] : [])),
   ].join("\n");
 }

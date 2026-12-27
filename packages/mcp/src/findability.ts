@@ -98,13 +98,18 @@ export async function setKeyword(root: string, site: unknown, path: unknown, key
   return readFindability(root, target);
 }
 
+// The domains from Domains, in order.
+export async function domainSites(root: string): Promise<string[]> {
+  const list = (await readConfig(root).catch((): Record<string, unknown> => ({}))).domains;
+  const names = Array.isArray(list) ? list.map((d) => (typeof d === "string" ? domainOf(d) : undefined)).filter((d): d is string => !!d) : [];
+  return [...new Set(names)].map((d) => `https://${d}`);
+}
+
 // The production address from Hosting; without it, the domains from Domains in order (at most 5).
 export async function sitesOf(root: string): Promise<{ production?: string; domains: string[] }> {
   const prod = (await readEnvironments(root).catch(() => [])).find((e) => e.kind === "production" && e.url && isUrl(e.url))?.url;
   if (prod) return { production: new URL(prod).origin, domains: [] };
-  const list = (await readConfig(root).catch((): Record<string, unknown> => ({}))).domains;
-  const names = Array.isArray(list) ? list.map((d) => (typeof d === "string" ? domainOf(d) : undefined)).filter((d): d is string => !!d) : [];
-  return { domains: [...new Set(names)].slice(0, MAX_SITES).map((d) => `https://${d}`) };
+  return { domains: (await domainSites(root)).slice(0, MAX_SITES) };
 }
 
 // Without a saved list, the automatic choice: the production address, else the domain last crawled, else the first domain.

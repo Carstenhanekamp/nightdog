@@ -4,15 +4,27 @@ Visitor numbers of the project's site, from your own [GoatCounter](https://www.g
 
 ## The screen
 
-- **Key figures** for the last 7, 30 or 90 days, then the same per day. Rybbit: visitors, pageviews, sessions, bounce rate and average visit duration. GoatCounter: visits, where a person counts once on each page they open. It does not measure the rest, so that is not shown.
+- **Key figures** for the last 7, 30 or 90 days, then the same per day. Rybbit: visitors, pageviews, sessions, bounce rate and average visit duration. GoatCounter: visits, where a person counts once on each page they open, and the change against the same number of days before. It does not measure the rest, so that is not shown. Without visits in the days before there is no percentage.
 - With GoatCounter the total leaves out clicks on tracked links; the bars per day include them, because its API gives no count without them per day.
 - **Sources**: the top 10 referrers; *Direct* is traffic without one.
-- **Pages**: the top 10 pages.
-- **Connection**: whether the tracking script is in the code, with *Install* when it is not (a [recipe](../recipes.md)), the address, *Open in GoatCounter* or *Open in Rybbit* (opens the dashboard in your browser), *Change key* and *Disconnect*.
+- **Pages**: the top 10 pages; GoatCounter also gives their titles.
+- **Countries, devices, browsers, systems and languages** (GoatCounter only): the top 10 of each as a share. They load after the key figures, because GoatCounter allows 4 requests per second. A list that GoatCounter does not collect says so; languages are off until you turn them on in its settings.
+- **Connection**: whether the tracking script is in the code, with *Continue setup* (GoatCounter) or *Install* (Rybbit) when it is not (a [recipe](../recipes.md)), the address, *Open in GoatCounter* or *Open in Rybbit* (opens the dashboard in your browser), *Change key* and *Disconnect*.
+
+## Set up GoatCounter
+
+A window with four steps. Each step is read from the project, so you can close it and go on later with *Continue setup*. Only the account name from step 1 is lost when you close Rigora before step 2.
+
+1. **Account**: *Create an account* opens GoatCounter's sign-up page. You make the account and the password there yourself. Fill in the name you chose.
+2. **API key**: *Open the API page* opens the right page of your account. The key only needs *Read statistics*. *Check and save* asks GoatCounter first and then saves the key in the keychain.
+3. **Script**: *Install* shows and then adds `components/GoatCounter.tsx` with your address and production domains filled in. *Copy for your agent* gives your agent the task to put it in the root layout. Rigora does not edit the layout itself.
+4. **First visit**: Rigora reads your production site (from Hosting, else the first domain on Domains) and says whether the script is there, then whether GoatCounter counted a visit. *Check again* does both.
+
+The component puts `<meta name="goatcounter">` in the page; that is how Rigora recognises it. On domains that are not in its `HOSTS` list it loads nothing.
 
 ## Connecting
 
-- **GoatCounter**: *Create an account* opens its sign-up page. Fill in your address (`https://mycode.goatcounter.com`) and an API key that may read statistics (your username in GoatCounter's top menu, API).
+- **GoatCounter**, when you already have an account: fill in your address (`https://mycode.goatcounter.com`) and an API key that may read statistics (your username in GoatCounter's top menu, API).
 - **Rybbit**: choose *I already use Rybbit*. Fill in the address (`https://app.rybbit.io` or your own), the site ID and an API key (Settings, Organization or Account, API keys).
 
 When the code already loads the script, the address is filled in from it. Rigora first asks the service for the numbers; only when it accepts the key is anything saved:
@@ -34,4 +46,4 @@ Without a connection the screen says which analytics script the code has. Rigora
 
 ## MCP
 
-`rigora_visitors` gives the key figures in one line, then the top 5 pages and sources; `days` is 7, 30 or 90. When neither service is connected it says which analytics script the code has. `rigora mcp` runs without the app, so it reads the key itself: on macOS with `security`, on Linux with `secret-tool`. macOS then asks for access: choose *Allow*, not *Always Allow*. *Always Allow* lets every program you run read the key through `security` without asking. On Windows it cannot read the key and answers without numbers.
+`rigora_visitors` gives the key figures in one line, then the top 5 pages and sources, and from GoatCounter also the change and the top 5 countries, devices, browsers, systems and languages; `days` is 7, 30 or 90. When neither service is connected it says which analytics script the code has. `rigora mcp` runs without the app, so it reads the key itself: on macOS with `security`, on Linux with `secret-tool`. macOS then asks for access: choose *Allow*, not *Always Allow*. *Always Allow* lets every program you run read the key through `security` without asking. On Windows it cannot read the key and answers without numbers.

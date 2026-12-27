@@ -18,7 +18,7 @@ import { contentDraftAnswer, formatContent, formatDoc, formatRecords, readConten
 import { formatMedia, readMediaSummary } from "./media.ts";
 import { blogDraftAnswer, blogSecret, line, formatBlog, formatPost, formatTemplates, readBlog, readPost, readTemplates } from "./blog.ts";
 import { formatHosting, readHosting } from "./hosting.ts";
-import { formatVisitors, readVisitors, readVisitorsConfig } from "./visitors.ts";
+import { formatVisitors, readVisitorDetails, readVisitors, readVisitorsConfig } from "./visitors.ts";
 import { formatPackages, readPackages } from "./packages.ts";
 import { kindOf, readSteps, templateOf, TEMPLATES } from "./skills.ts";
 import { formatWorkflow, readWorkflow } from "./workflow.ts";
@@ -928,7 +928,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_visitors",
     {
       description:
-        "Visitor numbers of the project's site from the user's own GoatCounter (visits) or Rybbit (visitors, pageviews, sessions, bounce rate and visit duration), then the top pages and sources. When neither is connected, which analytics script the code has.",
+        "Visitor numbers of the project's site from the user's own GoatCounter (visits) or Rybbit (visitors, pageviews, sessions, bounce rate and visit duration), then the top pages and sources; from GoatCounter also the change against the period before, countries, devices, browsers, systems and languages. When neither is connected, which analytics script the code has.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe("Period, default 7"),
@@ -939,7 +939,9 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         const [project, layouts] = await withIndex(cwd, path, (project, index) => [project, [...new Set(index.structure().routes.flatMap((r) => r.layouts))]] as const);
         const config = await readVisitorsConfig(project.path);
         const key = config ? await readKeychain(keyName(config)) : undefined;
-        return text(formatVisitors(await readVisitors(project.path, layouts, key, days), !!config && !key));
+        const visitors = await readVisitors(project.path, layouts, key, days);
+        const details = visitors.stats && key ? await readVisitorDetails(project.path, key, days).catch(() => null) : null; // the key figures stand without them
+        return text(formatVisitors(visitors, !!config && !key, details));
       } catch (error) {
         return failure(error);
       }
@@ -1002,7 +1004,7 @@ export { folderOf, readSteps, renderSkill, saveSteps, templateSteps } from "./sk
 export { addEnvironment, finishMove, formatHosting, KINDS, kindLabel, markMoveStep, MOVE_STEPS, moveDns, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove, TARGETS, targetLabel } from "./hosting.ts";
 export { ciYaml, readCi, writeCi } from "./ci.ts";
 export { formatWorkflow, readWorkflow, STEPS, stepLabel, syncAgents } from "./workflow.ts";
-export { connectVisitors, disconnectVisitors, formatVisitors, providerLabel, readVisitors } from "./visitors.ts";
+export { connectVisitors, disconnectVisitors, formatVisitors, providerLabel, readVisitorDetails, readVisitors, readVisitorsSite } from "./visitors.ts";
 export { formatDomains, isStale, readDomains, refreshDomains, setDomain } from "./domains.ts";
 export { aiUsed } from "./aiUsage.ts";
 export { bingLine, cleanQuestions, cleanSites, currentReport, formatFindability, isFindStale, MAX_QUESTIONS, MAX_SITES, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, sitesOf, sourcesOf, testAi } from "./findability.ts";

@@ -988,13 +988,15 @@ export interface AnalyticsScript {
 }
 
 export interface VisitorCount {
-  value: string; // a path or a referrer
+  value: string; // a path, a referrer, a country …
   count: number;
+  title?: string; // GoatCounter: the page's title
 }
 
 export interface VisitorStats {
   days: number;
   visitors: number; // GoatCounter: visits, one per person per page
+  change?: number; // GoatCounter: percent against the same days before; none when those had no visits
   // Rybbit only: GoatCounter does not measure these.
   pageviews?: number;
   sessions?: number;
@@ -1003,6 +1005,22 @@ export interface VisitorStats {
   perDay: { day: string; visitors: number; pageviews?: number }[]; // YYYY-MM-DD, oldest first
   pages: VisitorCount[];
   sources: VisitorCount[];
+}
+
+// GoatCounter: who visits. A list is empty when GoatCounter has nothing or does not collect it.
+export interface VisitorDetails {
+  countries: VisitorCount[];
+  devices: VisitorCount[];
+  browsers: VisitorCount[];
+  systems: VisitorCount[];
+  languages: VisitorCount[];
+}
+
+// The last steps of Set up GoatCounter: is the script on the production site?
+export interface VisitorsSite {
+  site?: string; // the production address; none when Rigora does not know it
+  script: boolean;
+  error?: string; // the site could not be read
 }
 
 export interface VisitorsOverview {

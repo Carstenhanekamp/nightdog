@@ -53,6 +53,7 @@
   --error-bg: #FFE4E6;
   --warning-fg: #B93C0A;
   --warning-bg: #FFEDD5;
+  --chart: #378ADD; /* bars of a chart */
   --live-fg: #137538;
   --live-bg: #E7F6EC;
   --live-dot: #22C55E;
@@ -88,6 +89,7 @@
   --error-bg: rgba(225, 29, 72, .18);
   --warning-fg: #FDBA74;
   --warning-bg: rgba(234, 88, 12, .18);
+  --chart: #5FA3EC;
   --live-fg: #86EFAC;
   --live-bg: rgba(34, 197, 94, .18);
 
