@@ -25,7 +25,7 @@ import { DatabasePage } from "./Database.tsx";
 import { DomainsPage } from "./Domains.tsx";
 import { FindabilityPage } from "./Findability.tsx";
 import { FixPage } from "./Fix.tsx";
-import { WorkflowsPage } from "./Workflows.tsx";
+import { SetupPage } from "./Setup.tsx";
 import { HostingPage } from "./Hosting.tsx";
 import { VisitorsPage } from "./Visitors.tsx";
 import { SecurityPage } from "./Security.tsx";
@@ -36,7 +36,6 @@ import { MemoryPage, type Drafts, type MemoryFocus, type MemoryLoad } from "./Me
 import { WorkflowEditPage, type WorkflowDraft } from "./WorkflowEdit.tsx";
 import { Onboarding, type Step } from "./Onboarding.tsx";
 import { OverviewPage } from "./Overview.tsx";
-import { PackagesPage } from "./Packages.tsx";
 import { REPO, SettingsPage, type SectionId } from "./Settings.tsx";
 import { StructurePage } from "./Structure.tsx";
 
@@ -115,8 +114,8 @@ const navItems: NavItem[] = [
     ),
   },
   {
-    id: "workflows",
-    label: "Workflows",
+    id: "setup",
+    label: "Setup",
     icon: (
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M7 5.5h9M7 10h9M7 14.5h9" />
@@ -218,16 +217,6 @@ const navItems: NavItem[] = [
     ),
   },
   {
-    id: "packages",
-    label: "Packages",
-    icon: (
-      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M10 2.5 17 6v8l-7 3.5L3 14V6z" />
-        <path d="m3 6 7 3.5L17 6M10 9.5v8" />
-      </svg>
-    ),
-  },
-  {
     id: "mcp",
     label: "MCP and AI tools",
     icon: (
@@ -272,10 +261,10 @@ export function App() {
   const [workflowDrafts, setWorkflowDrafts] = useState<Record<string, WorkflowDraft>>({});
   const [focus, setFocus] = useState<{ route: string; component: string }>();
   const [memoryFocus, setMemoryFocus] = useState<MemoryFocus>(); // Fill in on Overview opens that decision, Open in Memory on an issue its page
-  const [at, setAt] = useState<{ issue?: string; task?: string; from?: "workflows" }>({}); // the issue or task a click opened, from any screen (plan 0068)
+  const [at, setAt] = useState<{ issue?: string; task?: string }>({}); // the issue or task a click opened, from any screen (plan 0068)
   const [palette, setPalette] = useState<"all" | "projects">(); // ⌘K, or ⌘P for projects only (plan 0035)
   const [query, setQuery] = useState("");
-  const [pending, setPending] = useState<"scan" | "deploy" | "feature">(); // a menu-bar action the page runs once it has loaded
+  const [pending, setPending] = useState<"scan" | "deploy">(); // a menu-bar action the page runs once it has loaded
   const [settingsAt, setSettingsAt] = useState<{ section?: SectionId; n: number }>({ n: 0 }); // n remounts the page
   const [settingsVersion, setSettingsVersion] = useState(0); // the menu changed a setting: Instellingen reads it again
 
@@ -406,7 +395,7 @@ export function App() {
   const navigate = (id: string) => (setAt({}), setFocus(undefined), setMemoryFocus(undefined), setPending(undefined), setSettingsAt((s) => ({ n: s.n })), setPage(id));
   const openIssue = (key: string) => (navigate("issues"), setAt({ issue: key }));
   const openMemory = (id: string, line?: number) => (navigate("memory"), setMemoryFocus({ id, line }));
-  const openTask = (id: string) => (navigate("fix"), setAt({ task: id, ...(page === "workflows" ? { from: page } : {}) }));
+  const openTask = (id: string) => (navigate("fix"), setAt({ task: id }));
   const projects = [...(project ? [{ path: project.path, name: project.name, current: true }] : []), ...recent.filter((r) => r.path !== project?.path)];
 
   // Bezig (plan 0051): what the sidecar runs, and the task at Claude.
@@ -438,7 +427,6 @@ export function App() {
     else if (action.kind === "issue") project && openIssue(action.key);
     else if (action.kind === "recent") action.path !== project?.path && openProject(action.path);
     else if (action.kind === "open") setOnboarding(2); // like Project toevoegen… in the sidebar
-    else if (action.kind === "feature") project && (navigate("workflows"), setPending("feature"));
     else if (action.kind === "editor") project && void openFile(project.path, "").catch(console.error); // the folder, like Open in editor on Overzicht
     else if (action.kind === "reindex") project && refreshIndex();
     else if (action.kind === "scan" || action.kind === "deploy") project && (navigate(action.kind === "scan" ? "security" : "hosting"), setPending(action.kind));
@@ -543,7 +531,7 @@ export function App() {
         onOpenProject={() => setOnboarding(2)}
         onSwitchProject={openProject}
         nav={nav}
-        active={page === "workflow-edit" ? "workflows" : page === "fix" ? (at.from ?? "issues") : page}
+        active={page === "workflow-edit" ? "setup" : page === "fix" ? "issues" : page}
         onNavigate={navigate}
         user={user}
         onSettings={() => navigate("settings")}
@@ -594,20 +582,20 @@ export function App() {
             onOpenMemory={openMemory}
           />
         ) : project && page === "fix" && at.task ? (
-          <FixPage key={`${project.path}|${at.task}`} project={project} id={at.task} from={at.from ? "Workflows" : "Issues"} git={git} issues={issues.state === "ready" ? issues.issues : []} onBack={() => navigate(at.from ?? "issues")} onChange={() => (fetchGit(true), fetchIssues(), refreshIndex())} />
+          <FixPage key={`${project.path}|${at.task}`} project={project} id={at.task} git={git} issues={issues.state === "ready" ? issues.issues : []} onBack={() => navigate("issues")} onChange={() => (fetchGit(true), fetchIssues(), refreshIndex())} />
         ) : project && page === "memory" ? (
           <MemoryPage key={project.path} project={project} load={memory} git={git} drafts={drafts} setDrafts={setDrafts} focus={memoryFocus} onRetry={fetchMemory} onChange={(m) => (setMemory({ state: "ready", memory: m }), fetchIssues())} />
         ) : project && page === "database" ? (
           <DatabasePage key={project.path} project={project} index={index} git={git} onLogin={() => navigate("content")} />
-        ) : project && page === "workflows" ? (
-          <WorkflowsPage key={project.path} project={project} onEdit={() => setPage("workflow-edit")} onChange={() => (fetchGit(true), fetchMemory())} requested={pending === "feature" ? () => setPending(undefined) : undefined} />
+        ) : project && page === "setup" ? (
+          <SetupPage key={project.path} project={project} onEdit={() => setPage("workflow-edit")} onChange={() => fetchGit(true)} />
         ) : project && page === "workflow-edit" ? (
           <WorkflowEditPage
             key={project.path}
             project={project}
             draft={workflowDrafts[project.path]}
             setDraft={(d) => setWorkflowDrafts(({ [project.path]: _, ...rest }) => (d ? { ...rest, [project.path]: d } : rest))}
-            onDone={() => setPage("workflows")}
+            onDone={() => setPage("setup")}
           />
         ) : project && page === "security" ? (
           <SecurityPage key={project.path} project={project} issues={issues.state === "ready" ? issues.issues : []} onChange={fetchIssues} onOpenIssue={openIssue} requested={pending === "scan" ? () => setPending(undefined) : undefined} />
@@ -625,8 +613,6 @@ export function App() {
           <FindabilityPage key={project.path} project={project} onChange={fetchIssues} onNavigate={navigate} />
         ) : project && page === "visitors" ? (
           <VisitorsPage key={project.path} project={project} />
-        ) : project && page === "packages" ? (
-          <PackagesPage key={project.path} project={project} />
         ) : project && page === "mcp" ? (
           <McpPage key={project.path} project={project} onNavigate={navigate} />
         ) : project && page === "overview" ? (

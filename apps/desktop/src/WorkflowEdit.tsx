@@ -101,7 +101,7 @@ export function WorkflowEditPage({ project, draft, setDraft, onDone }: { project
 
   return (
     <>
-      <TopBar crumbs={[project.name, "Workflows", "Edit"]}>
+      <TopBar crumbs={[project.name, "Setup", "Edit steps"]}>
         <div className="flex items-center gap-2">
           <Button onPress={onDone}>Done</Button>
           {dirty && (

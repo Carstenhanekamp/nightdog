@@ -9,7 +9,7 @@ import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports,
 import { connectVisitors, disconnectVisitors, readVisitors } from "@rigora/mcp";
 import { addRecipe, installRecipe, readPackages, retryExec } from "@rigora/mcp";
 import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
-import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, runChecksOnce, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, startFeature, syncAgents, updateMcpConfig } from "@rigora/mcp";
+import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, syncAgents, updateMcpConfig } from "@rigora/mcp";
 import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@rigora/protocol";
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
@@ -587,16 +587,6 @@ const methods: Record<string, Handler> = {
   // Instellingen: one cheap request with the key; the UI stores it in the keychain only after this answers.
   "keys.test": async (params) => testKey(String(params?.service ?? ""), String(params?.key ?? "")),
   "workflow.get": async () => (root ? readWorkflow(root, await readGitOverview(root, gh).catch(() => undefined)) : null),
-  "workflow.run": async (params) => {
-    const dir = projectRoot();
-    return runChecksOnce(dir, await readGitOverview(dir, gh).catch(() => undefined), String(params?.plan ?? ""));
-  },
-  // Nieuwe feature (plan 0037): makes and switches to the branch, then writes the plan; answers with the plan's path.
-  "workflow.feature": async (params) => {
-    const plan = await startFeature(projectRoot(), String(params?.title ?? ""));
-    gh.clear();
-    return plan;
-  },
   "workflow.syncAgents": async () => {
     const dir = projectRoot();
     await syncAgents(dir);

@@ -1001,7 +1001,7 @@ export { applyStaging, deployToStaging, planStaging, type StagingChoice, type St
 export { folderOf, readSteps, renderSkill, saveSteps, templateSteps } from "./skills.ts";
 export { addEnvironment, finishMove, formatHosting, KINDS, kindLabel, markMoveStep, MOVE_STEPS, moveDns, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove, TARGETS, targetLabel } from "./hosting.ts";
 export { ciYaml, readCi, writeCi } from "./ci.ts";
-export { formatWorkflow, readWorkflow, runChecks, runChecksOnce, startFeature, STEPS, stepLabel, syncAgents } from "./workflow.ts";
+export { formatWorkflow, readWorkflow, STEPS, stepLabel, syncAgents } from "./workflow.ts";
 export { connectVisitors, disconnectVisitors, formatVisitors, providerLabel, readVisitors } from "./visitors.ts";
 export { formatDomains, isStale, readDomains, refreshDomains, setDomain } from "./domains.ts";
 export { aiUsed } from "./aiUsage.ts";

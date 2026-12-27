@@ -312,7 +312,7 @@ export function formatPackages(o: PackagesOverview, id?: string): string {
     if (!r) throw new Error(`No recipe ${id}. Call without an id for the list.`);
     const from = r.file ? `, from the project (${r.file})` : "";
     if (r.installed) return oneLine(`${r.name}${from}: installed (${r.found}).`);
-    return [`${r.name} (${r.category}${from}) would:`, ...r.changes.map((c) => `- ${changeLine(c)}`), "Installing is a click in Rigora's Packages screen."].map(oneLine).join("\n");
+    return [`${r.name} (${r.category}${from}) would:`, ...r.changes.map((c) => `- ${changeLine(c)}`), "Installing is a click on Setup in Rigora."].map(oneLine).join("\n");
   }
   const width = Math.max(...o.recipes.map((r) => r.id.length));
   const own = o.recipes.filter((r) => r.file).length;

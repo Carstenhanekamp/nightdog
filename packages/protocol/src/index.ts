@@ -568,7 +568,6 @@ export interface CheckItem {
   label: string;
   state: CheckItemState;
   detail?: string; // file:line, a count, "door jou"
-  output?: string; // last lines of a failing script
 }
 
 export interface Feature {
@@ -578,7 +577,6 @@ export interface Feature {
   step: StepId;
   steps: { id: StepId; state: "done" | "current" | "todo"; note?: string }[];
   checks: CheckItem[]; // of the current step
-  checkedOut: boolean; // the branch is the one in the working tree, so local checks can run
 }
 
 export interface WorkflowOverview {

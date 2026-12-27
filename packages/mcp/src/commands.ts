@@ -67,7 +67,7 @@ export const COMMANDS: Command[] = [
   { name: "workflow-setup", title: "Set up the workflow", description: "Add the steps Design, Build, Check, Test and Ship to the project", tools: [], text: "" }, // text: setupText, from the project
 ];
 
-// The template of the Workflows screen (plan 0045) for this kind of project, with its own scripts as checks.
+// The template of the steps on Setup (plan 0045) for this kind of project, with its own scripts as checks.
 async function setupText(cwd: string): Promise<string> {
   const project = await readProject(cwd);
   const { steps, catalog } = await readSteps(project.path);
@@ -75,7 +75,7 @@ async function setupText(cwd: string): Promise<string> {
   const place = (folder: string) => (Object.hasOwn(stepOfSkill, folder.toLowerCase()) ? stepOfSkill[folder.toLowerCase()] : -1);
   const missing = templateSteps(catalog, kind).filter((t) => !steps.some((s) => place(s.folder) === place(t.folder)));
   const there = steps.filter((s) => place(s.folder) >= 0).map((s) => `.claude/skills/${s.folder}/SKILL.md`);
-  const rest = "Then tell me that Rigora's Workflows screen writes the same steps to AGENTS.md for other AI tools (Update) and makes the CI file (Create CI file).";
+  const rest = "Then tell me that Rigora's Setup screen writes the same steps to AGENTS.md for other AI tools (Update) and makes the CI file (Create CI file).";
   if (!missing.length) return `This project already has all five workflow steps: ${there.join(", ")}. Read them and tell me what each step does and what you would improve. Change nothing without my yes. ${rest}`;
   return [
     `Set up the workflow in this project, from Rigora's template "${TEMPLATES.find((t) => t.id === kind)!.label}". Show me the steps in a few lines and ask what I want different. After my yes, write these files, on a branch of its own.`,

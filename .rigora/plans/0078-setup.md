@@ -19,8 +19,8 @@ One screen for what a project has once and rarely changes. Work in progress stay
    - *Agent instructions*: the skills in `.claude/skills/` with *Edit* (the editor of plan 0013), and `AGENTS.md` (in sync, outdated, missing).
    - *CI file*: in sync, outdated, missing, with the dialog of plan 0047.
    - *Parts*: every recipe as present or missing, with *Install* (shows every change first) and *Add custom recipe*.
-3. **Recipes where the problem is.** *No llms.txt* and a missing sitemap or robots.txt on Findability get *Install*, with the same dialog.
-4. **Remove** the Packages and Workflows screens, *New feature* (dialog, menu item, Cmd+N) and the RPC only they use. `rigora_packages`, `/feature` in the agent's chat and existing feature tasks keep working.
+3. **Recipes where the problem is.** *No llms.txt* and *No sitemap.xml* on Findability get *Install*, with the same dialog. Only a missing robots.txt does not: the recipe makes both files and counts as present once there is a sitemap.
+4. **Remove** the Packages and Workflows screens, *New feature* (dialog, menu item, Cmd+N), running a plan's checks by hand, and the code only they use. `rigora_packages`, `/feature` in the agent's chat and existing feature tasks keep working.
 5. Docs: `docs/screens/setup.md` replaces `workflows.md` and `packages.md`; `docs/menu.md`.
 
 ## Done when
