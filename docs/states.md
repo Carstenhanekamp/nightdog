@@ -22,7 +22,7 @@ Only data that already exists is shown; there is no extra cache for it (decision
 
 - **Findability**: the last crawl (cached by the sidecar per site), with its time. The reason a crawl failed is always shown too: a live site that is down is the finding.
 - **Domains**: the last check (cached by the sidecar), with its time.
-- **Visitors**: the last numbers of the same Rybbit site and period in this session. After a restart there are none, and a failure shows the error state.
+- **Visitors**: the last numbers of the same site and period in this session. After a restart there are none, and a failure shows the error state.
 - **Git**: the local branches and commits after a failed *Fetch*, with the time of the last fetch that reached the remote (`.git/FETCH_HEAD`). A fetch that takes over a minute stops with *Fetching took too long*.
 
 *Offline* is told by the error, not by `navigator.onLine`, and only for this computer's own connection: no DNS (`ENOTFOUND`, `EAI_AGAIN`, git's *Could not resolve host*), no network (`ENETUNREACH`, git's *Failed to connect*), or Domains' own offline check. A refused or silent server, a timeout, an HTTP or TLS error (git's 403, an expired certificate) or a bare *fetch failed* may be the other side: those say *Not updated* and show the reason.

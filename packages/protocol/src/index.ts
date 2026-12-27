@@ -975,14 +975,15 @@ export type BingStats =
 
 // Visitors (5.3): numbers from the user's own Rybbit; the API key stays in the OS keychain (decision 0022).
 export interface VisitorsConfig {
-  url: string; // the Rybbit instance, https://app.rybbit.io or self-hosted
-  site: string; // Rybbit site ID
+  provider?: "goatcounter" | "rybbit"; // none: Rybbit, from before GoatCounter could be connected
+  url: string; // https://<code>.goatcounter.com, https://app.rybbit.io, or self-hosted
+  site?: string; // Rybbit site ID; a GoatCounter address is one site
 }
 
 export interface AnalyticsScript {
-  provider: "rybbit" | "plausible" | "umami" | "google" | "vercel" | "posthog" | "fathom" | "matomo";
+  provider: "goatcounter" | "rybbit" | "plausible" | "umami" | "google" | "vercel" | "posthog" | "fathom" | "matomo";
   file: string; // where it was found, relative
-  url?: string; // Rybbit: the instance the script loads from
+  url?: string; // GoatCounter and Rybbit: the instance the script reports to
   site?: string; // Rybbit: data-site-id
 }
 
@@ -993,12 +994,13 @@ export interface VisitorCount {
 
 export interface VisitorStats {
   days: number;
-  visitors: number;
-  pageviews: number;
-  sessions: number;
-  bounceRate: number; // percent
-  duration: number; // average session, seconds
-  perDay: { day: string; visitors: number; pageviews: number }[]; // YYYY-MM-DD, oldest first
+  visitors: number; // GoatCounter: visits, one per person per page
+  // Rybbit only: GoatCounter does not measure these.
+  pageviews?: number;
+  sessions?: number;
+  bounceRate?: number; // percent
+  duration?: number; // average session, seconds
+  perDay: { day: string; visitors: number; pageviews?: number }[]; // YYYY-MM-DD, oldest first
   pages: VisitorCount[];
   sources: VisitorCount[];
 }
@@ -1007,7 +1009,7 @@ export interface VisitorsOverview {
   config?: VisitorsConfig;
   scripts: AnalyticsScript[];
   stats?: VisitorStats; // only when a key was given
-  error?: string; // Rybbit refused or could not be reached
+  error?: string; // the service refused or could not be reached
 }
 
 // Pakketten (plan 0022): recipes from recipes/, what the project has and what installing one changes.

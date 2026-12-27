@@ -37,3 +37,14 @@ it("connects only when Rybbit accepts the key, then reads with the key per call"
   await disconnectVisitors(root);
   expect((await readVisitors(root, [])).config).toBeUndefined();
 });
+
+it("connects GoatCounter without a site ID and answers in visits", async () => {
+  const root = mkdtempSync(join(tmpdir(), "rigora-visit-"));
+  const goat = async (url: string) => JSON.parse(readFileSync(join(fixtures, "..", "goatcounter", `${new URL(url).pathname.split("/").at(-1)}.json`), "utf8"));
+  const input = { provider: "goatcounter", url: "https://shop.goatcounter.com/", key: "k" };
+  await expect(connectVisitors(root, [], input, 7, () => Promise.reject(new Error("GoatCounter refused the API key")))).rejects.toThrow(/refused/);
+  expect((await readVisitors(root, [])).config).toBeUndefined();
+  expect((await connectVisitors(root, [], input, 7, goat)).config).toEqual({ provider: "goatcounter", url: "https://shop.goatcounter.com" });
+  const text = formatVisitors(await readVisitors(root, [], "k", 7, goat));
+  expect(text).toBe("GoatCounter shop.goatcounter.com, last 7 days\n400 visits (a person counts once per page)\nTop pages: / 210 · /pricing 96\nTop sources: Google 120 · (direct) 88");
+});

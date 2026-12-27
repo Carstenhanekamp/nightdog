@@ -12,7 +12,7 @@ export { API_KEYS, testKey, type KeyService } from "./keys.ts";
 export { crawlSite, liveWeb, MAX_PAGES, speedOf, type Web } from "./crawl.ts";
 export { AI_MODELS, AI_PROVIDERS, askAi, judgeAnswer, parseAnswer, type AiFetch } from "./aitest.ts";
 export { BING_DAYS, BING_KEY, bingStats } from "./bing.ts";
-export { cleanValue, findScripts, keyName, liveRybbit, readKeychain, readRybbit, VISITOR_PERIODS, type RybbitGet } from "./visitors.ts";
+export { cleanValue, findScripts, keyName, liveGoatCounter, liveRybbit, readKeychain, readStats, VISITOR_PERIODS, type StatsGet } from "./visitors.ts";
 export { ciExcerpt, ciOf, findBin, GhMissing, ghRun, previewsOf, readCiLog, readGitHub, type Preview, type Run } from "./github.ts";
 
 // gh answers are slow (several calls); keep each for ttl ms. Local Git is read fresh every time.

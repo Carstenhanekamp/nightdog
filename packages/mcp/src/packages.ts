@@ -9,6 +9,7 @@ import { oneLine } from "./taskPrompt.ts";
 import { basename, dirname, join, sep } from "node:path";
 import llmsTxt from "../../../recipes/llms-txt.json" with { type: "json" };
 import playwright from "../../../recipes/playwright.json" with { type: "json" };
+import goatcounter from "../../../recipes/goatcounter.json" with { type: "json" };
 import rybbit from "../../../recipes/rybbit.json" with { type: "json" };
 import sitemapRobots from "../../../recipes/sitemap-robots.json" with { type: "json" };
 
@@ -66,7 +67,7 @@ export function checkRecipe(r: any, own = false): Recipe {
   return r;
 }
 
-export const RECIPES: Recipe[] = [sitemapRobots, llmsTxt, playwright, rybbit].map((r) => checkRecipe(r));
+export const RECIPES: Recipe[] = [sitemapRobots, llmsTxt, playwright, goatcounter, rybbit].map((r) => checkRecipe(r));
 
 export type Refused = PackagesOverview["refused"][number];
 const builtIn = (id: string, name: string) => RECIPES.find((b) => b.id === id || b.name.toLowerCase() === name.trim().toLowerCase());

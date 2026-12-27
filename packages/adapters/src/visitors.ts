@@ -4,24 +4,38 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-// Visitors (plan 0021): numbers from the user's own Rybbit, read with their own API key.
+// Visitors (plans 0021 and 0081): numbers from the user's own GoatCounter or Rybbit, read with their own API key.
 
 export const VISITOR_PERIODS = [7, 30, 90];
-export const keyName = (url: string) => `rybbit:${url}`; // the keychain account; the app uses the same name
+export const keyName = (c: VisitorsConfig) => `${c.provider ?? "rybbit"}:${c.url}`; // the keychain account; the app uses the same name
 
 // GET with the key; answers the parsed JSON or throws a message for the screen.
-export type RybbitGet = (url: string, key: string) => Promise<unknown>;
-export const liveRybbit: RybbitGet = async (url, key) => {
+export type StatsGet = (url: string, key: string) => Promise<unknown>;
+const liveGet = (service: string): StatsGet => async (url, key) => {
   // No redirects: the key must only go to the address the user typed.
-  const res = await fetch(url, { headers: { authorization: `Bearer ${key}` }, redirect: "manual", signal: AbortSignal.timeout(10_000) }).catch((e: Error) => {
-    throw new Error(e.name === "TimeoutError" || e.name === "AbortError" ? "Rybbit did not answer in time" : "Rybbit could not be reached");
-  });
-  if (res.status >= 300 && res.status < 400) throw new Error("Rybbit redirected; the key only goes to the configured address");
-  if (res.status === 401 || res.status === 403) throw new Error("Rybbit refused the API key");
-  if (res.status === 404) throw new Error("Site not found in Rybbit");
-  if (!res.ok) throw new Error(`Rybbit answered with HTTP ${res.status}`);
+  const ask = () =>
+    fetch(url, { headers: { authorization: `Bearer ${key}` }, redirect: "manual", signal: AbortSignal.timeout(10_000) }).catch((e: Error) => {
+      throw new Error(e.name === "TimeoutError" || e.name === "AbortError" ? `${service} did not answer in time` : `${service} could not be reached`);
+    });
+  let res = await ask();
+  if (res.status === 429) {
+    // GoatCounter allows 4 requests per second and says after how many seconds to come back: once, and not for long.
+    const wait = Number(res.headers.get("x-rate-limit-reset")) || 1;
+    if (wait <= 5) {
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      res = await ask();
+    }
+  }
+  if (res.status >= 300 && res.status < 400) throw new Error(`${service} redirected; the key only goes to the configured address`);
+  if (res.status === 401) throw new Error(`${service} refused the API key`);
+  if (res.status === 403) throw new Error(`${service} refused the API key: it may not read these statistics`);
+  if (res.status === 404) throw new Error(`Site not found in ${service}`);
+  if (res.status === 429) throw new Error(`${service} got too many requests; try again in a minute`);
+  if (!res.ok) throw new Error(`${service} answered with HTTP ${res.status}`);
   return res.json();
 };
+export const liveRybbit = liveGet("Rybbit");
+export const liveGoatCounter = liveGet("GoatCounter");
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -30,10 +44,12 @@ export const cleanValue = (v: unknown) => String(v ?? "").replace(/[\u0000-\u001
 const counts = (body: unknown): VisitorCount[] =>
   ((body as { data?: { data?: { value?: unknown; count?: unknown }[] } })?.data?.data ?? []).map((r) => ({ value: cleanValue(r.value), count: num(r.count) }));
 
-export async function readRybbit(config: VisitorsConfig, key: string, days: number, get: RybbitGet = liveRybbit, today = new Date()): Promise<VisitorStats> {
-  const dayList = Array.from({ length: days }, (_, i) => ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - i))));
+const lastDays = (days: number, today: Date) => Array.from({ length: days }, (_, i) => ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - i))));
+
+async function readRybbit(config: VisitorsConfig, key: string, days: number, get: StatsGet = liveRybbit, today = new Date()): Promise<VisitorStats> {
+  const dayList = lastDays(days, today);
   const range = new URLSearchParams({ start_date: dayList[0], end_date: dayList[days - 1], time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-  const api = (path: string, extra: Record<string, string> = {}) => get(`${config.url}/api/sites/${encodeURIComponent(config.site)}/${path}?${new URLSearchParams({ ...Object.fromEntries(range), ...extra })}`, key);
+  const api = (path: string, extra: Record<string, string> = {}) => get(`${config.url}/api/sites/${encodeURIComponent(config.site ?? "")}/${path}?${new URLSearchParams({ ...Object.fromEntries(range), ...extra })}`, key);
   const [overview, series, pages, sources] = await Promise.all([
     api("overview"),
     api("overview/time-series", { bucket: "day" }),
@@ -55,8 +71,34 @@ export async function readRybbit(config: VisitorsConfig, key: string, days: numb
   };
 }
 
-// Analytics scripts in the code. Rybbit's snippet is <script src="https://…/api/script.js" data-site-id="…">.
+// GoatCounter's API (https://www.goatcounter.com/help/api). It counts visits: a person counts once on each page they open.
+async function readGoatCounter(config: VisitorsConfig, key: string, days: number, get: StatsGet = liveGoatCounter, today = new Date()): Promise<VisitorStats> {
+  const [y, m, d] = [today.getFullYear(), today.getMonth(), today.getDate()];
+  const range = { start: new Date(y, m, d - (days - 1)).toISOString(), end: new Date(y, m, d, 23, 59, 59).toISOString() };
+  const api = (path: string, extra: Record<string, string> = {}) => get(`${config.url}/api/v0/stats/${path}?${new URLSearchParams({ ...range, ...extra })}`, key);
+  const [total, hits, refs] = (await Promise.all([api("total"), api("hits", { limit: "20" }), api("toprefs", { limit: "10" })])) as [
+    { total?: unknown; total_events?: unknown; stats?: { day?: unknown; daily?: unknown }[] } | null,
+    { hits?: { path?: unknown; count?: unknown; event?: unknown }[] } | null,
+    { stats?: { name?: unknown; count?: unknown }[] } | null,
+  ];
+  const byDay = new Map((total?.stats ?? []).map((r) => [String(r.day), num(r.daily)]));
+  return {
+    days,
+    visitors: num(total?.total) - num(total?.total_events),
+    // shortcut: a day includes clicks on tracked links, the API has no count without them per day.
+    perDay: lastDays(days, today).map((day) => ({ day, visitors: byDay.get(day) ?? 0 })),
+    pages: (hits?.hits ?? []).filter((h) => !h.event).slice(0, 10).map((h) => ({ value: cleanValue(h.path), count: num(h.count) })),
+    sources: (refs?.stats ?? []).map((r) => ({ value: cleanValue(r.name), count: num(r.count) })),
+  };
+}
+
+export const readStats = (config: VisitorsConfig, key: string, days: number, get?: StatsGet, today?: Date): Promise<VisitorStats> =>
+  (config.provider === "goatcounter" ? readGoatCounter : readRybbit)(config, key, days, get, today);
+
+// Analytics scripts in the code. GoatCounter's snippet is
+// <script data-goatcounter="https://…/count" src="//gc.zgo.at/count.js">, Rybbit's is <script src="https://…/api/script.js" data-site-id="…">.
 const PROVIDERS: [AnalyticsScript["provider"], RegExp][] = [
+  ["goatcounter", /goatcounter|gc\.zgo\.at/i],
   ["rybbit", /rybbit|\/api\/script\.js[^>]*data-site-id|data-site-id[^>]*\/api\/script\.js/i],
   ["plausible", /plausible/i],
   ["umami", /umami|data-website-id/i],
@@ -82,7 +124,8 @@ export async function findScripts(root: string, files: readonly string[]): Promi
     }
     for (const [provider, re] of PROVIDERS) {
       if (!re.test(text) || found.some((f) => f.provider === provider)) continue;
-      const src = provider === "rybbit" ? /["'](https:\/\/[^"'\s]+?)\/api\/script\.js["']/.exec(text)?.[1] : undefined;
+      const address = provider === "rybbit" ? /["'](https:\/\/[^"'\s]+?)\/api\/script\.js["']/ : provider === "goatcounter" ? /data-goatcounter=\{?["'](https:\/\/[^"'\s]+?)\/count["']/ : undefined;
+      const src = address?.exec(text)?.[1];
       const site = provider === "rybbit" ? /data-site-id=\{?["']([^"']+)["']/.exec(text)?.[1] : undefined;
       found.push({ provider, file, ...(src ? { url: src } : {}), ...(site ? { site } : {}) });
     }
