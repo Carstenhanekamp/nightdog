@@ -1,6 +1,6 @@
 ---
 status: approved
-step: check
+step: done
 branch: claude/rigora-nightdog-migration-c69e47
 ---
 
