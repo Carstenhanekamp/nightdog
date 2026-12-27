@@ -1,6 +1,8 @@
 import type { Issue, TaskCheck, TaskProblem } from "@rigora/protocol";
 import type { Explained } from "../issueText.ts";
 
+export const KEY_MAX = 600; // characters of an issue key: a deep path fits, and eight of them fit in one message
+
 // What the server sends to the panel in the chat (plan 0077). Everything here is text to show, already cut to a length and without secrets.
 export interface PanelLine { n: number; text: string; bad?: boolean; mark?: [number, number] }
 export interface PanelIssue {
@@ -11,7 +13,7 @@ export interface PanelIssue {
   text: Explained;
   lines?: PanelLine[];
   hidden?: boolean; // the line may hold a key or password
-  block?: { why: "you" | "only" | "package" | "task"; task?: string };
+  block?: { why: "you" | "only" | "package" | "task" | "name"; task?: string }; // name: its key cannot go to the chat
 }
 export interface PanelRow { key: string; title: string; severity: Issue["severity"]; text: Explained; state?: TaskProblem["state"]; diff?: string[] }
 export interface PanelCheck { label: string; state: "ran" | "part" | "failed" | "never"; note?: string; missing?: boolean }

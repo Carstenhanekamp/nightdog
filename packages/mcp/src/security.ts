@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { holdsSecret } from "./issueText.ts";
 
 // Beveiliging (plan 0011): the last run per source stays on this computer, never in the repo.
 // One file per source: the app and the MCP server are separate processes, so a scan and an AI report never overwrite each other.
@@ -106,7 +107,8 @@ export async function reportFindings(root: string, source: SecuritySource, repor
   if (!AUDITS.includes(source)) throw new Error(`${source} reports through its scanner, not by hand`);
   const seen = new Map<string, number>();
   const findings = reported.map((r): Finding => {
-    const rule = r.rule || r.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || createHash("sha256").update(r.title).digest("hex").slice(0, 12);
+    const named = holdsSecret(r.title) ? "" : r.title; // the key is shown and sent, so a password in the title stays out of it
+    const rule = r.rule || named.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || createHash("sha256").update(r.title).digest("hex").slice(0, 12);
     // Written by an AI: keep only paths inside the project.
     const file = r.file?.split("\\").join("/").replace(/^\.\//, "");
     const inside = file && !isAbsolute(file) && !/^[a-z]:/i.test(file) && !file.split("/").includes("..") ? file : undefined;

@@ -82,7 +82,7 @@ const reset = async () => {
 };
 
 const acts: Record<Act, (arg?: string) => void | Promise<void>> = {
-  plan: () => void Object.assign(ui, { step: "plan", open: undefined, gone: [] }),
+  plan: () => void Object.assign(ui, { step: "plan", open: ui.open && ui.picked.includes(ui.open) ? ui.open : undefined, gone: [] }),
   back: () => void Object.assign(ui, { ...(ui.refused ? {} : { step: "pick" }), open: undefined, refused: undefined, copied: undefined }),
   more: () => void (ui.shown += MORE),
   did: (key) => {
@@ -157,8 +157,8 @@ const sr = (t: string) => el("span", { class: "sr" }, t);
 const marked = (text: string, mark?: [number, number]) => (mark ? [text.slice(0, mark[0]), el("mark", {}, text.slice(...mark)), text.slice(mark[1])] : [text]);
 const markOf = (text: string, part?: string): [number, number] | undefined => (part && text.includes(part) ? [text.indexOf(part), text.indexOf(part) + part.length] : undefined);
 
-function icon(i: Icon, dot = true) {
-  const shape = i === "busy" ? el("i", { class: "ring" }) : i === "done" || i === "gone" ? glyph(TICK) : i === "bad" ? glyph(CROSS) : i === "ask" ? "?" : i === "wait" || i === "off" || (i === "none" && dot) ? el("i", { class: "dot" }) : undefined;
+function icon(i: Icon) {
+  const shape = i === "busy" ? el("i", { class: "ring" }) : i === "done" || i === "gone" ? glyph(TICK) : i === "bad" ? glyph(CROSS) : i === "ask" ? "?" : i === "wait" || i === "off" ? el("i", { class: "dot" }) : undefined;
   return el("span", { class: "ck", "data-s": i }, shape, ICON_TEXT[i] ? sr(ICON_TEXT[i]) : undefined);
 }
 
@@ -166,7 +166,7 @@ function drawRow(r: Row, open: boolean): HTMLElement {
   const box =
     r.icon === "box"
       ? el("button", { class: "ck", type: "button", role: "checkbox", "aria-checked": String(!!r.checked), "aria-label": `Pick: ${r.name}`, "aria-disabled": r.full ? "true" : undefined, "data-id": `box:${r.id}` }, el("span", { class: "bx" }, glyph(TICK)))
-      : icon(r.icon, !!r.detail);
+      : icon(r.icon);
   if (r.icon === "box")
     box.onclick = () => {
       ui.open = r.id;

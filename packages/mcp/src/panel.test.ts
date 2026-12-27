@@ -10,6 +10,8 @@ import { createMcpServer } from "./index.ts";
 import { NOT_SHOWN } from "./issueText.ts";
 import type { IssuePanel } from "./panel/data.ts";
 import { addTask, readTasks, recordCheck, reportTask } from "./tasks.ts";
+import { readPanel } from "./panel.ts";
+import { readSecurity, reportFindings } from "./security.ts";
 import { activeTools, ADVISED_MAX, PROFILES } from "./tools.ts";
 
 process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-panel-cache-"));
@@ -68,6 +70,29 @@ it("shows the issues to the user and a line to the agent, never a line with a pa
   // A folder that is no project has its own answer.
   const empty = realpathSync(mkdtempSync(join(tmpdir(), "rigora-empty-")));
   expect(((await c.callTool({ name: "rigora_show_issues", arguments: { path: empty } })).structuredContent as unknown as IssuePanel).folder).toBe(empty);
+});
+
+it("keeps a key in a name, an address or a sentence off the screen", async () => {
+  const root = project();
+  const token = "ghp_" + "example0".repeat(4);
+  const issue = (key: string, title: string, file?: string) => ({ key, title, source: "docs", severity: "warning", place: { file, line: file ? 1 : undefined }, area: "documentation", fix: "" }) as never;
+  const issues = [issue(`docs:link:README.md:./admin.md?token=${token}`, `./admin.md?token=${token} does not exist`), issue("docs:link:a:b", "b does not exist", `src/${token}.ts`), issue(`docs:link:${"deep/".repeat(130)}`, "Deep"), issue("payload:secret:payload.config.ts", "Payload secret is in the code")];
+  const list = await readPanel(root, { list: true }, async () => ({ issues, checks: [], tasks: [] }));
+  expect(JSON.stringify(list)).not.toContain(token);
+  expect(list.issues.map((i) => i.block?.why)).toEqual(["name", undefined, "name", undefined]);
+  expect(list.issues[3].title).toBe("Payload secret is in the code"); // the word alone is no secret
+  const { id } = await addTask(root, "Mine", "Mine.", [KEY]);
+  await reportTask(root, id, { start: true, steps: ["Posts"], step: 1 }, "test");
+  await reportTask(root, id, { done: true, pr: `https://me:${token}@github.com/x/y/pull/1`, deploy: ["Set DATABASE_PASSWORD in Vercel to:", "correcthorse9", "The admin password is hunter2"] }, "test");
+  const nothing = async () => ({ issues: [], checks: [], tasks: [] });
+  const task = (await readPanel(root, { task: id }, nothing)).task!;
+  expect([task.pr, task.deploy]).toEqual([NOT_SHOWN, [NOT_SHOWN, NOT_SHOWN, NOT_SHOWN]]);
+  // Done in the seconds before the click on Stop: it stays done.
+  const before = (await readTasks(root)).find((t) => t.id === id)!.state;
+  expect((await readPanel(root, { task: id, stop: true }, nothing)).task!.state).toBe(before);
+  expect(before).not.toBe("run");
+  await reportFindings(root, "security-review", [{ title: "Hardcoded password hunter2secret in a", severity: "high", file: "Posts.ts" }]);
+  expect(JSON.stringify((await readSecurity(root)).runs.flatMap((r) => r.findings.map((f) => f.key)))).not.toContain("hunter2");
 });
 
 it("finds the task the agent opened after Start, follows it and stops it", async () => {

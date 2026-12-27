@@ -26,7 +26,7 @@ import { formatUnchecked, projectChecks } from "./projectChecks.ts";
 import { formatJudged, judge, mainFolder } from "./judge.ts";
 import { isIssueKey, keysOf, oneLine, promptData } from "./taskPrompt.ts";
 import { type PanelAsk, readPanel } from "./panel.ts";
-import type { IssuePanel } from "./panel/data.ts";
+import { KEY_MAX, type IssuePanel } from "./panel/data.ts";
 import { aboutOf, blockOf, findingsOf, formatPlain, formatPlan, placeOf } from "./picks.ts";
 import { addTask, formatTask, formatTasks, readTasks, recordCheck, reportTask, setChecking, taskPrompt } from "./tasks.ts";
 import { formatDomains, isStale, readDomains, refreshDomains } from "./domains.ts";
@@ -340,7 +340,7 @@ function registerPanel(server: McpServer, cwd: string, readGit: (path: string) =
         inputSchema: {
           path: z.string().optional(),
           task: z.string().max(20).optional(),
-          keys: z.array(z.string().max(300)).max(100).optional(),
+          keys: z.array(z.string().max(KEY_MAX)).max(100).optional(),
           since: z.number().optional(),
           list: z.boolean().optional(),
           stop: z.boolean().optional(),
@@ -453,7 +453,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         ignored: z.boolean().optional().describe("List the ignored issues instead"),
         plain: z.boolean().optional().describe("What each open issue means in plain words, five at a time, to let the user choose what to fix"),
         cursor: z.number().int().min(0).optional().describe("With plain: where the list continues, from the previous answer"),
-        keys: z.array(z.string().max(300)).max(50).optional().describe("The plan for these issues: what you do, what the user does, how Rigora checks it. Changes nothing"),
+        keys: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("The plan for these issues: what you do, what the user does, how Rigora checks it. Changes nothing"),
       },
     },
     async ({ path, severity, ignored, plain, cursor, keys }) => {
@@ -727,7 +727,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         task: z.string().optional().describe('Task id, for example "t3k9x"'),
         open: z.string().max(200).optional().describe("Open a new task with this short title, for the work the user asked you to do"),
-        issues: z.array(z.string().max(300)).max(50).optional().describe("With open: the issue keys from rigora_list_issues this task solves"),
+        issues: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("With open: the issue keys from rigora_list_issues this task solves"),
         start: z.boolean().optional().describe("You start the task"),
         steps: z.array(z.string().max(80)).max(8).optional().describe("Your steps, a few words each"),
         step: z.number().int().min(0).optional().describe("How many steps are finished"),
@@ -782,7 +782,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
       inputSchema: {
         path: z.string().optional().describe("The folder you work in; defaults to the current folder"),
         task: z.string().optional().describe("Task id from rigora_task, to show the result there"),
-        issues: z.array(z.string().max(300)).max(50).optional().describe("Issue keys from rigora_list_issues that this work fixes; defaults to the task's"),
+        issues: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("Issue keys from rigora_list_issues that this work fixes; defaults to the task's"),
         large: z.boolean().optional().describe("The user wants a change of more than 300 files"),
       },
     },

@@ -87,11 +87,13 @@ export const addTask = (root: string, title: string, prompt: string, issues: str
     return task;
   });
 
-export const stopTask = (root: string, id: string): Promise<void> => serial(root, () => stopOne(root, id));
-async function stopOne(root: string, id: string): Promise<void> {
+// running: only while it is worked on; the panel in the chat can be seconds behind, and what is done by then stays as it is.
+export const stopTask = (root: string, id: string, running = false): Promise<void> => serial(root, () => stopOne(root, id, running));
+async function stopOne(root: string, id: string, running: boolean): Promise<void> {
   const tasks = await readTasks(root);
   const task = tasks.find((t) => t.id === id);
   if (!task) throw new Error(`No task ${id}`);
+  if (running && !["queue", "run", "check"].includes(task.state)) return;
   // Weghalen: any other task, so the issues of one that did not get merged can go to Claude again.
   // Work on a pull request, also Rigora's check of it: only that stops, the pull request still waits for the user.
   const keep = !!task.pr && OPEN.has(task.state);

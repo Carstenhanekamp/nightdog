@@ -231,11 +231,11 @@ export const hidesCode = (i: Pick<Issue, "key" | "title">) => /^(scanner:gitleak
 // The line of an issue can be harmless and the one next to it not, so every line that is shown is looked at by itself too (plan 0077).
 export const NOT_SHOWN = "Not shown here, because this line may hold a secret";
 // A known kind of key, or a password in an address.
-const KEY = /\b(?:[spr]k[-_]|whsec_|gh[oprsu]_|github_pat_|glpat-|npm_|xox[a-z]-|shpat_|re_|SG\.|AKIA|ASIA|AIza|ya29\.|eyJ)[\w-]{8,}|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|:\/\/[^\s/:@'"`]*:[^\s/@'"`]+@|[?&](?:key|sig)=\w|\bBasic\s+[\w$]/i;
+const KEY = /\b(?:[spr]k[-_]|whsec_|gh[oprsu]_|github_pat_|glpat-|npm_|xox[a-z]-|shpat_|re_|SG\.|AKIA|ASIA|AIza|ya29\.|eyJ)[\w-]{8,}|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|:\/\/[^\s/:@'"`]*:[^\s/@'"`]+@|[?&][\w-]*(?:key|sig|token|secret|pass\w*|pwd|auth|code)=\w|\bBasic\s+[\w$]/i;
 // A word for a secret with a value behind it; the short words only as the name of something.
 const NAMED = [/(?:secret|passw|pwd|credential|token|bearer|authorization|hard-?_?coded|(?:api|private|access|service|auth|sign|signing|encrypt|encryption|account|master)[-_ ]?key)/i, /(?:^|[^a-z])(?:pass|pw|passphrase|pin|salt|jwt)["'`]?\s*[:=]/i, /[a-z](?:Pass|Pw|Pin|Salt|Jwt)["'`]?\s*[:=]/];
 // In plain text and commands: "password hunter2", curl -u name:password, mysql -ppassword.
-const LOOSE = /(?:password|passwd|pwd|secret)\s+\S*\d|\s-u\s+\S+:\S|\bmysql\w*\b.{0,200}?\s-p\S/i;
+const LOOSE = /(?:password|passwd|pwd|secret)\s+(?:is\s+)?\S*\d|\s-u\s+\S+:\S|\bmysql\w*\b.{0,200}?\s-p\S/i;
 const random = (line: string) => (line.match(/[\w+/=-]{16,}/g) ?? []).some((w) => w.split(/[/_-]/).some((part) => part.length >= 16 && /\d/.test(part) && /[a-z]/i.test(part)));
 const TOO_LONG = 1000; // characters: built or packed code, nothing to read there
 const NEAR = 3; // lines below a name where every value stays hidden: name: "DB_PASSWORD" with value: below it, or a function that returns it
@@ -281,13 +281,15 @@ export function secretLines(all: string[]): boolean[] {
   });
 }
 export const holdsSecret = (line: string) => secretLines([line])[0];
+// Only what looks like the value itself: for a name, a path or an address, where the word "secret" is ordinary.
+export const looksLikeKey = (text: string) => KEY.test(text) || LOOSE.test(text) || random(text);
 // The error of a check, without the values in it; nothing when it is about a secret.
 export const safeError = (why: string): string | undefined => {
   const text = why.replace(/"[^"]*"|`[^`]*`/g, '"…"').replace(/["`].*$/, (rest) => (rest.startsWith('"…"') ? rest : '"…"'));
   return SECRET.test(text) || /\bpass\b/i.test(text) || holdsSecret(text) ? undefined : text.slice(0, 200);
 };
-// A scanner's title can quote the code; then Rigora's own sentence stands there.
-export const titleOf = (i: Issue): string => (/^scanner:(?!gitleaks:|osv:)/.test(i.key) && holdsSecret(i.title) ? explain(i).what : i.title);
+// A title can quote the code or a link; then Rigora's own sentence stands there.
+export const titleOf = (i: Issue): string => (looksLikeKey(i.title) || (/^scanner:(?!gitleaks:|osv:)/.test(i.key) && holdsSecret(i.title)) ? explain(i).what : i.title);
 // Files that are there for keys and passwords.
 export const isEnvFile = (path: string) => path.split(/[\\/]/).some((p) => /^\.env|\.env(?:\.|$)|^\.dev\.vars/i.test(p));
 

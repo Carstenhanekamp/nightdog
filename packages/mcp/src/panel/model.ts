@@ -1,6 +1,7 @@
 import type { TaskCheck } from "@rigora/protocol";
 import { hidesCode } from "../issueText.ts";
 import { promptData } from "../taskPrompt.ts";
+import { KEY_MAX } from "./data.ts";
 import type { IssuePanel, PanelIssue, PanelLine, PanelRow, PanelTask } from "./data.ts";
 
 // What the panel in the chat shows, from what the server sent and what the user did (plan 0077). No DOM here: every state is tested.
@@ -57,27 +58,27 @@ const thenCheck = (e: PanelIssue["text"]): Block[] => (e.check ? [{ title: "Then
 
 export function screen(d: IssuePanel | undefined, ui: Ui, now = Date.now()): Screen {
   if (ui.told && d?.task && JSON.stringify(d.task) !== ui.told.was) ui = { ...ui, told: undefined }; // the agent moved
-  const s: Screen = !d && ui.lost ? { step: 0, rows: [], note: "", buttons: [], free: { title: "Rigora could not read this", lead: "Try again. If it stays like this, look at this message:", pre: ui.lost } } : !d ? { step: 0 as const, loading: true, rows: [], note: "Reading", buttons: [] } : d.folder ? noProject(d) : d.task ? ofTask(d.task) : ui.sent ? waiting(d, ui, now) : ui.step === "plan" ? plan(d, ui) : d.issues.length ? pick(d, ui) : nothing(d);
+  const s: Screen = !d && ui.lost ? { step: 0, rows: [], note: "Rigora could not read this", buttons: [], free: { title: "Rigora could not read this", lead: "Try again. If it stays like this, look at this message:", pre: ui.lost } } : !d ? { step: 0 as const, loading: true, rows: [], note: "Reading", buttons: [] } : d.folder ? noProject(d) : d.task ? ofTask(d.task) : ui.sent ? waiting(d, ui, now) : ui.step === "plan" ? plan(d, ui) : d.issues.length ? pick(d, ui) : nothing(d);
   const open = ui.open === undefined ? s.open : ui.open;
   const has = open && s.rows.some((r) => r.id === open && r.detail);
   return {
     ...s,
     open: has ? open : s.free ? undefined : (s.open ?? s.rows.find((r) => r.detail)?.id),
     ...(ui.told ? { note: "Sent. Your agent has not reported back yet", buttons: s.buttons.map((b) => (b.act === ui.told!.act ? { ...b, off: now - ui.told!.at < PATIENCE } : b)) } : {}),
-    ...(ui.refused ? { open: has ? open : undefined, free: { title: "Your chat didn't take this", lead: "Copy the text and paste it into the chat yourself.", pre: ui.refused }, note: ui.copied ? "Copied" : "", buttons: [{ act: "back" as const, label: "Back", light: true }, { act: "copy" as const, label: "Copy text" }] } : {}),
-    ...(ui.lost ? { note: d ? `Rigora does not answer: ${ui.lost}` : "", buttons: [{ act: "retry" as const, label: "Try again" }] } : {}),
+    ...(ui.refused ? { open: has ? open : undefined, free: { title: "Your chat didn't take this", lead: "Copy the text and paste it into the chat yourself.", pre: ui.refused }, note: ui.copied ? "Copied" : "Not sent", buttons: [{ act: "back" as const, label: "Back", light: true }, { act: "copy" as const, label: "Copy text" }] } : {}),
+    ...(ui.lost ? { note: d ? `Rigora does not answer: ${ui.lost}` : s.note, buttons: [{ act: "retry" as const, label: "Try again" }] } : {}),
     ...(ui.busy ? { buttons: s.buttons.map((b) => ({ ...b, off: true })) } : {}),
   };
 }
 
 function noProject(d: IssuePanel): Screen {
-  return { step: 0, rows: [], note: "", buttons: [{ act: "retry", label: "Try again" }], free: { title: "This folder is not a project", lead: "There is no package.json here. Open your AI tool in the folder of your app and ask again.", pre: d.folder } };
+  return { step: 0, rows: [], note: "No project here", buttons: [{ act: "retry", label: "Try again" }], free: { title: "This folder is not a project", lead: "There is no package.json here. Open your AI tool in the folder of your app and ask again.", pre: d.folder } };
 }
 
 // ---- Pick
 
 const canPick = (i: PanelIssue, ui: Ui) => !i.block || (i.block.why === "you" && ui.did.includes(i.key));
-const TAG = { you: "You first", only: "For you", package: "Own task", task: "In a task" } as const;
+const TAG = { you: "You first", only: "For you", package: "Own task", task: "In a task", name: "In the app" } as const;
 
 function pick(d: IssuePanel, ui: Ui): Screen {
   const rows = d.issues.slice(0, ui.shown).map((i): Row => {
@@ -104,6 +105,7 @@ function pick(d: IssuePanel, ui: Ui): Screen {
           ...(own === "you" ? youDo(e, "You do this first") : own === "only" ? youDo(e) : []),
           ...(own === "package" ? [{ title: "How to fix it", text: "Every package gets a task of its own. Ask your agent for this one in the chat." }] : []),
           ...(own === "task" ? [{ title: "Already picked", text: `Your agent has this in task ${i.block!.task}.` }] : []),
+          ...(own === "name" ? [{ title: "Why you can't pick it here", text: "Its name is too long or may hold a key or password, so it doesn't go to your chat. Open it in the Rigora app." }] : []),
           { title: "How sure is Rigora?", text: e.sure },
         ],
         ...(own === "you" && !free ? { act: { act: "did", label: "I did these steps", arg: i.key } } : own === "task" ? { act: { act: "follow", label: "Follow this task", arg: i.block!.task } } : {}),
@@ -124,7 +126,7 @@ function nothing(d: IssuePanel): Screen {
     return {
       id: `check:${c.label}`,
       name: c.label,
-      icon: ran ? "gone" : c.state === "failed" ? "bad" : "off",
+      icon: ran ? "gone" : "off", // a check that failed found nothing wrong: it did not look
       detail: ran
         ? { title: `${c.label}: nothing found`, lead: "Rigora looked at this and found nothing.", ...(c.note ? { blocks: [{ title: "What it read", text: c.note }] } : {}) }
         : { title: `${c.label}: ${c.state === "part" ? "checked in part" : "not checked"}`, lead: why, blocks: [...(c.note ? [{ title: "Why", text: c.note }] : []), ...(c.missing ? [{ title: "You do this", text: "Open Security in the Rigora app, install the scanner and check again." }] : [])] },
@@ -176,7 +178,7 @@ function waiting(d: IssuePanel, ui: Ui, now: number): Screen {
 
 // One step per issue: only then a number of finished steps says which issue is done.
 const matches = (t: PanelTask) => t.steps === t.rows.length;
-const stop = (t: PanelTask): Button[] => (t.own ? [] : [{ act: "stop", label: "Stop", light: true }]); // the app stops what it started itself
+const stop = (t: PanelTask): Button[] => (t.own || t.state === "plan" ? [] : [{ act: "stop", label: "Stop", light: true }]); // the app stops what it started itself
 const byUser = (t: PanelTask) => t.state === "stopped" || !!t.note?.startsWith("you stopped");
 const working = (t: PanelTask) => ["queue", "run", "check", "plan"].includes(t.state);
 export const follows = (d: IssuePanel | undefined, ui: Ui) => !!d?.scanning || (d?.task ? working(d.task) || !!d.task.checking || !!ui.told : !!ui.sent && !ui.refused);
@@ -197,7 +199,7 @@ function work(t: PanelTask, how: "run" | "checking" | "stopped" | "failed" | "un
   const rows = t.rows.map((r, k): Row => {
     const fin = k < done;
     const mine = one && k === done && (how === "run" || how === "failed") && t.state !== "queue";
-    const icon: Icon = fin ? "done" : mine ? (how === "failed" ? "bad" : "busy") : "wait";
+    const icon: Icon = fin ? "done" : mine ? (how === "failed" ? "bad" : "busy") : how === "stopped" || how === "failed" ? "off" : "wait";
     const sub = fin ? "Done, not checked yet" : how === "stopped" ? "Not reported as done" : how === "failed" ? (mine ? "Not finished" : "Not reported as done") : mine ? "Your agent works on this now" : one ? "Waiting for its turn" : "Not reported as done yet";
     const quote: Block[] = mine && how === "failed" && t.note ? [{ title: "What your agent said", text: t.note, quote: true }] : [];
     return {
@@ -282,7 +284,9 @@ function proof(t: PanelTask): Screen {
   if (t.deploy?.length) rows.push({ id: "deploy", name: "Before it goes live", icon: "ask", detail: { title: "Before it goes live", blocks: [{ title: "Left for you", text: t.deploy }] } });
   rows.push({ id: "site", name: "The site in a browser", icon: "off", detail: { title: "Not checked: the site in a browser", lead: "Rigora doesn't open your site. Open the preview and try the parts that changed.", ...(t.merged ? {} : { blocks: [{ title: "What happens next", text: t.pr ? `Read pull request ${t.pr} and merge it yourself.` : "Read the change and merge it yourself." }] }) } });
   const ready = !t.note && !open && checked.icon !== "bad" && !none;
-  const parts = [gone ? `${gone} gone` : "", open ? `${open} still there` : "", later ? `${later} not checked` : "", !open && !ready ? "not ready" : "", t.fresh ? `${t.fresh} new ${t.fresh === 1 ? "commit" : "commits"} not checked` : ""];
+  const asks = rows.filter((r) => r.icon === "ask");
+  const still = open - asks.filter((r) => r.id !== "deploy").length;
+  const parts = [gone ? `${gone} gone` : "", still ? `${still} still there` : "", asks.length ? `${asks.length} left for you` : "", later ? `${later} not checked` : "", !open && !ready ? "not ready" : "", t.fresh ? `${t.fresh} new ${t.fresh === 1 ? "commit" : "commits"} not checked` : ""];
   return {
     step: 3,
     rows,
@@ -296,14 +300,16 @@ function proof(t: PanelTask): Screen {
 
 export function startText(d: IssuePanel, ui: Ui): string {
   const issues = toStart(d, ui);
-  const did = issues.filter((i) => i.block?.why === "you");
-  return [
+  const did = issues.flatMap((i, n) => (i.block?.why === "you" ? [n + 1] : []));
+  // Every key goes whole and the last lines always; the titles get the room that is left.
+  const write = (title: number) => [
     `The user pressed Start in Rigora's panel, after seeing the plan for ${issues.length === 1 ? "this issue" : `these ${issues.length} issues`} of ${promptData(d.path, 300)}:`,
-    ...issues.map((i, n) => `${n + 1}. ${promptData(i.title, 200)}, key ${promptData(i.key, 300)}`),
-    ...(did.length ? [`The user pressed "I did these steps" for ${did.map((i) => promptData(i.key, 300)).join(", ")}. Never ask for the value of a key or password.`] : []),
+    ...issues.map((i, n) => `${n + 1}. ${promptData(i.title, title)}, key ${promptData(i.key, KEY_MAX)}`),
+    ...(did.length ? [`The user pressed "I did these steps" for ${list(did.map(String))}. Never ask for the value of a key or password.`] : []),
     `Work on a branch of its own. Open one task with rigora_task: these keys in issues and one step per issue, both in this order. rigora_list_issues with these keys gives the plan. Report each step when that issue is done.`,
     "Then commit, call rigora_check with the task, report done, and call rigora_show_issues with the task, so the user sees the proof. The user merges it.",
-  ].join("\n").slice(0, 8000);
+  ].join("\n");
+  return [200, 100, 50, 0].map(write).find((t) => t.length <= 8000)!;
 }
 export const followText = (act: "go-on" | "try" | "check", id: string) =>
   ({

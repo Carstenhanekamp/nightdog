@@ -18,7 +18,7 @@ it("reads, says that a folder is no project, and says what was not checked when 
   expect(screen(undefined, ui())).toMatchObject({ loading: true, note: "Reading" });
   expect(screen(panel({ folder: "/x", issues: [] }), ui())).toMatchObject({ free: { title: "This folder is not a project", pre: "/x" }, buttons: [{ act: "retry" }] });
   const s = screen(panel({ issues: [], total: 0, checks: [{ label: "Code", state: "ran" }, { label: "Packages", state: "never", missing: true }, { label: "Docs", state: "failed" }] }), ui());
-  expect([s.note, s.open, icons(s)]).toEqual(["Nothing found, 2 not checked", "check:Packages", ["gone", "off", "bad"]]);
+  expect([s.note, s.open, icons(s)]).toEqual(["Nothing found, 2 not checked", "check:Packages", ["gone", "off", "off"]]);
   expect(screen(panel({ issues: [], total: 0, scanning: true }), ui()).buttons[0].off).toBe(true);
 });
 
@@ -71,7 +71,7 @@ it("follows the work, and only says which issue is done when each has its own st
 
 it("shows a stopped and a failed task", () => {
   const stopped = screen(task({ state: "stopped", done: 1 }), ui());
-  expect([icons(stopped), stopped.note, acts(stopped), stopped.open]).toEqual([["done", "wait"], "Stopped by you", ["again"], undefined]);
+  expect([icons(stopped), stopped.note, acts(stopped), stopped.open]).toEqual([["done", "off"], "Stopped by you", ["again"], undefined]);
   const failed = screen(task({ state: "failed", done: 1, note: "I cannot do this." }), ui());
   expect([icons(failed), failed.open, acts(failed)]).toEqual([["done", "bad"], pages.key, ["again", "try"]]);
   expect(all(failed)).toContain("I cannot do this.");
@@ -89,6 +89,9 @@ it("gives proof: green only for what is gone", () => {
   const fails = screen(task({ state: "draft", checks: [{ name: "typecheck", ok: false, place: "a.ts:3", why: "error TS1" }, ok[1]], rows: [row(posts, { state: "gone" })], note: "typecheck fails" }), ui());
   expect(fails.rows[1].detail).toMatchObject({ title: "Typecheck fails", place: "a.ts:3", pre: "error TS1" });
   expect([fails.note, fails.open]).toEqual(["1 gone, not ready", "checks"]);
+  // What waits for the user is counted as that, not as a problem that is still there.
+  const mine = screen(task({ state: "draft", checks: ok, deploy: ["Run the migration"], note: "1 of 2", rows: [row(posts, { state: "gone" }), { ...row(pages, { state: "open" }), key: "memory:0001.md" }] }), ui());
+  expect(mine.note).toBe("1 gone, 2 left for you");
   const none = screen(task({ state: "draft", checks: [], note: "The branch did not start from main." }), ui());
   expect([icons(none), none.note, acts(none)]).toEqual([["off", "off", "off", "off"], "Not checked", ["go-on"]]);
   expect(all(none)).not.toContain('"gone"');
@@ -114,6 +117,12 @@ it("sends keys and titles as quoted data, below the limit of the chat", () => {
   const full = startText(panel({ issues: long }), ui({ picked: long.map((i) => i.key) }));
   expect(full.length).toBeLessThan(8000);
   expect(full).toContain("The user merges it.");
+  // The longest keys that can be picked, with titles full of quotes: every key whole, and the last line stays.
+  const deep = Array.from({ length: MAX_PICKS }, (_, n) => ({ ...posts, title: '"'.repeat(200), key: `docs:${n}:${"a".repeat(580)}` }));
+  const most = startText(panel({ path: '"'.repeat(300), issues: deep }), ui({ picked: deep.map((i) => i.key) }));
+  expect(most.length).toBeLessThanOrEqual(8000);
+  expect(most).toMatch(/The user merges it\.$/);
+  for (const i of deep) expect(most).toContain(i.key);
   expect(startText(panel(), ui({ picked: [leak.key], did: [leak.key] }))).toContain('pressed "I did these steps"');
   for (const act of ["go-on", "try", "check"] as const) expect(followText(act, "t1")).toContain("t1");
 });
