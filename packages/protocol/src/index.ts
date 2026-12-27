@@ -83,17 +83,98 @@ export interface Collection {
 
 export interface IndexedFile {
   path: string;
-  imports: string[];
+  imports: string[]; // import specifiers, also of re-exports (`export { X } from "./X"`, `export * from "./X"`)
   exports: string[];
   components: Component[];
   collections: Collection[];
-  fetches: string[]; // "/api/..." literals passed to fetch
+  fetches: string[]; // "/api/..." URLs passed to fetch; a template part is the segment `*` (`/api/products/*`)
   collectionRefs: string[]; // `collection: "slug"` and `findGlobal({ slug })` (Payload local API)
   client: boolean; // starts with "use client"
-  named: Record<string, string[]>; // per import specifier the names it takes: "default", "*" for a namespace
-  byExport: Record<string, { fetches: string[]; collectionRefs: string[] }>; // data per exported function, when it has any
+  named: Record<string, string[]>; // per import specifier the names it takes: "default", "*" for a namespace or `export *`
+  byExport: Record<string, ExportData>; // per exported function, when it has data or uses imports
   uses: Record<string, PreviewProps>; // per JSX tag name, the first use with only literal props (plan 0018)
   blockTypes?: Record<string, BlockType>; // `const Hero: Block = { … }` per variable name (plan 0061)
+  // Plan 0067 (data paths). Optional so files from older callers still type; parseFile always fills the first three.
+  where?: Record<string, number>; // first line of `import:<spec>`, `fetch:<METHOD> <url>` and `collection:<slug>`, also per export as `<export> fetch:…`
+  requests?: FetchCall[]; // fetch calls whose URL could be read
+  gaps?: { kind: "fetch-url"; line: number; detail: string }[]; // fetch calls whose URL could not be read
+  server?: boolean; // starts with "use server": every export is a server action
+  actions?: string[]; // exported functions with an inline "use server"
+  reexports?: { from: string; name: string; as: string }[]; // `export { name as as } from "from"`; name and as "*" for `export *`
+}
+
+export interface FetchCall {
+  url: string; // as written, a template part as the segment `*`; `${origin}/api/x` is `/api/x`
+  method: string; // from `{ method: "POST" }`, else GET
+  line: number;
+}
+
+// What one exported function reaches, following the declarations of its own file.
+export interface ExportData {
+  fetches: string[];
+  collectionRefs: string[];
+  requests?: string[]; // `<METHOD> <url>` of its fetch calls, also outside /api
+  gaps?: number[]; // lines of its fetch calls whose URL could not be read
+  imports?: Record<string, string[]>; // per import specifier the imported names it uses
+}
+
+// Data paths (plan 0067): how data reaches a page, hop by hop.
+export interface PathHop {
+  kind: "layout" | "import" | "helper" | "fetch" | "action" | "collection";
+  to: string; // the file a layout, import, helper or action hop arrives at; the API route path of a fetch; the collection slug
+  name: string; // component, function or layout name; API route path or `Payload REST: <slug>`; collection slug
+  file: string; // where the hop is written (a layout hop: the layout file)
+  line: number;
+  side: "server" | "client"; // where the code the hop arrives at runs
+  method?: string; // fetch hops
+  crosses?: true; // a fetch or action hop made from the browser to the server
+  inBrowser?: true; // a client-side hop into Payload: runs in the browser, not a crossing
+}
+
+export interface DataPath {
+  route: string; // page (or API route) path the path starts at
+  target: string; // collection slug or API route path
+  hops: PathHop[];
+}
+
+// What the index sees on a page's files but cannot follow.
+export interface PathGap {
+  kind: "fetch-url" | "deep-helper" | "deep-component";
+  file: string;
+  line: number;
+  detail: string; // the URL as read, the helper or the component
+}
+
+// An edge between two nodes of the Structure graph, folded over hidden hops.
+export interface PathEdge {
+  from: string;
+  to: string;
+  crosses: boolean;
+}
+
+// The map of a whole app (plan 0067, part B): pages grouped into sections by their first static URL segment.
+// Edges use the node keys `sec:<label>`, `api:<path>` and `col:<slug>`.
+export interface MapSection {
+  key: string; // `sec:<label>`
+  label: string; // `/products`; the home page and pages without a static segment: `/`
+  pages: string[]; // route paths
+  // This section's own lines: section → API route (the first a page fetches), section → collection (reached without
+  // an API route), and API route → API route and API route → collection for the handlers its pages call, within each
+  // page's 8 hops. Merged over its pages; crosses when any crosses.
+  edges: PathEdge[];
+  // Every API route and collection at the end of those lines, sorted; without the key prefix.
+  reaches: { apis: string[]; collections: string[] };
+}
+
+export interface StructureMap {
+  sections: MapSection[];
+  apis: string[];
+  collections: string[];
+  // Every section's edges (crosses when any crosses), plus the free lines.
+  edges: PathEdge[];
+  // Free lines, owned by no section: one group per handler no page calls, `from` its API route. Lighting walks each
+  // group on its own, as it walks each section.
+  free: { from: string; edges: PathEdge[] }[];
 }
 
 // Structure of a project (plan 0003). Components are referred to by `${file}#${name}`.
@@ -186,6 +267,14 @@ export interface PullRequest {
   ready: boolean; // checks green and mergeable
 }
 
+// A merged pull request, for a branch whose commits were squashed: Git alone cannot see that it was merged.
+export interface MergedPull {
+  number: number;
+  title: string;
+  url: string;
+  at: number; // ms
+}
+
 export interface GitBranch {
   name: string;
   head: string;
@@ -198,6 +287,7 @@ export interface GitBranch {
   behind: number;
   remote?: "only" | "newer"; // the row shows origin's copy: no local branch, or the local one is behind it
   pr?: PullRequest;
+  merged?: MergedPull; // its newest commit was merged through this pull request
   ci?: Ci;
   preview?: string; // address of its newest preview deployment (GitHub deployments)
 }
@@ -210,6 +300,25 @@ export interface GitOverview {
   commits: GitCommit[]; // last 14 days, newest first
   before?: number; // commits in the same number of days before those, for Overzicht's change
   github: { state: "ok" } | { state: "off"; reason: string };
+}
+
+// The three places a change goes through (plan 0068): the user's folder, the default branch on GitHub, and the live site.
+export interface GitPlaces {
+  base: string; // the default branch
+  folder: { branch?: string; head: string; behind: number };
+  main?: { head: string; subject: string; date: number; pull?: number };
+  production?: { sha: string; state: Deployment["state"]; at: number; url?: string; current: boolean }; // current: main's newest commit is live
+}
+
+// What Rigora can check in a project, and whether it did (plan 0068). An empty list of issues says nothing without this.
+export type CheckId = "code" | "osv" | "ci" | "gitleaks" | "semgrep" | "pages" | "domains" | "review";
+export interface CheckRow {
+  id: CheckId;
+  state: "ran" | "part" | "failed" | "never";
+  issues: number; // open ones from this check
+  at?: number; // ms
+  note?: string; // why it failed, did not run or read only a part
+  missing?: boolean; // the scanner is not installed
 }
 
 export interface GitFile {
@@ -229,9 +338,13 @@ export interface Issue {
   area: IssueArea; // the screen it belongs to
   at?: number; // ms, when known
   ignored?: boolean;
+  reason?: string; // why it is ignored, when the user or Rigora said so ("key replaced")
+  ignoredAt?: number; // ms
   package?: { name: string; version: string; fix?: string }; // a known leak: the version it needs at least
-  leaks?: Issue[]; // one package with its leaks as one row (plan 0050); key is the row's own
+  leaks?: Issue[]; // one package with its leaks (plan 0050), or one leaked key with the commits it is in (plan 0068), as one row; key is the row's own
   fix?: string; // what to change, in Rigora's own words (plan 0063); goes into the prompt and the MCP answer
+  detail?: string; // what the scanner or audit said about it
+  records?: DnsRecord[]; // DNS records the user can add; Rigora never does
 }
 
 // Plan 0051: something that runs now. id: the RPC method, or "scan:" and the scanner; page: where the user follows it.
@@ -244,12 +357,37 @@ export interface Activity {
 
 // Plan 0029: a task sent to Claude Code or Codex with "Naar Claude"; the client reports progress through rigora_task.
 // check: Rigora runs the project's checks on the branch; draft: something is open, the user is next (plan 0048).
-export type ClaudeTaskState = "queue" | "run" | "check" | "draft" | "pr" | "done" | "failed" | "stopped";
+// plan: Claude wrote a plan and waits for the user (plan 0068).
+export type ClaudeTaskState = "queue" | "run" | "plan" | "check" | "draft" | "pr" | "done" | "failed" | "stopped";
+// What GitHub says about a task's pull request, for the merge window.
+export interface PullState {
+  number: number;
+  url: string;
+  base: string;
+  state: "OPEN" | "MERGED" | "CLOSED";
+  same: boolean; // its newest commit is the one Rigora checked
+  draft: boolean;
+  conflict: boolean;
+  unsure?: boolean; // GitHub is still working out whether it conflicts
+  ci?: Ci; // none: this repository has no checks on GitHub
+}
+export interface TaskPlan {
+  change: string[]; // what will change
+  same: string[]; // what stays the same
+  files: string[];
+  you: string[]; // what the user must do
+  choices: { question: string; options: string[] }[]; // at most three; the first option is Claude's advice
+}
 export interface TaskCheck {
   name: string; // the script, e.g. "typecheck", or "second review"
   ok: boolean;
   before?: boolean; // it failed before the task too, so it does not hold the PR back
   place?: string; // file:line
+}
+// Whether the problem a task was sent for is still found on its branch. later: only visible after it is live, or not at all.
+export interface TaskProblem {
+  key: string; // Issue.key
+  state: "gone" | "open" | "later";
 }
 export interface ClaudeTask {
   id: string; // "t" + base36, short enough to type
@@ -268,10 +406,20 @@ export interface ClaudeTask {
   deploy?: string[]; // what a person must do before this goes live
   merged?: string; // the merge commit of its pull request (plan 0050)
   behind?: string; // the branch it was merged into, while the user's folder does not have that merge yet
+  mergedAt?: number; // ms
+  mergedBy?: string; // GitHub login
+  commit?: string; // the commit Rigora checked; only this one is merged (decision 0099)
+  fresh?: number; // commits on the pull request that came after that check
+  changed?: string[]; // what changed, in Claude's words
+  problems?: TaskProblem[]; // Rigora's own detection, run again on the branch, and after the merge on what was merged
+  mainAt?: number; // ms, when that was done after the merge
+  planFirst?: boolean; // write a plan and wait (decision 0103)
+  plan?: TaskPlan;
+  ask?: string; // a change the user asked for on the finished work; the next run goes on in the same pull request
+  before?: string; // why the run before this one failed
   created: number; // ms
   updated: number; // ms
 }
-
 
 export type McpProfile = "design" | "build" | "ship";
 export type McpClientId = "claude" | "codex" | "cursor";
@@ -330,18 +478,32 @@ export interface Memory {
 }
 
 // Database (3.2): the data model from Payload and Prisma, read only.
+// A row level security policy of a Supabase table, as the migrations leave it (plan 0072).
+export interface Policy {
+  name: string;
+  command: "all" | "select" | "insert" | "update" | "delete";
+  roles: string[]; // "public" is everyone
+  restrictive?: boolean;
+  using?: string; // the conditions as written, on one line
+  check?: string;
+  file: string; // the migration that made or last changed it
+}
+
 export interface DataTable {
   name: string;
-  kind: "collection" | "global" | "model";
-  source: "payload" | "prisma";
+  kind: "collection" | "global" | "model" | "table";
+  source: "payload" | "prisma" | "supabase";
   file: string;
   fields: Field[];
   auth?: boolean; // a Payload auth collection: its rows are accounts, so no sample rows
+  policies?: Policy[]; // Supabase only
+  rls?: boolean; // Supabase only: row level security on or off; absent when a `do` block or an event trigger sets it, which Rigora cannot read
 }
 
 export interface FieldChange {
   field: string;
   change: "only-here" | "only-there" | "type";
+  access?: true; // `field` is a policy, or row level security itself; the same text here and there means only its condition differs
   here?: string; // type here
   there?: string; // type on the other branch
 }
@@ -448,6 +610,18 @@ export interface Finding {
   package?: string; // osv: name@version
   detail?: string;
   fix?: string; // what to change, for example "update to 0.33.5"
+}
+
+// A branch compared with its base (plan 0070, step 6): what the scanners find only on it, and what it no longer has.
+export interface BranchScan {
+  branch: string;
+  base: string;
+  commit: string;
+  ranAt: number;
+  added: Finding[];
+  fixed: Finding[];
+  same: number;
+  errors: { source: SecuritySource; error: string }[];
 }
 
 export interface SourceRun {
@@ -745,6 +919,7 @@ export interface FindabilityReport {
   llms: { found: boolean; linked: number }; // linked: crawled pages llms.txt links to
   bots: FindBot[];
   speed?: FindSpeed | { error: string };
+  total?: number; // pages found, when there are more than were read
   health?: number; // mean SEO score of the indexable pages
   geo?: number;
 }

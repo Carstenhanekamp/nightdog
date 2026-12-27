@@ -1,12 +1,15 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { resolve } from "node:path";
-import { API_KEYS, keyName, liveWeb, readCiLog, readGitOverview, readKeychain } from "@rigora/adapters";
-import { buildIssues, findApps, groupPackages, logDecision, readIgnored, readMemory, readProject, withIgnored, writeJson, type Project } from "@rigora/core";
+import { API_KEYS, baseRef, keyName, liveWeb, readCiLog, readGitOverview, readKeychain } from "@rigora/adapters";
+import { formatBranchScan, readBranchScan, scanBranch } from "./branchScan.ts";
+import { git } from "./verifyTask.ts";
+import { buildIssues, findApps, formatGap, formatMapSection, formatPath, groupKeys, groupPackages, logDecision, readIgnored, readMemory, readProject, withIgnored, writeJson, type Project } from "@rigora/core";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { activeTools, readMcpConfig } from "./tools.ts";
+import { AGENT_WORKFLOW, registerCommands } from "./commands.ts";
 import { formatSecurity, readSecurity, reportFindings, scanSecurity } from "./security.ts";
 import { formatDataModel, readDataModel } from "./datamodel.ts";
 import { contentDraftAnswer, formatContent, formatDoc, formatRecords, readContent, readRecord, readRecords } from "./content.ts";
@@ -17,11 +20,14 @@ import { formatVisitors, readVisitors, readVisitorsConfig } from "./visitors.ts"
 import { formatPackages, readPackages } from "./packages.ts";
 import { kindOf, readSteps, templateOf, TEMPLATES } from "./skills.ts";
 import { formatWorkflow, readWorkflow } from "./workflow.ts";
-import { formatTask, formatTasks, readTasks, reportTask, taskPrompt } from "./tasks.ts";
+import { formatUnchecked, projectChecks } from "./projectChecks.ts";
+import { formatJudged, judge, mainFolder } from "./judge.ts";
+import { isIssueKey } from "./taskPrompt.ts";
+import { addTask, formatTask, formatTasks, readTasks, recordCheck, reportTask, taskPrompt } from "./tasks.ts";
 import { formatDomains, isStale, readDomains, refreshDomains } from "./domains.ts";
 import { bingLine, formatFindability, isFindStale, readFindability, readFindabilityReports, refreshFindability } from "./findability.ts";
 import { cacheDir, ProjectIndex, readPreviews } from "@rigora/index";
-import type { Ci, CiLog, ComponentInfo, GitOverview, IndexSummary, Issue, IssueArea, PreviewStatus, Structure, Who } from "@rigora/protocol";
+import type { Ci, CiLog, ComponentInfo, DataPath, GitOverview, IndexSummary, Issue, IssueArea, PathEdge, PathGap, PreviewStatus, Structure, StructureMap, Who } from "@rigora/protocol";
 import { z } from "zod";
 
 const frameworkLabel = { nextjs: "Next.js", unknown: "Unknown framework" } as const;
@@ -37,10 +43,14 @@ export function formatProjectInfo(p: Project, i: IndexSummary): string {
 }
 
 const PAGE = 50;
+const GAPS = 5; // Not traced lines in one answer (AGENTS.md section 7: short answers)
+// What Rigora cannot follow, at most GAPS lines, then how many more.
+export const gapLines = (gaps: PathGap[]) => [...gaps.slice(0, GAPS).map(formatGap), ...(gaps.length > GAPS ? [`and ${gaps.length - GAPS} more not traced`] : [])];
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-// Without a route: counts and the routes, PAGE at a time. With a route: what it uses or what uses it.
-export function formatStructure(s: Structure, route?: string, cursor = 0): string {
+// Without a route: counts and the routes, PAGE at a time. With a route: what it uses or what uses it, then what
+// Rigora cannot follow on it (plan 0067), only when there is something.
+export function formatStructure(s: Structure, route?: string, cursor = 0, gaps: PathGap[] = []): string {
   const name = (key: string) => {
     const [file, component] = key.split("#");
     return `${component} (${file})`;
@@ -56,11 +66,11 @@ export function formatStructure(s: Structure, route?: string, cursor = 0): strin
     if (globals) counts.push(plural(globals, "global"));
     return [counts.join(" · "), ...lines, ...more].join("\n");
   }
-  const r = s.routes.find((x) => x.path === route && x.kind === "page") ?? s.routes.find((x) => x.path === route);
+  const r = s.routes.find((x) => x.path === route && x.kind === "page") ?? s.routes.find((x) => x.path === route && x.kind === "api");
   if (!r) throw new Error(`No route ${route}. Call without a route for the list.`);
   if (r.kind === "api") {
     const callers = s.components.filter((c) => c.apis.includes(r.path)).map((c) => name(`${c.file}#${c.name}`));
-    return [`${r.path} · api · ${(r.methods ?? []).join(" ")}`, `Collections: ${r.collections.join(", ") || "none"}`, `Fetched by: ${callers.join(", ") || "none"}`].join("\n");
+    return [`${r.path} · api · ${(r.methods ?? []).join(" ")}`, `Collections: ${r.collections.join(", ") || "none"}`, `Fetched by: ${callers.join(", ") || "none"}`, ...gapLines(gaps)].join("\n");
   }
   const apis = r.apis.map((path) => {
     const api = s.routes.find((x) => x.path === path && x.kind === "api");
@@ -72,7 +82,46 @@ export function formatStructure(s: Structure, route?: string, cursor = 0): strin
     `Components: ${r.components.map(name).join(", ") || "none"}`,
     `API: ${apis.join(", ") || "none"}`,
     `Collections: ${r.collections.join(", ") || "none"}`,
+    ...gapLines(gaps),
   ].join("\n");
+}
+
+// Plan 0067: the paths from a route to a collection or API route, one line each (at most 6, the index's limit).
+// No path: one line saying so, then what Rigora cannot follow on the route.
+export function formatPaths(found: { paths: DataPath[]; more: boolean; gaps: PathGap[] }, route: string, to: string, lines = false): string {
+  if (!found.paths.length) return [`No path from ${route} to ${to}.`, ...gapLines(found.gaps)].join("\n");
+  return [...found.paths.map((p) => formatPath(p, { lines })), ...(found.more ? ["More paths exist."] : [])].join("\n");
+}
+
+// Plan 0067: the pages and API routes that reach a collection or API route, each with its shortest path, PAGE at a time.
+export function formatUsedBy(upstream: { route: string; path: DataPath }[], target: string, cursor = 0, lines = false): string {
+  if (!upstream.length) return `No page or API route reaches ${target}.`;
+  const more = cursor + PAGE < upstream.length ? [`More: cursor ${cursor + PAGE}`] : [];
+  return [`${target} · reached from ${plural(upstream.length, "route")}`, ...upstream.slice(cursor, cursor + PAGE).map((u) => formatPath(u.path, { lines })), ...more].join("\n");
+}
+
+// Plan 0067, part B: the map. One line per section (`formatMapSection`, as the app), then each API route's lines
+// (`/api/orders → orders`); sections and API routes PAGE at a time.
+export function formatMap(m: StructureMap, cursor = 0): string {
+  const name = (key: string) => key.slice(key.indexOf(":") + 1);
+  // Per API route: what the handlers pages call reach, then what only handlers no page calls reach.
+  const targets = (edges: PathEdge[], from: string) => new Set(edges.filter((e) => e.from === from).map((e) => e.to));
+  const owned = m.sections.flatMap((s) => s.edges);
+  const apis = [...new Set(m.edges.filter((e) => e.from.startsWith("api:")).map((e) => e.from))].map((from) => {
+    const ownedTo = targets(owned, from);
+    const free = [...targets(m.free.flatMap((g) => g.edges), from)].filter((t) => !ownedTo.has(t));
+    const called = [...targets(m.edges, from)].filter((t) => !free.includes(t));
+    const list = (keys: Iterable<string>) => [...keys].map(name).join(", ");
+    if (!owned.some((e) => e.to === from)) return `${name(from)} (no page calls it) → ${list([...called, ...free])}`;
+    const parts = [...(called.length ? [`${name(from)} → ${list(called)}`] : [name(from)]), ...(free.length ? [`handlers no page calls → ${list(free)}`] : [])];
+    return parts.join("; ");
+  });
+  const items = [...m.sections.map((s) => ({ api: false, line: formatMapSection(s) })), ...apis.map((line) => ({ api: true, line }))];
+  const page = items.slice(cursor, cursor + PAGE);
+  const first = page.findIndex((i) => i.api);
+  const lines = page.flatMap((i, n) => (n === first ? ["API routes:", i.line] : [i.line]));
+  const more = cursor + PAGE < items.length ? [`More: cursor ${cursor + PAGE}`] : [];
+  return [[plural(m.sections.length, "section"), plural(m.apis.length, "API route"), plural(m.collections.length, "collection")].join(" · "), ...lines, ...more].join("\n");
 }
 
 // Reads the project and brings its cached index up to date. No watcher here: each call updates from the cache.
@@ -113,7 +162,7 @@ export async function memoryInstructions(root: string): Promise<string | undefin
   const m = await readMemory(root).catch(() => undefined);
   const always = m?.items.filter((i) => i.load === "always" && (i.kind === "decision" || i.kind === "plan")) ?? [];
   const base = "Rigora knows this project's structure, components, Git and memory. Read decisions and plans with rigora_read_memory; record new decisions with rigora_log_decision.";
-  return [base, ...always.map((i) => `--- ${i.id}\n${m!.texts.get(i.id)}`)].join("\n\n");
+  return [base, AGENT_WORKFLOW, ...always.map((i) => `--- ${i.id}\n${m!.texts.get(i.id)}`)].join("\n\n");
 }
 
 // Without a name: counts and one line per component, PAGE at a time. With a name: its props, use and look-alikes.
@@ -206,7 +255,7 @@ const areaText: Record<IssueArea, string> = { structure: "Structure", components
 
 const FIX = 120; // a fix in full only when one issue is listed; the Send to Claude prompt always has all of it
 // Counts, then one line per issue: severity, title, place, the screen it belongs to.
-export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored = false): string {
+export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored = false, unchecked?: string): string {
   const open = all.filter((i) => !i.ignored);
   const errors = open.filter((i) => i.severity === "error").length;
   const head = `${plural(errors, "error")} · ${plural(open.length - errors, "warning")} · ${all.length - open.length} ignored`;
@@ -214,7 +263,7 @@ export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored
   const place = (i: Issue) => [i.place.file && (i.place.line ? `${i.place.file}:${i.place.line}` : i.place.file), i.place.branch, i.place.url].filter(Boolean).join("  ");
   const lines = list.slice(0, PAGE).map((i) => `${i.severity.padEnd(7)}  ${i.title}  ${place(i)}${i.package?.fix ? `  needs at least ${i.package.fix}` : ""}  → ${areaText[i.area]}${i.fix ? `\n         fix: ${list.length === 1 || i.fix.length <= FIX ? i.fix : `${i.fix.slice(0, FIX)}…`}` : ""}`);
   if (list.length > PAGE) lines.push(`… ${list.length - PAGE} more; narrow with severity`);
-  return [head, ...(lines.length ? lines : [ignored ? "Nothing ignored." : "No open issues."])].join("\n");
+  return [head, ...(unchecked ? [unchecked] : []), ...(lines.length ? lines : [ignored ? "Nothing ignored." : unchecked ? "No open issues in what was checked." : "No open issues."])].join("\n");
 }
 
 // cwd: the folder a relative or missing path is read from (the user's project, not this repo).
@@ -230,6 +279,8 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
       return handler(...args);
     });
   }) as unknown as McpServer["registerTool"];
+
+  registerCommands(server, cwd, active);
 
   register(
     "rigora_project_info",
@@ -250,16 +301,32 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_get_structure",
     {
       description:
-        "Structure of a Next.js app: without a route, the counts and the list of page and API routes; with a route, its layouts, the components it renders, the API routes and Payload collections it reaches (for an API route: its collections and which components fetch it).",
+        "Structure of a Next.js app: without a route, the counts and the list of page and API routes; with a route, its layouts, the components it renders, the API routes and Payload collections it reaches (for an API route: its collections and which components fetch it), and what Rigora cannot trace. With route and to: how data flows from the page to a collection or API route, hop by hop (→ a hop, ⇢ browser to server). With collection alone: every page and API route that reaches it. With map alone: the whole app as sections (pages by first URL segment), one line each with the API routes and collections it reaches, then each API route's lines.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         route: z.string().optional().describe('Route path, for example "/products/[slug]" or "/api/orders"'),
-        cursor: z.number().int().min(0).optional().describe("Where the route list continues, from a previous answer"),
+        to: z.string().optional().describe('With route: a collection slug or API route, for example "orders" or "/api/orders"; gives the data paths'),
+        collection: z.string().optional().describe("Without route: a collection slug or API route; gives the pages and API routes that reach it"),
+        lines: z.boolean().optional().describe("Only with to or collection: file:line after each hop"),
+        map: z.boolean().optional().describe("Alone: the map of the whole app, one line per section"),
+        cursor: z.number().int().min(0).optional().describe("Where the route list, the collection list or the map continues, from a previous answer"),
       },
     },
-    async ({ path, route, cursor }) => {
+    async ({ path, route, to, collection, lines, map, cursor }) => {
       try {
-        return text(await withIndex(cwd, path, (_project, index) => formatStructure(index.structure(), route, cursor)));
+        if (map && (route || collection)) throw new Error("Give map alone, without route or collection.");
+        if (to && !route) throw new Error("to needs a route.");
+        if (collection && route) throw new Error("Give collection alone, or route with to.");
+        return text(
+          await withIndex(cwd, path, (_project, index) => {
+            if (map) return formatMap(index.map(), cursor);
+            if (collection) return formatUsedBy(index.paths({ collection }).upstream, collection, cursor, lines);
+            const s = index.structure();
+            if (!route) return formatStructure(s, undefined, cursor);
+            if (!s.routes.some((r) => r.path === route && r.kind !== "layout")) throw new Error(`No route ${route}. Call without a route for the list.`);
+            return to ? formatPaths(index.paths({ route, target: to }), route, to, lines) : formatStructure(s, route, cursor, index.gaps(route));
+          }),
+        );
       } catch (error) {
         return failure(error);
       }
@@ -291,7 +358,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_list_issues",
     {
       description:
-        "Everything in the project that needs attention, in one list: failing CI, components that copy another, domain problems, decisions without a reason, Payload config risks (open write access, a secret in the code, uploads without alt text, no drafts), and more as checks are added. Errors first. Ignored issues are left out unless asked for.",
+        "Everything in the project that needs attention, in one list: failing CI, components that copy another, domain problems, decisions without a reason, Payload config risks (open write access, a secret in the code, uploads without alt text, no drafts), and more as checks are added. Errors first, the most urgent on top. Names the checks that did not run, because an empty list says nothing about those. Ignored issues are left out unless asked for.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         severity: z.enum(["error", "warning"]).optional().describe("Only errors or only warnings"),
@@ -300,12 +367,13 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     },
     async ({ path, severity, ignored }) => {
       try {
-        const [project, components, payload] = await withIndex(cwd, path, (project, index) => [project, index.componentInfo(), index.payloadIssues()] as const); // the index closes when this returns
+        const [project, components, payload, indexedAt] = await withIndex(cwd, path, (project, index) => [project, index.componentInfo(), index.payloadIssues(), index.indexedAt] as const); // the index closes when this returns
         const overview = await readGit(project.path).catch(() => undefined);
-        const domains = (await readDomains(project.path)).checks;
-        const findings = (await readSecurity(project.path)).runs.flatMap((r) => r.findings);
-        const findability = await readFindabilityReports(project.path);
-        return text(formatIssues(groupPackages(withIgnored(buildIssues(components, overview, domains, findings, findability, await readMemory(project.path), await payload), await readIgnored(project.path))), severity, ignored));
+        const domains = await readDomains(project.path);
+        const security = await readSecurity(project.path);
+        const reports = await readFindabilityReports(project.path);
+        const issues = groupKeys(groupPackages(withIgnored(buildIssues(components, overview, domains.checks, security.runs.flatMap((r) => r.findings), reports, await readMemory(project.path), await payload), await readIgnored(project.path))));
+        return text(formatIssues(issues, severity, ignored, ignored ? undefined : formatUnchecked(projectChecks({ project, indexedAt, git: overview, security, domains, reports, issues }))));
       } catch (error) {
         return failure(error);
       }
@@ -385,10 +453,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_get_db_schema",
     {
       description:
-        "The app's data model, read only, from Payload collections and Prisma schemas: without a table, one line per table with its field count and relations; with a table, its fields with type and rules (relation, options, unique, required). With compare, the differences with that branch (fields or tables only on one side, changed types), for checking a migration.",
+        "The app's data model, read only, from Payload collections, Prisma schemas and Supabase migrations: without a table, one line per table with its field count and relations; with a table, its fields with type and rules (relation, options, unique, required) and, for Supabase, its row level security policies. With compare, the differences with that branch (fields, tables or policies only on one side, changed types or conditions), for checking a migration.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
-        table: z.string().optional().describe('Collection slug or Prisma model, for example "orders"'),
+        table: z.string().optional().describe('Collection slug, Prisma model or Supabase table, for example "orders"'),
         compare: z.string().optional().describe('Branch to compare with, for example "staging" or "main"'),
       },
     },
@@ -565,10 +633,12 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_task",
     {
       description:
-        'Tasks the user sent from Rigora with "Send to Claude". Without task: the open tasks, one line each. With task only: its full prompt. Report progress on the task you work on: start with steps (your plan, short), step with the number of finished steps, done (with pr URL or number and branch) or failed with the reason. If the answer says the task was stopped, stop working on it.',
+        'Tasks in Rigora, where the user follows your work. open: start a task of your own for what the user asked, with issues and steps; the answer gives its id. Without task: the open tasks, one line each. With task only: its full prompt. Report progress on the task you work on: step with the number of finished steps, done (with pr URL or number, branch and changed) or failed with the reason. Call rigora_check before done. If the answer says the task was stopped, stop working on it.',
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         task: z.string().optional().describe('Task id, for example "t3k9x"'),
+        open: z.string().max(200).optional().describe("Open a new task with this short title, for the work the user asked you to do"),
+        issues: z.array(z.string().max(300)).max(50).optional().describe("With open: the issue keys from rigora_list_issues this task solves"),
         start: z.boolean().optional().describe("You start the task"),
         steps: z.array(z.string().max(80)).max(8).optional().describe("Your steps, a few words each"),
         step: z.number().int().min(0).optional().describe("How many steps are finished"),
@@ -576,12 +646,23 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         pr: z.string().max(200).optional().describe("Pull request URL or number"),
         branch: z.string().max(200).optional().describe("Branch you work on"),
         failed: z.string().max(200).optional().describe("The task failed: why, in one line"),
+        changed: z.array(z.string().max(300)).max(8).optional().describe("With done: what is different now, what stays the same and why this way, in short sentences for someone who does not read code"),
         deploy: z.array(z.string().max(300)).max(8).optional().describe("With done: what a person must do before this goes live, such as a migration, file rights or a new environment variable. One line each"),
       },
     },
-    async ({ path, task, ...report }) => {
+    async ({ path, task, open, issues, ...report }) => {
       try {
-        const project = await readProject(resolve(cwd, path ?? "."));
+        // From a worktree too: tasks belong to the project's main folder, as for rigora_check.
+        const folder = resolve(cwd, path ?? ".");
+        const project = await readProject(await mainFolder(folder).catch(() => folder));
+        const client = server.server.getClientVersion()?.name || "MCP client";
+        if (open !== undefined) {
+          if (task) throw new Error("open makes a new task; leave out task");
+          const keys = (issues ?? []).filter(isIssueKey);
+          const made = await addTask(project.path, open, keys.length ? `${open}\n\nIssues: ${keys.join(", ")}` : open, keys);
+          const { task: t } = await reportTask(project.path, made.id, { ...report, start: true }, client);
+          return text(`${formatTask(t)}\nUse task "${t.id}" for steps, rigora_check and done.`);
+        }
         if (!task) return text(formatTasks(await readTasks(project.path)));
         const updates = Object.values(report).some((v) => v !== undefined);
         if (!updates) {
@@ -589,10 +670,37 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
           if (!found) throw new Error(`No task ${task}. Without task, rigora_task lists the open tasks.`);
           return text(`${formatTask(found)}${found.deploy?.length ? `\nBefore the deploy: ${found.deploy.join("; ")}` : ""}\n\n${taskPrompt(found)}`);
         }
-        const { task: t, closed } = await reportTask(project.path, task, report, server.server.getClientVersion()?.name);
+        const { task: t, closed } = await reportTask(project.path, task, report, client);
         if (closed === "stopped") return text(`${t.id} was stopped by the user. Stop working on it and say so.`);
-        if (closed === "finished") return text(`${formatTask(t)}\nThis task is finished; nothing changed. The user sends a new task for more work.`);
+        if (closed === "finished") return text(`${formatTask(t)}\nThis task is finished; nothing changed. For more work, open a new task.`);
         return text(formatTask(t));
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  register(
+    "rigora_check",
+    {
+      description:
+        "Rigora checks your work before you call it done: install, lint, typecheck, tests and build on your last commit, compared with the branch your pull request goes into, and whether the issues you fixed are gone. Commit first. It stops instead of passing when the work cannot be judged, for example a branch that did not start from its base. Takes minutes. With task, the result shows on that task in Rigora.",
+      inputSchema: {
+        path: z.string().optional().describe("The folder you work in; defaults to the current folder"),
+        task: z.string().optional().describe("Task id from rigora_task, to show the result there"),
+        issues: z.array(z.string().max(300)).max(50).optional().describe("Issue keys from rigora_list_issues that this work fixes; defaults to the task's"),
+        large: z.boolean().optional().describe("The user wants a change of more than 300 files"),
+      },
+    },
+    async ({ path, task, issues, large }) => {
+      try {
+        const folder = resolve(cwd, path ?? ".");
+        const root = await mainFolder(folder);
+        const known = task ? (await readTasks(root)).find((t) => t.id === task) : undefined;
+        if (task && !known) throw new Error(`No task ${task}. Without task, rigora_task lists the open tasks.`);
+        const judged = await judge(folder, { issues: [...new Set([...(known?.issues ?? []), ...(issues ?? [])])], large });
+        if (known) await recordCheck(root, known.id, judged);
+        return text(formatJudged(judged));
       } catch (error) {
         return failure(error);
       }
@@ -603,16 +711,22 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "rigora_list_security_issues",
     {
       description:
-        "Security findings of the project: leaked secrets in the Git history (Gitleaks), vulnerable dependencies (OSV-Scanner), code issues (Semgrep CE) and what AI audits reported. Counts per severity, then one line per open finding, worst first. scan runs the installed scanners again first (can take minutes).",
+        "Security findings of the project: leaked secrets in the Git history (Gitleaks), vulnerable dependencies (OSV-Scanner), code issues (Semgrep CE) and what AI audits reported. Counts per severity, then one line per open finding, worst first. scan runs the installed scanners again first (can take minutes). branch: what is new and what is fixed on that branch compared with the base branch, from clean copies of both (scans when the branch has a newer commit, or with scan).",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         scan: z.boolean().optional().describe("Run the installed scanners again first"),
         all: z.boolean().optional().describe("Also list findings ignored as false positives"),
+        branch: z.string().max(200).optional().describe("A branch to compare with the base branch"),
       },
     },
-    async ({ path, scan, all }) => {
+    async ({ path, scan, all, branch }) => {
       try {
         const project = await readProject(resolve(cwd, path ?? "."));
+        if (branch) {
+          const last = await readBranchScan(project.path, branch);
+          const tip = await git(project.path, ["rev-parse", "--verify", "--quiet", `${await baseRef(project.path, branch)}^{commit}`]).then((r) => r.stdout.trim(), () => "");
+          return text(formatBranchScan(!scan && last && last.commit === tip ? last : await scanBranch(project.path, branch)));
+        }
         const overview = scan ? await scanSecurity(project.path) : await readSecurity(project.path);
         return text(formatSecurity(overview, new Set((await readIgnored(project.path)).map((i) => i.key)), all));
       } catch (error) {
@@ -770,7 +884,7 @@ function recordCall(client: string, tool: string) {
 }
 
 export { claudeState, connectClient, loginClaude, mcpTools, readMcpOverview, readMcpTools } from "./clients.ts";
-export { AUDITS, formatSecurity, leaksOutdated, onScan, placeOf, readSecurity, reportFindings, scanAgain, scanLeaks, scanSecurity, SEVERITIES, sourceName } from "./security.ts";
+export { AUDITS, formatSecurity, leaksOutdated, onScan, placeOf, readSecurity, reportFindings, scanAgain, scanLeaks, scanOne, scanSecurity, SEVERITIES, sourceName } from "./security.ts";
 export { formatDataModel, readDataModel } from "./datamodel.ts";
 export { contentTargets, findLive, linkLive } from "./payloadPlaces.ts";
 export { deleteRecord, duplicateRecord, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "./content.ts";
@@ -786,7 +900,12 @@ export { formatDomains, isStale, readDomains, refreshDomains, setDomain } from "
 export { aiUsed } from "./aiUsage.ts";
 export { bingLine, cleanQuestions, cleanSites, currentReport, formatFindability, isFindStale, MAX_QUESTIONS, MAX_SITES, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, sitesOf, sourcesOf, testAi } from "./findability.ts";
 export { addRecipe, formatPackages, installRecipe, projectRecipes, readPackages, RECIPES, retryExec } from "./packages.ts";
-export { addTask, formatTasks, readTasks, reportTask, retryTask, shownTasks, stopTask, taskPrompt } from "./tasks.ts";
+export { startPackageFix } from "./packageFix.ts";
+export { readBranchScan, scanBranch } from "./branchScan.ts";
+export { addTask, formatTasks, readTasks, reportTask, shownTasks, stopTask, taskPrompt } from "./tasks.ts";
+export { mergeTask, readPull } from "./mergeTask.ts";
+export { checkMerges } from "./checkMerged.ts";
+export { readLive, readPlaces } from "./places.ts";
+export { projectChecks } from "./projectChecks.ts";
 export { syncPulls } from "./mergedTasks.ts";
-export { checkTask, killAllTasks, killTask, onTaskEnd, pickUpTasks, readTaskLog, setRunOptions, startTask, taskFolder } from "./runTask.ts";
 export { readMcpConfig, setDefaultProfile, setTool, updateMcpConfig, writeMcpConfig, PROFILES } from "./tools.ts";

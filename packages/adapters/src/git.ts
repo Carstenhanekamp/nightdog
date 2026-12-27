@@ -1,6 +1,6 @@
 import type { GitBranch, GitCommit, GitFile, Who } from "@rigora/protocol";
 import { execFile } from "node:child_process";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -21,6 +21,24 @@ export function whoOf(email: string, message: string, me?: string): Who {
   if (/co-authored-by:\s*claude/i.test(message) || /generated with \[?claude code/i.test(message)) return "claude";
   return me && email.toLowerCase() === me.toLowerCase() ? "you" : "other";
 }
+
+// The branch work starts from (plan 0070). The local origin/HEAD is set at clone time and stays when the default on GitHub
+// changes, so the remote is asked, at most every 10 minutes. A project can name it in .rigora/config.json: "base".
+const heads = new Map<string, { at: number; name: Promise<string | undefined> }>();
+export function remoteDefault(root: string): Promise<string | undefined> {
+  const hit = heads.get(root);
+  if (hit && Date.now() - hit.at < 600_000) return hit.name;
+  const name = git(root, ["ls-remote", "--symref", "origin", "HEAD"], 10_000).then((out) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(out)?.[1], () => undefined);
+  heads.set(root, { at: Date.now(), name });
+  return name;
+}
+// GitHub's copy of a branch when there is one: the local one is often behind after a merge there, or missing.
+export const baseRef = async (root: string, name: string) => ((await ok(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`])) ? `origin/${name}` : name);
+const configuredBase = (root: string) =>
+  readFile(join(root, ".rigora", "config.json"), "utf8").then((t) => {
+    const base = JSON.parse(t).base;
+    return typeof base === "string" ? base : undefined;
+  }, () => undefined);
 
 export interface GitLocal {
   defaultBranch: string;
@@ -51,10 +69,12 @@ export async function readGit(root: string, days = 14): Promise<GitLocal | undef
   if (refs.length === 0) return undefined; // no commits yet
   const remoteHead = (await ok(root, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]))?.replace(/^origin\//, "");
   const names = refs.map((r) => r.name);
-  const defaultBranch = [remoteHead, "main", "master", current].find((n): n is string => !!n && names.includes(n)) ?? names[0];
+  const remotes = (await read("refs/remotes/origin")).filter((r) => r.name !== "HEAD");
+  const known = (n?: string): n is string => !!n && (names.includes(n) || remotes.some((r) => r.name === n));
+  const defaultBranch = [await configuredBase(root), await remoteDefault(root), remoteHead, "main", "master", current].find(known) ?? names[0];
   // Branches on origin: new ones join as "only", and a local branch that is behind its origin copy shows that copy.
-  // The default branch is compared with origin's copy below, as before.
-  for (const r of (await read("refs/remotes/origin")).filter((r) => r.name !== "HEAD" && r.name !== defaultBranch)) {
+  // The default branch is compared with origin's copy below, as before; it joins here only when it is not local.
+  for (const r of remotes.filter((r) => r.name !== defaultBranch || !names.includes(r.name))) {
     const mine = refs.find((l) => l.name === r.name);
     if (!mine) refs.push({ ...r, remote: "only" });
     // The checked-out branch stays local: checks run on the working tree and are stored under this head.
@@ -157,6 +177,26 @@ export async function readCommitFiles(root: string, hash: string): Promise<GitFi
     });
 }
 
+// What a branch changes since it left `base` (plan 0068): its files, and the diff as the Fix page shows it.
+export async function readBranchDiff(root: string, base: string, head: string): Promise<{ files: GitFile[]; text: string; cut: number }> {
+  const commit = async (ref: string) => {
+    const hash = ref.startsWith("-") ? undefined : await ok(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+    if (!hash) throw new Error("The branch of this work is not on this computer any more. See the pull request on GitHub.");
+    return hash;
+  };
+  const [from, to] = [await commit(base), await commit(head)];
+  const fork = (await ok(root, ["merge-base", from, to])) ?? from;
+  const diff = (...args: string[]) => git(root, ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames", ...args, fork, to]);
+  const files = (await diff("--numstat")).split("\n").filter(Boolean).map((line) => {
+    const [added, removed, ...path] = line.split("\t");
+    return { path: path.join("\t"), added: added === "-" ? -1 : Number(added), removed: removed === "-" ? -1 : Number(removed) };
+  });
+  const raw = await diff("--patch").catch((e: Error & { code?: string }) => {
+    throw e.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? new Error("Diff too large to show") : e;
+  });
+  return { files, ...cutDiff(raw) };
+}
+
 // Bekijk diff: one commit as `git show` prints it, the stat and then the patch against its first parent.
 export async function readCommitDiff(root: string, hash: string): Promise<{ text: string; cut: number }> {
   if (!/^[0-9a-f]{7,40}$/i.test(hash)) throw new Error(`Not a commit: ${hash}`);
@@ -198,6 +238,33 @@ export async function fetchRemote(root: string, timeout = 60_000): Promise<void>
   await git(root, ["fetch", "--prune"], timeout).catch((e) => {
     throw e?.killed ? new Error("Fetching took too long") : e; // execFile's timeout kills git and says only "Command failed"
   });
+}
+
+// How far the user's folder is from the default branch on GitHub, as last fetched.
+export async function readFolder(root: string, base: string): Promise<{ branch?: string; head: string; behind: number } | undefined> {
+  const head = await ok(root, ["rev-parse", "HEAD"]);
+  if (!head) return undefined;
+  const branch = (await ok(root, ["branch", "--show-current"])) || undefined;
+  return { branch, head, behind: Number(await ok(root, ["rev-list", "--count", `HEAD..refs/remotes/origin/${base}`])) || 0 };
+}
+
+// Update folder (decision 0100): only adds the commits from GitHub. Anything of the user's own in the way: it stops, says what, and
+// changes nothing. Gives how many commits came in.
+export async function updateFolder(root: string, base: string, fetch = fetchRemote): Promise<number> {
+  const branch = await ok(root, ["branch", "--show-current"]);
+  if (branch !== base) throw new Error(`Your folder is on ${branch ? `branch ${branch}` : "a single commit"}, not on ${base}. Nothing changed. Switch to ${base} first.`);
+  await fetch(root);
+  const remote = `refs/remotes/origin/${base}`;
+  const [ahead, behind] = (await git(root, ["rev-list", "--left-right", "--count", `HEAD...${remote}`])).trim().split(/\s+/).map(Number);
+  if (!behind) return 0;
+  if (ahead) throw new Error(`Your folder has ${ahead} ${ahead === 1 ? "commit" : "commits"} of its own that ${ahead === 1 ? "is" : "are"} not on GitHub. Nothing changed. Put your own work in a pull request first.`);
+  // The user's own changes are left to Git: it refuses when the update touches one of those files, and names it.
+  // --no-autostash: a setting of the user could put them away and bring them back with a conflict. --no-overwrite-ignore: by default Git writes over an ignored file, such as .env.local, without a word.
+  await git(root, ["merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", remote], 60_000).catch((e: Error & { stderr?: string }) => {
+    const files = [...String(e.stderr ?? "").matchAll(/^\t(.+)$/gm)].map((m) => m[1]);
+    throw new Error(files.length ? `Files of your own are in the way: ${files.slice(0, 3).join(", ")}. Nothing changed. Commit or move them first.` : `Git refused: ${String(e.stderr || e.message).trim().split("\n")[0]}`);
+  });
+  return behind;
 }
 
 // When the last fetch reached the remote: the time of .git/FETCH_HEAD (also right in a worktree).
@@ -259,12 +326,15 @@ export async function cloneRepo(input: string, parent: string): Promise<string> 
 // Where Prisma schemas live: schema.prisma in the root, or prisma/ (also prisma/schema/ for multi-file schemas).
 export const prismaPath = /^(schema\.prisma|prisma\/([^/]+|schema\/[^/]+)\.prisma)$/;
 
-// The files the data model comes from, as they are on another branch: Payload configs found with git grep, and Prisma schemas.
+// The migrations the Supabase CLI runs: a version, then a name (plan 0072).
+export const supabasePath = /^supabase\/migrations\/\d+_[^/]*\.sql$/;
+
+// The files the data model comes from, as they are on another branch: Payload configs found with git grep, Prisma schemas and Supabase migrations.
 export async function schemaFilesAt(root: string, ref: string): Promise<{ path: string; text: string }[]> {
   if (ref.startsWith("-") || !(await git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).catch(() => ""))) throw new Error(`Unknown branch: ${ref}`);
   const found = await git(root, ["-c", "core.quotePath=false", "grep", "-l", "-I", "-E", "CollectionConfig|GlobalConfig", ref, "--", "*.ts", "*.tsx", "*.js", "*.mjs"]).catch((e) => (e.code === 1 ? "" : Promise.reject(e)));
   const payload = found.split("\n").filter(Boolean).map((l) => l.slice(ref.length + 1));
-  const prisma = (await git(root, ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", ref])).split("\n").filter((p) => prismaPath.test(p));
-  const paths = [...payload, ...prisma].filter((p) => !p.split("/").some((part) => part === "node_modules" || part.startsWith(".")));
+  const schemas = (await git(root, ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", ref])).split("\n").filter((p) => prismaPath.test(p) || supabasePath.test(p));
+  const paths = [...payload, ...schemas].filter((p) => !p.split("/").some((part) => part === "node_modules" || part.startsWith(".")));
   return Promise.all(paths.map(async (path) => ({ path, text: await git(root, ["show", `${ref}:./${path}`]) }))); // ./: from root, which can be a subfolder of the repository
 }
