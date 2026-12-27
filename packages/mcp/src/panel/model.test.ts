@@ -124,7 +124,7 @@ it("sends keys and titles as quoted data, below the limit of the chat", () => {
   expect(most).toMatch(/The user merges it\.$/);
   for (const i of deep) expect(most).toContain(i.key);
   expect(startText(panel(), ui({ picked: [leak.key], did: [leak.key] }))).toContain('pressed "I did these steps"');
-  for (const act of ["go-on", "try", "check"] as const) expect(followText(act, "t1", "/p")).toMatch(/t1.*"\/p" as path/s);
+  for (const act of ["go-on", "try", "check"] as const) expect(followText(act, "t1", "/p")).toMatch(/t1.*"\/p"\. Give that folder as path/s);
 });
 
 it("says only what is known: a check halfway, a task that waits, one that is merged", () => {

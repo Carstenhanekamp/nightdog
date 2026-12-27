@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { codeMark, explain, holdsSecret, isEnvFile, NOT_SHOWN, safeError, secretLines } from "./issueText.ts";
+import { codeMark, explain, holdsSecret, isEnvFile, looksLikeKey, NOT_SHOWN, safeError, secretLines } from "./issueText.ts";
 import { readLines } from "./readLines.ts";
 
 const issue = (key: string, detail?: string): Issue => ({ key, source: "index", title: key, severity: "error", place: {}, area: "security", detail });
@@ -89,4 +89,10 @@ it("marks the rule that is open, not the one next to it", () => {
   expect(at("payload:open-write:a", "access: { read: () => true, update: () => true }")).toBe("access: { read: () => true, update: () => [true] }");
   expect(at("docs:link:AGENTS.md:gone.md", "See [this](gone.md).")).toBe("See [this]([gone.md]).");
   expect(codeMark({ key: "payload:open-write:a" }, "update: anyone,")).toBeUndefined();
+});
+
+it("sees a key in a name or an address, and leaves ordinary names alone", () => {
+  const key = "example0".repeat(4);
+  for (const t of [`hf_${key}`, `src/${"ghp_" + key}.ts`, `./gone.md#access_token=${key}`, "./x.md?pw=abc", `https://${key}@github.com/x/y`, "https://me:abc@example.com", "AKIA" + "EXAMPLE0EXAMPLE0", "a1B2c3D4e5F6g7H8i9"]) expect(looksLikeKey(t), t).toBe(true);
+  for (const t of ["dependabot/npm_and_yarn/next-16.0.1", "components/OAuth2CallbackHandler.tsx", "Web3WalletProvider.tsx", "app/Step1PersonalDetails.tsx", "maps/AsiaPacificMap.tsx", "locales/sk-translations.json", "Basic auth over HTTP", "worktree-agent-a4554da07776805cb", "payload:secret:payload.config.ts", "scanner:osv:package:pnpm-lock.yaml:next@15.0.0", "https://medium.com/@someone/post", "git:ci-failed:main:abcdef1", "Stripe key · 2 commits"]) expect(looksLikeKey(t), t).toBe(false);
 });

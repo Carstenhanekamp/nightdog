@@ -76,7 +76,7 @@ Start sends one message: that the user pressed Start in the panel, the picked is
 - A domain problem has nothing for an agent. It shows the steps for the user and never gets a tick box.
 - A package leak is a task of its own, as in the app. An issue that already has a task shows that. Neither gets a tick box.
 
-**Plan.** `claude`, `you` and *Then Rigora checks it*. Start reads the list again first. When a picked issue is gone, the plan shows that and waits for another click.
+**Plan.** `claude`, `you` and *Then Rigora checks it*. Start reads the list again first. When a picked issue is no longer there, the plan shows that and waits for another click.
 
 **Work.** One step per issue, then one row for the project's checks. A black tick is reported done by the agent, a green tick is checked by Rigora. *Stop* calls `stopTask`.
 
@@ -116,6 +116,10 @@ The board shows examples; these follow from what Rigora really knows.
 - **"Nothing found"** lists the checks Rigora knows (`projectChecks`) and why one did not run. *Check again* also runs the installed scanners, which can take minutes.
 - **A folder without `package.json`** is not refused by Rigora now. Only the panel says so.
 - **Copied text has the issue keys** next to the titles, else the agent has to guess which issue is meant.
+- **"Already gone" became "No longer in the list".** A picked issue can also be missing because it is ignored, or because GitHub did not answer.
+- **Darker orange in light mode**, so the "?" and the dots can be read (the board's orange is 2.5:1).
+- **A scan that failed gets a dashed circle**, not a red cross: it found nothing wrong, it did not look.
+- **An issue whose name may hold a key, or is too long**, shows *In the app* and has no tick box: its key does not go to the chat.
 - **Titles are the real ones** ("Anyone can update and delete posts"), the same as in the app.
 - **Every icon has a text for screen readers**, also the ones for waiting, done and not checked.
 - **Name, logo and folder** stay those of the app now: Rigora and `.rigora/`.

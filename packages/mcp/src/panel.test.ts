@@ -91,7 +91,7 @@ it("keeps a key in a name, an address or a sentence off the screen", async () =>
   const before = (await readTasks(root)).find((t) => t.id === id)!.state;
   expect((await readPanel(root, { task: id, stop: true }, nothing)).task!.state).toBe(before);
   expect(before).not.toBe("run");
-  await reportFindings(root, "security-review", [{ title: "Hardcoded password hunter2secret in a", severity: "high", file: "Posts.ts" }]);
+  await reportFindings(root, "security-review", [{ title: "Hardcoded password hunter2secret in a", severity: "high", file: "Posts.ts" }, { title: "B", severity: "high", rule: "password-hunter2" }]);
   expect(JSON.stringify((await readSecurity(root)).runs.flatMap((r) => r.findings.map((f) => f.key)))).not.toContain("hunter2");
 });
 
@@ -113,8 +113,8 @@ it("finds the task the agent opened after Start, follows it and stops it", async
   const found = await ask({ keys: [KEY], since });
   expect(found).toMatchObject({ list: false, issues: [], task: { id, state: "run", steps: 1, done: 0, rows: [{ title: "Anyone can change posts" }] } });
   // An issue the task names but had no title of does not fall out of the proof.
-  const two = await addTask(root, "Two", "Two.", [KEY, "git:ci-failed:main:abcdef1"], undefined, [{ key: KEY, keys: [KEY], title: "Posts", severity: "error" }]);
-  expect((await ask({ task: two.id })).task!.rows.map((r) => r.key)).toEqual([KEY, "git:ci-failed:main:abcdef1"]);
+  const two = await addTask(root, "Two", "Two.", ["git:ci-failed:main:abcdef1", KEY], undefined, [{ key: KEY, keys: [KEY], title: "Posts", severity: "error" }]);
+  expect((await ask({ task: two.id })).task!.rows.map((r) => r.key)).toEqual(["git:ci-failed:main:abcdef1", KEY]); // in the order of the steps
   // What is later is not gone, and an error with a password stays away.
   await recordCheck(root, id, { open: ["login failed: password=hunter2"], checks: [{ name: "build", ok: true }], problems: [{ key: KEY, state: "later" }] });
   const checked = (await ask({ task: id })).task!;

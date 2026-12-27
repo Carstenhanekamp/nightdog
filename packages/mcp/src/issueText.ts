@@ -231,7 +231,7 @@ export const hidesCode = (i: Pick<Issue, "key" | "title">) => /^(scanner:gitleak
 // The line of an issue can be harmless and the one next to it not, so every line that is shown is looked at by itself too (plan 0077).
 export const NOT_SHOWN = "Not shown here, because this line may hold a secret";
 // A known kind of key, or a password in an address.
-const KEY = /\b(?:[spr]k[-_]|whsec_|gh[oprsu]_|github_pat_|glpat-|npm_|xox[a-z]-|shpat_|re_|SG\.|AKIA|ASIA|AIza|ya29\.|eyJ)[\w-]{8,}|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|:\/\/[^\s/:@'"`]*:[^\s/@'"`]+@|[?&][\w-]*(?:key|sig|token|secret|pass\w*|pwd|auth|code)=\w|\bBasic\s+[\w$]/i;
+const KEY = /\b(?:[spr]k[-_]|whsec_|gh[oprsu]_|github_pat_|glpat-|npm_|hf_|xox[a-z]-|shpat_|re_|SG\.|AKIA|ASIA|AIza|ya29\.|eyJ)[\w-]{8,}|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|:\/\/(?!git@)[^\s/@'"`]+@|[?&#][\w-]*(?:key|sig|token|secret|pass\w*|pwd|pw|auth|code)=\w|\bBasic\s+[\w$]/i;
 // A word for a secret with a value behind it; the short words only as the name of something.
 const NAMED = [/(?:secret|passw|pwd|credential|token|bearer|authorization|hard-?_?coded|(?:api|private|access|service|auth|sign|signing|encrypt|encryption|account|master)[-_ ]?key)/i, /(?:^|[^a-z])(?:pass|pw|passphrase|pin|salt|jwt)["'`]?\s*[:=]/i, /[a-z](?:Pass|Pw|Pin|Salt|Jwt)["'`]?\s*[:=]/];
 // In plain text and commands: "password hunter2", curl -u name:password, mysql -ppassword.
@@ -282,7 +282,11 @@ export function secretLines(all: string[]): boolean[] {
 }
 export const holdsSecret = (line: string) => secretLines([line])[0];
 // Only what looks like the value itself: for a name, a path or an address, where the word "secret" is ordinary.
-export const looksLikeKey = (text: string) => KEY.test(text) || LOOSE.test(text) || random(text);
+// Looser than for a line of code: "npm_and_yarn", "OAuth2CallbackHandler" and the short hash of a branch are ordinary there.
+const KEY_IN_NAME = /\b(?:(?:[spr]k[-_]|re_)(?=[\w-]*\d)|whsec_|gh[oprsu]_|github_pat_|glpat-|npm_(?=[a-z0-9]{20})|hf_|xox[a-z]-|shpat_|SG\.|ya29\.|eyJ)[\w-]{8,}|:\/\/(?!git@)[^\s/@'"`]+@|[?&#][\w-]*(?:key|sig|token|secret|pass\w*|pwd|pw|auth|code)=\w/i;
+const CLOUD_KEY = /\b(?:(?:AKIA|ASIA)[0-9A-Z]{12}|AIza[\w-]{20})/;
+const randomName = (text: string) => (text.match(/[\w+=]{16,}/g) ?? []).some((w) => w.split("_").some((p) => p.length >= 16 && /\d\D+\d/.test(p) && /[a-z]/i.test(p) && !/^[0-9a-f]{16,31}$/.test(p)));
+export const looksLikeKey = (text: string) => KEY_IN_NAME.test(text) || CLOUD_KEY.test(text) || LOOSE.test(text) || randomName(text);
 // The error of a check, without the values in it; nothing when it is about a secret.
 export const safeError = (why: string): string | undefined => {
   const text = why.replace(/"[^"]*"|`[^`]*`/g, '"…"').replace(/["`].*$/, (rest) => (rest.startsWith('"…"') ? rest : '"…"'));

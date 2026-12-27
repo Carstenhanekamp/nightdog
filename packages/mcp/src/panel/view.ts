@@ -40,7 +40,7 @@ const take = (next: IssuePanel | undefined) => {
 };
 async function look(back = false) {
   clearTimeout(timer);
-  if ((follows(data, ui) || (back && data?.task && !ui.busy)) && document.visibilityState === "visible") {
+  if (!ui.busy && (follows(data, ui) || (back && data?.task)) && document.visibilityState === "visible") {
     const scanned = data?.scanning && !data.task && !ui.sent;
     take(await ask(data?.task ? { task: data.task.id, ...(ui.told ? { keys: data.task.rows.map((r) => r.key).slice(0, 100), since: ui.told.at } : {}) } : scanned ? {} : { keys: ui.sent!.keys, since: ui.sent!.at }));
     if (scanned && !data?.scanning) take(await ask({ list: true }));
@@ -58,11 +58,16 @@ document.addEventListener("visibilitychange", () => void look(true));
 // ---- Clicks
 
 // Not every chat answers this. No answer is no refusal: the panel then waits for the task, with the text to copy.
-const send = (text: string): Promise<boolean> =>
-  Promise.race([
-    app.sendMessage({ role: "user", content: [{ type: "text", text }] }).then((r) => !r.isError, () => false),
-    new Promise<true>((r) => setTimeout(() => r(true), 3000)),
-  ]);
+function send(text: string): Promise<boolean> {
+  const answer = app.sendMessage({ role: "user", content: [{ type: "text", text }] });
+  // A refusal that comes later still counts, as long as no task was found.
+  void answer.then((r) => {
+    if (!r.isError || ui.sent?.text !== text || data?.task) return;
+    Object.assign(ui, { sent: undefined, refused: text, open: null });
+    draw();
+  }, () => {});
+  return Promise.race([answer.then((r) => !r.isError, () => false), new Promise<true>((r) => setTimeout(() => r(true), 3000))]);
+}
 async function copy(text: string) {
   // The clipboard is closed to most views, so select the text as a second way.
   const ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
@@ -83,7 +88,13 @@ const reset = async () => {
 
 const acts: Record<Act, (arg?: string) => void | Promise<void>> = {
   plan: () => void Object.assign(ui, { step: "plan", open: ui.open && ui.picked.includes(ui.open) ? ui.open : undefined, gone: [] }),
-  back: () => void Object.assign(ui, { ...(ui.refused ? {} : { step: "pick" }), open: undefined, refused: undefined, copied: undefined }),
+  back: () => {
+    if (!ui.refused) {
+      data = { ...data!, issues: data!.issues.filter((i) => !ui.gone.includes(i.key)) };
+      Object.assign(ui, { step: "pick", picked: ui.picked.filter((k) => !ui.gone.includes(k)), gone: [] });
+    }
+    Object.assign(ui, { open: undefined, refused: undefined, copied: undefined });
+  },
   more: () => void (ui.shown += MORE),
   did: (key) => {
     ui.did.push(key!);

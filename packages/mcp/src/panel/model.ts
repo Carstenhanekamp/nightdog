@@ -182,7 +182,7 @@ const matches = (t: PanelTask) => t.steps === t.rows.length;
 const stop = (t: PanelTask): Button[] => (t.own || !["queue", "run", "check"].includes(t.state) ? [] : [{ act: "stop", label: "Stop", light: true }]); // the app stops what it started itself
 const byUser = (t: PanelTask) => t.state === "stopped" || !!t.note?.startsWith("you stopped");
 const working = (t: PanelTask) => ["queue", "run", "check", "plan"].includes(t.state);
-export const follows = (d: IssuePanel | undefined, ui: Ui) => !!d?.scanning || (d?.task ? working(d.task) || !!d.task.checking || !!ui.told || (!d.task.checks && d.task.state === "done" && d.at - d.task.updated < SOON) : !!ui.sent && !ui.refused);
+export const follows = (d: IssuePanel | undefined, ui: Ui) => !!d?.scanning || (d?.task ? working(d.task) || !!d.task.checking || !!ui.told || (!d.task.checks && ["done", "pr"].includes(d.task.state) && d.at - d.task.updated < SOON) : !!ui.sent && !ui.refused);
 
 function ofTask(t: PanelTask): Screen {
   if (byUser(t) && !t.merged) return work(t, "stopped");
@@ -300,12 +300,13 @@ function proof(t: PanelTask): Screen {
 
 // ---- Messages: sent only after a click. Keys and titles come from the project, so they go as quoted data.
 
+const WHERE = "Give that folder as path to rigora_task, rigora_list_issues and rigora_show_issues, and give rigora_check the folder you work in.";
 export function startText(d: IssuePanel, ui: Ui): string {
   const issues = toStart(d, ui);
   const did = issues.flatMap((i, n) => (i.block?.why === "you" ? [n + 1] : []));
   // Every key goes whole and the last lines always; the titles get the room that is left.
   const write = (title: number) => [
-    `The user pressed Start in Rigora's panel, after seeing the plan for ${issues.length === 1 ? "this issue" : `these ${issues.length} issues`} of ${promptData(d.path, 400)}. Give that folder as path in every Rigora call.`,
+    `The user pressed Start in Rigora's panel, after seeing the plan for ${issues.length === 1 ? "this issue" : `these ${issues.length} issues`} of ${promptData(d.path, 400)}. ${WHERE}`,
     ...issues.map((i, n) => `${n + 1}. ${promptData(i.title, title)}, key ${promptData(i.key, KEY_MAX)}`),
     ...(did.length ? [`The user pressed "I did these steps" for ${list(did.map(String))}. Never ask for the value of a key or password.`] : []),
     `Work on a branch of its own. Open one task with rigora_task: these keys in issues and one step per issue, both in this order. rigora_list_issues with these keys gives the plan. Report each step when that issue is done.`,
@@ -318,4 +319,4 @@ export const followText = (act: "go-on" | "try" | "check", id: string, path: str
     "go-on": `The user pressed "Let your agent go on" in Rigora's panel. Solve what rigora_check found on task ${id}, then call rigora_check again and show the result with rigora_show_issues.`,
     try: `The user pressed "Try again" in Rigora's panel. Rigora task ${id} failed. Read it with rigora_task and open a new task for the same issues, with one step per issue. Call rigora_check before you say it is done, and show the result with rigora_show_issues.`,
     check: `The user pressed "Ask for the check" in Rigora's panel. Call rigora_check on task ${id}, and show the result with rigora_show_issues.`,
-  }[act]} Give ${promptData(path, 400)} as path in every Rigora call.`;
+  }[act]} The project is ${promptData(path, 400)}. ${WHERE}`;

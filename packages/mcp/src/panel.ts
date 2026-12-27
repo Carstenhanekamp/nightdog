@@ -66,7 +66,7 @@ async function read(cwd: string, a: PanelAsk, readList: ReadList): Promise<Issue
 // The task the agent opened after Start: for one of these issues, and not one that was there before.
 function newest(tasks: ClaudeTask[], keys: string[], since: number): ClaudeTask | undefined {
   const wanted = new Set(keys.map(stemOf));
-  return tasks.filter((t) => t.created >= since && [...t.issues, ...(t.about ?? []).map((a) => a.key)].some((k) => wanted.has(stemOf(k)))).sort((a, b) => b.created - a.created)[0];
+  return tasks.filter((t) => t.created >= since && [...t.issues, ...(t.about ?? []).map((a) => a.key)].some((k) => wanted.has(stemOf(nameOf(k))))).sort((a, b) => b.created - a.created)[0];
 }
 
 // A key that holds a secret, or is too long for a message, gets a name of its own: the issue is shown but cannot be picked here.
@@ -104,7 +104,8 @@ async function lines(root: string, i: Issue): Promise<PanelLine[] | undefined> {
 function taskOf(t: ClaudeTask, now: number): PanelTask {
   // What the task has no title of stands there by its key: opened by the app or an older version, or gone from the list when the agent opened it.
   const known = new Set((t.about ?? []).flatMap((i) => i.keys));
-  const about: TaskIssue[] = [...(t.about ?? []), ...t.issues.filter((k) => !known.has(k)).map((k): TaskIssue => ({ key: k, keys: [k], title: k, severity: "warning" }))];
+  const at = (i: TaskIssue) => t.issues.findIndex((k) => i.keys.includes(k)); // the order of the steps
+  const about: TaskIssue[] = [...(t.about ?? []), ...t.issues.filter((k) => !known.has(k)).map((k): TaskIssue => ({ key: k, keys: [k], title: k, severity: "warning" }))].sort((a, b) => at(a) - at(b));
   const result = new Map(outcomesOf(t.problems ?? [], about).map((o) => [o.key, o]));
   return {
     id: t.id,
@@ -119,7 +120,7 @@ function taskOf(t: ClaudeTask, now: number): PanelTask {
       return { key: nameOf(a.key), title: cut(titleOf(issue), 200), severity: a.severity, text: explain(issue), ...(o ? { state: o.state } : {}), ...(o?.diff ? { diff: o.diff } : {}) };
     }),
     ...(t.note ? { note: safe(t.note) } : {}),
-    ...(t.pr ? { pr: cut(t.pr, 200) } : {}),
+    ...(t.pr ? { pr: safe(t.pr) } : {}),
     ...(t.checks ? { checks: t.checks.map((c) => ({ ...c, name: cut(c.name, 60) })) } : {}),
     ...(t.checking && now - t.checking < CHECK_MAX ? { checking: true } : {}),
     ...(t.deploy?.length ? { deploy: secretLines(t.deploy.map((d) => cut(d))).map((secret, n) => (secret ? NOT_SHOWN : cut(t.deploy![n]))) } : {}),
