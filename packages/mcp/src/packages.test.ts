@@ -150,6 +150,18 @@ it("checks recipes and their paths", async () => {
   await expect(readPackages(mkdtempSync(join(tmpdir(), "rigora-pkg-")))).rejects.toThrow("No package.json");
 });
 
+it("fills in the GoatCounter address and the domains that count", async () => {
+  const root = project();
+  const component = async () => (await readPackages(root)).recipes.find((r) => r.id === "goatcounter")!.detail.files[0].text;
+  expect(await component()).toContain('const ADDRESS: string = "";\n');
+  mkdirSync(join(root, ".rigora"), { recursive: true });
+  const domains = ["shop.example", "other.example"];
+  writeFileSync(join(root, ".rigora", "config.json"), JSON.stringify({ visitors: { provider: "goatcounter", url: 'https://shop.goatcounter.com/";alert(1)//' }, domains }));
+  const text = await component();
+  expect(text).toContain('const ADDRESS: string = "https://shop.goatcounter.com/\\";alert(1)//";\n'); // a config from the repository stays a string
+  expect(text).toContain('const HOSTS: string[] = ["shop.example","other.example"];\n');
+});
+
 const own = (root: string, name: string, recipe: unknown) => {
   mkdirSync(join(root, ".rigora", "recipes"), { recursive: true });
   writeFileSync(join(root, ".rigora", "recipes", name), typeof recipe === "string" ? recipe : JSON.stringify(recipe));

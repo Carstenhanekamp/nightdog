@@ -6,7 +6,7 @@ import { createDraft, listMedia, readBlog, readChoices, readMedia, readPost, rea
 import { contentTargets, deleteRecord, duplicateRecord, findLive, linkLive, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "@rigora/mcp";
 import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "@rigora/mcp";
 import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, testAi } from "@rigora/mcp";
-import { connectVisitors, disconnectVisitors, readVisitors } from "@rigora/mcp";
+import { connectVisitors, disconnectVisitors, readVisitorDetails, readVisitors, readVisitorsSite } from "@rigora/mcp";
 import { addRecipe, installRecipe, readPackages, retryExec } from "@rigora/mcp";
 import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
 import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, syncAgents, updateMcpConfig } from "@rigora/mcp";
@@ -696,6 +696,8 @@ const methods: Record<string, Handler> = {
   },
   // Visitors (plan 0021): the key comes from the app's keychain with each call and is never kept here.
   "visitors.get": async (params) => (root ? readVisitors(root, layouts(), typeof params?.key === "string" ? params.key : undefined, params?.days) : null),
+  "visitors.details": async (params) => readVisitorDetails(projectRoot(), String(params?.key ?? ""), params?.days),
+  "visitors.site": async () => readVisitorsSite(projectRoot()),
   "visitors.connect": async (params) => connectVisitors(projectRoot(), layouts(), params ?? {}, params?.days),
   "visitors.disconnect": async () => {
     const dir = projectRoot();

@@ -1,4 +1,4 @@
-import type { AnalyticsScript, VisitorCount, VisitorsConfig, VisitorStats } from "@rigora/protocol";
+import type { AnalyticsScript, VisitorCount, VisitorDetails, VisitorsConfig, VisitorStats } from "@rigora/protocol";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,12 +11,14 @@ export const keyName = (c: VisitorsConfig) => `${c.provider ?? "rybbit"}:${c.url
 
 // GET with the key; answers the parsed JSON or throws a message for the screen.
 export type StatsGet = (url: string, key: string) => Promise<unknown>;
-const liveGet = (service: string): StatsGet => async (url, key) => {
+const liveGet = (service: string, turn?: () => Promise<unknown>): StatsGet => async (url, key) => {
   // No redirects: the key must only go to the address the user typed.
-  const ask = () =>
-    fetch(url, { headers: { authorization: `Bearer ${key}` }, redirect: "manual", signal: AbortSignal.timeout(10_000) }).catch((e: Error) => {
+  const ask = async () => {
+    await turn?.();
+    return fetch(url, { headers: { authorization: `Bearer ${key}` }, redirect: "manual", signal: AbortSignal.timeout(10_000) }).catch((e: Error) => {
       throw new Error(e.name === "TimeoutError" || e.name === "AbortError" ? `${service} did not answer in time` : `${service} could not be reached`);
     });
+  };
   let res = await ask();
   if (res.status === 429) {
     // GoatCounter allows 4 requests per second and says after how many seconds to come back: once, and not for long.
@@ -30,12 +32,18 @@ const liveGet = (service: string): StatsGet => async (url, key) => {
   if (res.status === 401) throw new Error(`${service} refused the API key`);
   if (res.status === 403) throw new Error(`${service} refused the API key: it may not read these statistics`);
   if (res.status === 404) throw new Error(`Site not found in ${service}`);
-  if (res.status === 429) throw new Error(`${service} got too many requests; try again in a minute`);
+  if (res.status === 429) throw new Error(`${service} got too many requests; try again later`);
   if (!res.ok) throw new Error(`${service} answered with HTTP ${res.status}`);
   return res.json();
 };
 export const liveRybbit = liveGet("Rybbit");
-export const liveGoatCounter = liveGet("GoatCounter");
+// GoatCounter allows 4 requests per second: the fifth waits until a second after the first.
+const starts: number[] = [];
+export const liveGoatCounter = liveGet("GoatCounter", () => {
+  const at = Math.max(Date.now(), starts.length < 4 ? 0 : starts.shift()! + 1050);
+  starts.push(at);
+  return new Promise((r) => setTimeout(r, at - Date.now()));
+});
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -71,25 +79,53 @@ async function readRybbit(config: VisitorsConfig, key: string, days: number, get
   };
 }
 
+const goatApi = (config: VisitorsConfig, key: string, days: number, get: StatsGet, today: Date) => {
+  const [y, m, d] = [today.getFullYear(), today.getMonth(), today.getDate()];
+  const range = { start: new Date(y, m, d - (days - 1)).toISOString(), end: new Date(y, m, d, 23, 59, 59).toISOString() };
+  return (path: string, extra: Record<string, string> = {}) => get(`${config.url}/api/v0/stats/${path}?${new URLSearchParams({ ...range, ...extra })}`, key);
+};
+
 // GoatCounter's API (https://www.goatcounter.com/help/api). It counts visits: a person counts once on each page they open.
 async function readGoatCounter(config: VisitorsConfig, key: string, days: number, get: StatsGet = liveGoatCounter, today = new Date()): Promise<VisitorStats> {
   const [y, m, d] = [today.getFullYear(), today.getMonth(), today.getDate()];
-  const range = { start: new Date(y, m, d - (days - 1)).toISOString(), end: new Date(y, m, d, 23, 59, 59).toISOString() };
-  const api = (path: string, extra: Record<string, string> = {}) => get(`${config.url}/api/v0/stats/${path}?${new URLSearchParams({ ...range, ...extra })}`, key);
-  const [total, hits, refs] = (await Promise.all([api("total"), api("hits", { limit: "20" }), api("toprefs", { limit: "10" })])) as [
-    { total?: unknown; total_events?: unknown; stats?: { day?: unknown; daily?: unknown }[] } | null,
-    { hits?: { path?: unknown; count?: unknown; event?: unknown }[] } | null,
+  const api = goatApi(config, key, days, get, today);
+  // The same days before, up to this hour: today is not over either.
+  const before = { start: new Date(y, m, d - (2 * days - 1)).toISOString(), end: new Date(y, m, d - days, today.getHours()).toISOString() };
+  type Total = { total?: unknown; total_events?: unknown; stats?: { day?: unknown; daily?: unknown }[] } | null;
+  const [total, hits, refs, old] = (await Promise.all([api("total"), api("hits", { limit: "20" }), api("toprefs", { limit: "10" }), api("total", before)])) as [
+    Total,
+    { hits?: { path?: unknown; count?: unknown; event?: unknown; title?: unknown }[] } | null,
     { stats?: { name?: unknown; count?: unknown }[] } | null,
+    Total,
   ];
+  const visits = (t: Total) => num(t?.total) - num(t?.total_events);
   const byDay = new Map((total?.stats ?? []).map((r) => [String(r.day), num(r.daily)]));
   return {
     days,
-    visitors: num(total?.total) - num(total?.total_events),
+    visitors: visits(total),
+    ...(visits(old) > 0 && { change: Math.round((visits(total) / visits(old) - 1) * 100) }),
     // shortcut: a day includes clicks on tracked links, the API has no count without them per day.
     perDay: lastDays(days, today).map((day) => ({ day, visitors: byDay.get(day) ?? 0 })),
-    pages: (hits?.hits ?? []).filter((h) => !h.event).slice(0, 10).map((h) => ({ value: cleanValue(h.path), count: num(h.count) })),
+    pages: (hits?.hits ?? []).filter((h) => !h.event).slice(0, 10).map((h) => ({ value: cleanValue(h.path), count: num(h.count), ...(h.title ? { title: cleanValue(h.title) } : {}) })),
     sources: (refs?.stats ?? []).map((r) => ({ value: cleanValue(r.name), count: num(r.count) })),
   };
+}
+
+// Five more requests, so the screen asks for them after the key figures. Names it does not know are "".
+const DEVICES: Record<string, string> = { phone: "Phones", tablet: "Tablets", desktop: "Computers", desktophd: "Computers" };
+export async function readDetails(config: VisitorsConfig, key: string, days: number, get: StatsGet = liveGoatCounter, today = new Date()): Promise<VisitorDetails> {
+  const api = goatApi(config, key, days, get, today);
+  const list = async (page: string, nameOf: (r: { id?: unknown; name?: unknown }) => unknown = (r) => r.name): Promise<VisitorCount[]> => {
+    const sums = new Map<string, number>();
+    for (const r of ((await api(page, { limit: "100" })) as { stats?: { id?: unknown; name?: unknown; count?: unknown }[] } | null)?.stats ?? []) {
+      const value = cleanValue(nameOf(r));
+      if (num(r.count) > 0) sums.set(value, (sums.get(value) ?? 0) + num(r.count));
+    }
+    const rows = [...sums].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count);
+    return rows.some((r) => r.value) ? rows : []; // only unknown: GoatCounter does not collect this
+  };
+  const [countries, devices, browsers, systems, languages] = await Promise.all([list("locations"), list("sizes", (r) => DEVICES[String(r.id)] ?? ""), list("browsers"), list("systems"), list("languages")]);
+  return { countries, devices, browsers, systems, languages };
 }
 
 export const readStats = (config: VisitorsConfig, key: string, days: number, get?: StatsGet, today?: Date): Promise<VisitorStats> =>

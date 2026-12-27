@@ -5,7 +5,9 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
+import { domainSites, sitesOf } from "./findability.ts";
 import { oneLine } from "./taskPrompt.ts";
+import { readVisitorsConfig } from "./visitors.ts";
 import { basename, dirname, join, sep } from "node:path";
 import llmsTxt from "../../../recipes/llms-txt.json" with { type: "json" };
 import playwright from "../../../recipes/playwright.json" with { type: "json" };
@@ -145,8 +147,10 @@ const mustBeInside = async (root: string, path: string) => {
 };
 type Pm = PackagesOverview["packageManager"];
 
-// {{src}}, {{name}}, {{routes}} (static pages as a JSON array), {{routeLinks}} (the same as a Markdown list) and {{devCommand}}.
-function varsOf(root: string, pkg: Record<string, any>, routes: Route[], pm: Pm): Record<string, string> {
+// {{src}}, {{name}}, {{routes}} (static pages as a JSON array), {{routeLinks}} (the same as a Markdown list), {{devCommand}},
+// {{goatcounter}} (the connected address as a JSON string, or "") and {{hosts}} (the production domains as a JSON array, without www).
+async function varsOf(root: string, pkg: Record<string, any>, routes: Route[], pm: Pm): Promise<Record<string, string>> {
+  const [visitors, { production }, domains] = await Promise.all([readVisitorsConfig(root), sitesOf(root), domainSites(root)]);
   const pages = [...new Set(routes.filter((r) => r.kind === "page" && !r.path.includes("[")).map((r) => r.path))].sort();
   return {
     src: existsSync(join(root, "src", "app")) ? "src/" : "",
@@ -154,6 +158,8 @@ function varsOf(root: string, pkg: Record<string, any>, routes: Route[], pm: Pm)
     routes: JSON.stringify(pages),
     routeLinks: pages.map((p) => `- [${p}](${p})`).join("\n"),
     devCommand: pm === "npm" || pm === "bun" ? `${pm} run dev` : `${pm} dev`,
+    goatcounter: JSON.stringify(visitors?.provider === "goatcounter" ? visitors.url : ""),
+    hosts: JSON.stringify([...new Set([...(production ? [production] : []), ...domains].map((s) => new URL(s).hostname.replace(/^www\./, "")))]),
   };
 }
 
@@ -191,7 +197,7 @@ export async function readPackages(root: string, routes: Route[] = [], recipes?:
   const pkg = JSON.parse(text);
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
   const pm = packageManager(root) as Pm;
-  const vars = varsOf(root, pkg, routes, pm);
+  const vars = await varsOf(root, pkg, routes, pm);
   const fill = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m);
   const own = recipes ? { recipes: [], refused: [] } : await projectRecipes(root);
   const refused = [...own.refused];

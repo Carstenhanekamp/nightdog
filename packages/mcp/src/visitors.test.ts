@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { connectVisitors, disconnectVisitors, formatVisitors, readVisitors } from "./visitors.ts";
+import { connectVisitors, disconnectVisitors, formatVisitors, readVisitorDetails, readVisitors, readVisitorsSite } from "./visitors.ts";
 
 const fixtures = fileURLToPath(new URL("../../../fixtures/rybbit/", import.meta.url));
 const answer = (name: string) => JSON.parse(readFileSync(join(fixtures, `${name}.json`), "utf8"));
@@ -45,6 +45,28 @@ it("connects GoatCounter without a site ID and answers in visits", async () => {
   await expect(connectVisitors(root, [], input, 7, () => Promise.reject(new Error("GoatCounter refused the API key")))).rejects.toThrow(/refused/);
   expect((await readVisitors(root, [])).config).toBeUndefined();
   expect((await connectVisitors(root, [], input, 7, goat)).config).toEqual({ provider: "goatcounter", url: "https://shop.goatcounter.com" });
-  const text = formatVisitors(await readVisitors(root, [], "k", 7, goat));
-  expect(text).toBe("GoatCounter shop.goatcounter.com, last 7 days\n400 visits (a person counts once per page)\nTop pages: / 210 · /pricing 96\nTop sources: Google 120 · (direct) 88");
+  const text = formatVisitors(await readVisitors(root, [], "k", 7, goat), false, await readVisitorDetails(root, "k", 7, goat));
+  expect(text.split("\n")).toEqual([
+    "GoatCounter shop.goatcounter.com, last 7 days",
+    "400 visits (a person counts once per page), 0% against the 7 days before",
+    "Top pages: / 210 · /pricing 96",
+    "Top sources: Google 120 · (direct) 88",
+    "Countries: Netherlands 240 · Belgium 100 · (unknown) 60",
+    "Devices: Computers 260 · Phones 130 · (unknown) 10",
+    "Browsers: Chrome 250 · Safari 150",
+    "Systems: macOS 220 · iOS 100 · Windows 80",
+  ]);
+});
+
+it("looks for the script on the production site", async () => {
+  const root = mkdtempSync(join(tmpdir(), "rigora-visit-"));
+  const config = (extra: object) => (mkdirSync(join(root, ".rigora"), { recursive: true }), writeFileSync(join(root, ".rigora", "config.json"), JSON.stringify({ visitors: { provider: "goatcounter", url: "https://shop.goatcounter.com" }, ...extra })));
+  const web = (status: number, body: string) => ({ get: async (url: string) => ({ status, url, hops: 0, headers: {}, body }) });
+  config({});
+  expect(await readVisitorsSite(root, web(200, ""))).toEqual({ script: false });
+  config({ domains: ["shop.example"] });
+  expect(await readVisitorsSite(root, web(200, '<meta name="goatcounter" content="https://shop.goatcounter.com"/>'))).toEqual({ site: "https://shop.example", script: true });
+  expect(await readVisitorsSite(root, web(200, '<meta name="goatcounter" content="https://other.goatcounter.com"/>'))).toEqual({ site: "https://shop.example", script: false });
+  expect(await readVisitorsSite(root, web(503, ""))).toMatchObject({ script: false, error: "HTTP 503" });
+  expect(await readVisitorsSite(root, { get: () => Promise.reject(new Error("fetch failed")) })).toMatchObject({ script: false, error: "fetch failed" });
 });
