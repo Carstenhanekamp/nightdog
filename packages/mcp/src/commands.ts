@@ -27,6 +27,7 @@ interface Command {
 // Choose, plan, work, proof in the chat (plan 0077). Written in the user's name: it is what they send by typing the command.
 const PICK = [
   "I want to choose what you fix. Change nothing until I say go.",
+  "If you have the tool rigora_show_issues, call it and wait: I choose in the panel, and Start there is my go for the issues it names. Then go on with step 3. Without that tool:",
   '1. Call rigora_list_issues with plain, and show me that list as it is: the number, the title, what it means and the place. Leave the keys out; you need them later. Name the checks that did not run. For an issue without a number, tell me what I do first. Then ask which ones, with an example such as "1 and 2". When I say more, continue with cursor.',
   "2. When I have chosen, call rigora_list_issues with keys (the keys of those issues) and show me the plan: per issue what you do and what I do. Say that it happens on a branch of its own and that I merge it myself. Then wait for my go, or for what I want different.",
   "3. After my go, open one task with those keys in issues and one step per issue, in the same order. Report each step when that issue is done. At most eight issues in one task; a package is always a task of its own.",

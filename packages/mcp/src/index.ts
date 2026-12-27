@@ -1,3 +1,4 @@
+import { getUiCapability, registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { resolve } from "node:path";
@@ -24,6 +25,8 @@ import { formatWorkflow, readWorkflow } from "./workflow.ts";
 import { formatUnchecked, projectChecks } from "./projectChecks.ts";
 import { formatJudged, judge, mainFolder } from "./judge.ts";
 import { isIssueKey, keysOf, oneLine, promptData } from "./taskPrompt.ts";
+import { type PanelAsk, readPanel } from "./panel.ts";
+import type { IssuePanel } from "./panel/data.ts";
 import { aboutOf, blockOf, findingsOf, formatPlain, formatPlan, placeOf } from "./picks.ts";
 import { addTask, formatTask, formatTasks, readTasks, recordCheck, reportTask, setChecking, taskPrompt } from "./tasks.ts";
 import { formatDomains, isStale, readDomains, refreshDomains } from "./domains.ts";
@@ -290,6 +293,66 @@ export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored
   return [head, ...(unchecked ? [unchecked] : []), ...(lines.length ? lines : [ignored ? "Nothing ignored." : unchecked ? "No open issues in what was checked." : "No open issues."])].join("\n");
 }
 
+// The panel in the chat (plan 0077), only for a client that can show it: another one keeps the tools of its profile and nothing more.
+const PANEL = "ui://rigora/issues.html";
+function registerPanel(server: McpServer, cwd: string, readGit: (path: string) => Promise<GitOverview | undefined>, active?: Set<string>): void {
+  if (active && !active.has("rigora_list_issues")) return;
+  // Before the client connects: the SDK takes no new kind of thing after that.
+  registerAppResource(server, "Rigora issues", PANEL, { description: "Pick what to fix, follow the work and see the proof" }, async () => ({
+    // Its own border, and no address outside: scripts, styles and icons are in the page.
+    contents: [{ uri: PANEL, mimeType: RESOURCE_MIME_TYPE, text: await (await import("./panel/build.ts")).buildPanel(), _meta: { ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [] } } } }],
+  }));
+  const panel = (ask: PanelAsk) => readPanel(cwd, ask, () => readIssues(cwd, ask.path, readGit));
+  const answer = (data: IssuePanel, body: string) => ({ ...text(body), structuredContent: { ...data } });
+  server.server.oninitialized = () => {
+    if (!getUiCapability(server.server.getClientCapabilities())?.mimeTypes?.includes(RESOURCE_MIME_TYPE)) return;
+    registerAppTool(
+      server,
+      "rigora_show_issues",
+      {
+        description:
+          "Shows the user a panel in the chat with what Rigora found: they pick what you fix, read the plan and press Start, and later follow the work and see the proof there. Use it when the user wants to see or choose issues, and with task when your work on that task is checked or stopped. To look for yourself, use rigora_list_issues.",
+        inputSchema: {
+          path: z.string().optional().describe("Project folder; defaults to the current folder"),
+          task: z.string().optional().describe("Show this task: the work, or the proof after rigora_check"),
+        },
+        annotations: { readOnlyHint: true },
+        _meta: { ui: { resourceUri: PANEL } },
+      },
+      async ({ path, task }) => {
+        try {
+          recordCall(server.server.getClientVersion()?.name ?? "unknown", "rigora_show_issues");
+          const data = await panel({ path, task, list: !task });
+          if (data.folder) return answer(data, `${data.folder} is not a project: it has no package.json. The panel says so.`);
+          if (data.task) return answer(data, `The panel shows task ${data.task.id} to the user. Do not repeat it; say in one or two sentences what is left for the user.`);
+          return answer(data, data.total ? `The panel shows ${plural(data.total, "open issue")}. The user picks there and presses Start, which sends you a message. Wait for that; do not list the issues yourself.` : "The panel shows that there are no open issues, and which checks did not run.");
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    // For the panel itself; not counted as a call of the client, because the panel asks every few seconds.
+    registerAppTool(
+      server,
+      "rigora_panel",
+      {
+        description: "Used by the panel of rigora_show_issues to refresh, to stop a task and to scan again.",
+        inputSchema: {
+          path: z.string().optional(),
+          task: z.string().max(20).optional(),
+          keys: z.array(z.string().max(300)).max(100).optional(),
+          since: z.number().optional(),
+          list: z.boolean().optional(),
+          stop: z.boolean().optional(),
+          scan: z.boolean().optional(),
+        },
+        _meta: { ui: { resourceUri: PANEL, visibility: ["app"] } },
+      },
+      async (ask) => panel(ask).then((data) => answer(data, "Read."), failure),
+    );
+  };
+}
+
 // cwd: the folder a relative or missing path is read from (the user's project, not this repo).
 // readGit: replaced in tests, where the fixture sits inside this repo. active: the tools of the profile; all when left out.
 // instructions: the project's always-loaded memory, sent to every client when it connects.
@@ -305,6 +368,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   }) as unknown as McpServer["registerTool"];
 
   registerCommands(server, cwd, active);
+  registerPanel(server, cwd, readGit, active);
 
   register(
     "rigora_project_info",

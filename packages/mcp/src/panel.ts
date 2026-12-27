@@ -1,0 +1,118 @@
+import type { CheckRow, ClaudeTask, Issue, TaskIssue } from "@rigora/protocol";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { codeMark, explain, hidesCode, holdsSecret, NOT_SHOWN, titleOf } from "./issueText.ts";
+import { mainFolder } from "./judge.ts";
+import type { IssuePanel, PanelIssue, PanelLine, PanelTask } from "./panel/data.ts";
+import { blockOf, outcomesOf, placeOf } from "./picks.ts";
+import { readLines } from "./readLines.ts";
+import { scanSecurity } from "./security.ts";
+import { CHECK_LABEL, isOurs, oneLine, stemOf } from "./taskPrompt.ts";
+import { CHECK_MAX, readTasks, stopTask } from "./tasks.ts";
+
+// What the panel in the chat shows and what its buttons do here (plan 0077): read, stop a task, scan again. Nothing else changes.
+
+const LIST = 40; // issues; the app has the rest
+const cut = (v: unknown, max = 300) => oneLine(v).slice(0, max);
+
+export interface PanelAsk { path?: string; task?: string; keys?: string[]; since?: number; list?: boolean; stop?: boolean; scan?: boolean }
+type ReadList = () => Promise<{ issues: Issue[]; checks: CheckRow[]; tasks: ClaudeTask[] }>;
+
+const scans = new Set<string>(); // folders the installed scanners are looking at now; they can take minutes, so the panel asks again
+function scan(home: string): void {
+  if (scans.has(home)) return;
+  scans.add(home);
+  void scanSecurity(home).catch(() => {}).finally(() => scans.delete(home)); // what failed or is missing stands in the list of checks
+}
+
+export async function readPanel(cwd: string, a: PanelAsk, readList: ReadList): Promise<IssuePanel> {
+  const [at, path] = [Date.now(), resolve(cwd, a.path ?? ".")];
+  const none = { path, at, issues: [], total: 0, checks: [] };
+  if (!existsSync(join(path, "package.json"))) return { ...none, list: true, folder: path };
+  const home = await mainFolder(path).catch(() => path); // tasks and scans belong to the project, also from a worktree
+  if (a.stop && a.task) {
+    const task = (await readTasks(home)).find((t) => t.id === a.task);
+    if (task && isOurs(task)) throw new Error("Rigora started this task: stop it in the app");
+    await stopTask(home, a.task);
+  }
+  if (a.scan) scan(home);
+  const scanning = scans.has(home) ? { scanning: true } : {};
+  const tasks = await readTasks(home);
+  const task = (a.since && a.keys?.length ? newest(tasks, a.keys, a.since) : undefined) ?? (a.task ? tasks.find((t) => t.id === a.task) : undefined);
+  if (a.task && !task) throw new Error(`No task ${cut(a.task, 20)}`);
+  const about = task ? { task: taskOf(task, at) } : {};
+  if (!a.list) return { ...none, list: false, ...about, ...scanning };
+  const { issues, checks, tasks: now } = await readList();
+  const open = issues.filter((i) => !i.ignored);
+  const shown = open.filter((i, n) => n < LIST || a.keys?.includes(i.key)); // what was picked is never cut off, else it would look solved
+  return {
+    path,
+    at,
+    list: true,
+    issues: await Promise.all(shown.map((i) => issueOf(path, i, now))),
+    total: open.length,
+    checks: checks.map((c) => ({ label: CHECK_LABEL[c.id], state: c.state, ...(c.note ? { note: safe(c.note) } : {}), ...(c.missing ? { missing: true } : {}) })),
+    ...about,
+    ...scanning,
+  };
+}
+
+// The task the agent opened after Start: for one of these issues, and not one that was there before.
+function newest(tasks: ClaudeTask[], keys: string[], since: number): ClaudeTask | undefined {
+  const wanted = new Set(keys.map(stemOf));
+  return tasks.filter((t) => t.created >= since && [...t.issues, ...(t.about ?? []).map((a) => a.key)].some((k) => wanted.has(stemOf(k)))).sort((a, b) => b.created - a.created)[0];
+}
+
+const safe = (v: string) => (holdsSecret(cut(v)) ? NOT_SHOWN : cut(v));
+
+async function issueOf(root: string, i: Issue, tasks: ClaudeTask[]): Promise<PanelIssue> {
+  const [block, text] = [blockOf(i, tasks), explain(i)];
+  const code = i.place.line && !hidesCode(i) ? await lines(root, i).catch(() => undefined) : undefined;
+  return {
+    key: i.key,
+    title: cut(titleOf(i), 200),
+    severity: i.severity,
+    place: placeOf(i.place),
+    text: text.said ? { ...text, said: cut(text.said) } : text,
+    ...(hidesCode(i) || code?.at(-1)?.text === NOT_SHOWN ? { hidden: true } : code ? { lines: code } : {}),
+    ...(block ? { block } : {}),
+  };
+}
+
+// The line itself and the one above it.
+async function lines(root: string, i: Issue): Promise<PanelLine[] | undefined> {
+  const [at, read] = [i.place.line!, await readLines(root, i.place.file ?? "", i.place.line!)];
+  return read?.lines
+    .map((text, n): PanelLine => ({ n: read.from + n, text }))
+    .filter((l) => l.n === at || (l.n === at - 1 && l.text.trim()))
+    .map((l) => {
+      const mark = l.n === at && l.text !== NOT_SHOWN ? codeMark(i, l.text) : undefined;
+      return { ...l, ...(l.n === at ? { bad: true } : {}), ...(mark ? { mark } : {}) };
+    });
+}
+
+function taskOf(t: ClaudeTask, now: number): PanelTask {
+  const about: TaskIssue[] = t.about?.length ? t.about : t.issues.map((k) => ({ key: k, keys: [k], title: k, severity: "warning" })); // opened by the app or an older version
+  const result = new Map(outcomesOf(t.problems ?? [], about).map((o) => [o.key, o]));
+  return {
+    id: t.id,
+    state: t.state,
+    steps: t.steps?.length ?? 0,
+    done: t.done ?? 0,
+    created: t.created,
+    updated: t.updated,
+    rows: about.map((a) => {
+      const issue: Issue = { key: a.key, title: a.title, severity: a.severity, place: {} } as Issue;
+      const o = result.get(a.key);
+      return { key: a.key, title: cut(titleOf(issue), 200), severity: a.severity, text: explain(issue), ...(o ? { state: o.state } : {}), ...(o?.diff ? { diff: o.diff } : {}) };
+    }),
+    ...(t.note ? { note: safe(t.note) } : {}),
+    ...(t.pr ? { pr: cut(t.pr, 200) } : {}),
+    ...(t.checks ? { checks: t.checks.map((c) => ({ ...c, name: cut(c.name, 60) })) } : {}),
+    ...(t.checking && now - t.checking < CHECK_MAX ? { checking: true } : {}),
+    ...(t.deploy?.length ? { deploy: t.deploy.map(safe) } : {}),
+    ...(t.fresh ? { fresh: t.fresh } : {}),
+    ...(t.merged ? { merged: true } : {}),
+    ...(isOurs(t) ? { own: true } : {}),
+  };
+}

@@ -19,7 +19,7 @@ const open = async (cwd?: string, active?: Set<string>) => {
 it("lists every command, and only names tools that exist", async () => {
   const { client, say } = await open();
   expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual(COMMANDS.map((c) => c.name));
-  const known = new Set(TOOLS.map((t) => t.name));
+  const known = new Set([...TOOLS.map((t) => t.name), "rigora_show_issues"]); // the last one only for clients with views
   for (const c of COMMANDS) for (const t of [...c.tools, ...(c.text.match(/rigora_\w+/g) ?? [])]) expect(known, `${c.name}: ${t}`).toContain(t);
   expect(await say("fix")).toMatch(/what I typed after this command[^]*Commit, then call rigora_check/);
 });
