@@ -72,6 +72,8 @@ Ask your agent "show me the issues in Rigora", or use `pick`. In a chat that can
 3. **Work**: a black tick is done by your agent, not checked yet. *Stop* ends the task: your agent hears that the next time it reports to Rigora.
 4. **Proof**: a green tick means that Rigora looked again and it is gone. A dashed circle means not checked, and says why. Nobody opened your site in a browser: do that yourself in the preview.
 
+In the chat the panel stays low. *Read all*, or the button at the top right, opens it large so the whole explanation is in view. A chat that cannot do that shows it page by page.
+
 *Start* sends a message to your own chat; Rigora starts no AI. Your agent may ask you to confirm it. If your chat does not take the message, copy the text. The panel never merges and never puts anything live.
 
 Tested in the Code tab of Claude Desktop on a Mac. Claude Code in a terminal shows no panels and uses the text version. Cursor, Codex, Windows and the ordinary chat of Claude Desktop are not tested.

@@ -9,13 +9,14 @@ import { type Act, type Block, type Detail, follows, followText, ICON_TEXT, type
 
 const EVERY = 5000; // ms between two looks at a running task
 const FOLD = 280; // px: the Code tab of Claude folds a higher panel and lays its own button over the text
+const ROWS_MIN = 7; // rows in the large view, however low it is
 const OLD = 60_000; // ms: a list older than this comes from a chat that was opened again
 let data: IssuePanel | undefined;
 let ui: Ui = start();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let asked: { path?: string; task?: string } = {}; // what the agent opened the panel with
 let asking = 0; // the newest question to the server; an older answer no longer counts
-const app = new App({ name: "Rigora", version: "1.0.0" });
+const app = new App({ name: "Rigora", version: "1.0.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
 const root = document.getElementById("ui")!;
 
 // ---- Server
@@ -240,13 +241,33 @@ let shown = ""; // what is on the screen: drawn again only when it changed, so a
 let step: Screen["step"] = 0;
 let listFrom: number | undefined; // the page of the list, for when the user comes back to it
 let page = { of: "", n: 0 }; // which part of a long explanation is on the screen
+let large = false; // next to the chat, with room for everything
+let refused = false; // the chat did not open it large: read on page by page
 let kept: string | undefined; // the button with the focus, while it is off
+
+const larger = root.querySelector<HTMLButtonElement>(".lg")!;
+const canLarge = () => !!app.getHostContext()?.availableDisplayModes?.includes("fullscreen");
+// Only a click may ask for this, and the chat may say no.
+async function resize(to: boolean): Promise<boolean> {
+  const mode = await app.requestDisplayMode({ mode: to ? "fullscreen" : "inline" }).then((r) => r.mode, () => undefined);
+  if (mode) setLarge(mode === "fullscreen");
+  return large === to;
+}
+function setLarge(to: boolean) {
+  if (to === large) return;
+  large = to;
+  document.documentElement.toggleAttribute("data-large", large);
+  page.n = 0;
+  shown = "";
+  draw();
+}
+larger.onclick = () => void resize(!large);
 
 // What does not fit next to the rows goes to a next page: nothing scrolls and the buttons stay in sight.
 function paginate(pane: HTMLElement, row?: string) {
   if (root.offsetWidth <= 560) return; // there the explanation stands between the rows, and is as long as it is
   const last = [...grid.querySelectorAll<HTMLElement>(".rw")].at(-1);
-  const room = Math.max(FOLD - (root.offsetHeight - grid.offsetHeight) - 5, last ? last.offsetTop + last.offsetHeight - grid.offsetTop : 0);
+  const room = Math.max((large ? innerHeight : FOLD) - (root.offsetHeight - grid.offsetHeight) - 5, last ? last.offsetTop + last.offsetHeight - grid.offsetTop : 0);
   const top = pane.offsetTop - grid.offsetTop;
   if (top + pane.offsetHeight <= room) return;
   const parts = ([...pane.children] as HTMLElement[]).filter((e) => !e.matches("h3, .pt, .now"));
@@ -268,15 +289,23 @@ function paginate(pane: HTMLElement, row?: string) {
   pane.classList.toggle("on", page.n > 0); // the whole title stands on the first page
   const to = pages[page.n + 1]?.[0];
   next.textContent = to ? `Next${to.querySelector("h4") ? `: ${to.querySelector("h4")!.textContent}` : ""}` : "Back to the start";
-  next.onclick = () => {
-    page.n = to ? page.n + 1 : 0;
+  const all = !large && !refused && canLarge();
+  if (all) next.textContent = "Read all";
+  next.onclick = async () => {
     ui.open = row ?? ui.open; // who reads on keeps this row, also when the agent moves on
+    if (all && (await resize(true))) return;
+    refused ||= all;
+    page.n = to ? page.n + 1 : 0;
     shown = "";
     draw();
   };
 }
 
 function draw() {
+  ui.rows = large ? Math.max(ROWS_MIN, Math.floor((innerHeight - 110) / (matchMedia("(pointer: coarse), (max-width: 560px)").matches ? 45 : 31))) : undefined;
+  larger.hidden = !canLarge();
+  larger.ariaLabel = larger.title = large ? "Back to the chat" : "Open large";
+  larger.querySelector("path")!.setAttribute("d", large ? "M12.5 5.5h-4v-4M1.5 8.5h4v4M8.5 5.5l4-4M5.5 8.5l-4 4" : "M8.5 1.5h4v4M5.5 12.5h-4v-4M12.5 1.5l-4 4M1.5 12.5l4-4");
   let s = screen(data, ui);
   if (s.step !== step) {
     if (step === 0) listFrom = ui.from;
@@ -323,12 +352,18 @@ function theme() {
   if (c?.theme) document.documentElement.dataset.theme = document.documentElement.style.colorScheme = c.theme;
   for (const [k, v] of Object.entries(c?.styles?.variables ?? {})) if (typeof v === "string") document.documentElement.style.setProperty(k, v);
 }
-app.onhostcontextchanged = theme;
+app.onhostcontextchanged = () => {
+  theme();
+  const mode = app.getHostContext()?.displayMode;
+  if (mode) setLarge(mode === "fullscreen");
+  draw();
+};
 app.ontoolinput = (p) => void (asked = p.arguments ?? {});
-let wide = 0;
+let size = "";
 addEventListener("resize", () => {
-  if (wide === innerWidth) return; // the chat sets the height after each drawing
-  wide = innerWidth;
+  const now = `${innerWidth} ${large ? innerHeight : ""}`; // in the chat the height only follows each drawing
+  if (size === now) return;
+  size = now;
   shown = "";
   draw();
 });
@@ -354,4 +389,6 @@ app.ontoolcancelled = () => {
 };
 draw();
 await app.connect();
+setLarge(app.getHostContext()?.displayMode === "fullscreen");
 theme();
+draw();

@@ -120,7 +120,7 @@ The board shows examples; these follow from what Rigora really knows.
 - **Darker orange in light mode**, so the "?" and the dots can be read (the board's orange is 2.5:1).
 - **A scan that failed gets a dashed circle**, not a red cross: it found nothing wrong, it did not look.
 - **An issue whose name may hold a key, or is too long**, shows *In the app* and has no tick box: its key does not go to the chat.
-- **The panel is 280 px high on a wide screen**, not 404. The Code tab folds a higher panel and lays its own see-through button over the text. A long explanation goes on behind *Next*, and the rows go on a next page in place of growing. Nothing scrolls. Higher than 280 px, and so folded, are: the narrow layout, a touch screen, the text to copy when a chat refuses it, and one very long part.
+- **The panel is 280 px high on a wide screen**, not 404. The Code tab folds a higher panel and lays its own see-through button over the text. *Read all*, or the button at the top right, asks the chat for its large view, where the whole explanation stands next to more rows. Where a chat has no large view, a long explanation goes on behind *Next*. The rows go on a next page in place of growing. In the chat nothing scrolls. Higher than 280 px, and so folded, are: the narrow layout, a touch screen, the text to copy when a chat refuses it, and one very long part.
 - **Titles are the real ones** ("Anyone can update and delete posts"), the same as in the app.
 - **Every icon has a text for screen readers**, also the ones for waiting, done and not checked.
 - **Name, logo and folder** stay those of the app now: Rigora and `.rigora/`.

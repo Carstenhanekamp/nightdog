@@ -35,6 +35,10 @@ it("lets the user pick what an agent can do, and only that", () => {
   expect([more.rows.length, more.rows.at(-1)!.name]).toEqual([6, "Show the next 5 of 50"]);
   expect(screen(panel({ issues: many, total: 50 }), ui({ from: 25 })).rows.at(-1)!.name).toBe("First 5 (20 more in the app)");
   expect(screen(panel(), ui({ from: 25 })).rows[0].id).toBe(posts.key); // the list became shorter
+  // The large view shows what fits, and still says what is only in the app.
+  expect(screen(panel({ issues: many, total: 50 }), ui({ rows: 20 })).rows.at(-1)!.name).toBe("Show the next 11 of 50");
+  expect(screen(panel({ issues: many, total: 50 }), ui({ rows: 31 })).rows.at(-1)).toEqual({ id: "more", name: "20 more in the app", icon: "none" });
+  expect(screen(panel(), ui({ rows: 31 })).rows).toHaveLength(5);
   // The other steps too: the page of the step that is busy, until the user looks further.
   const long = task({ steps: 8, done: 6, rows: many.slice(0, 8).map((i) => row(i)) });
   const on = screen(long, ui());

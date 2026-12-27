@@ -17,6 +17,7 @@ export interface Ui {
   open?: string | null; // the row the user opened; null: the explanation that belongs to no row
   picked: string[];
   did: string[]; // issues whose own steps the user did
+  rows?: number; // how many rows fit, in the large view
   from?: number; // the first row on the page; left out: the page of the open row
   gone: string[]; // picked, and no longer found when Start read the list again
   sent?: { at: number; text: string; keys: string[] };
@@ -53,9 +54,9 @@ export interface Screen { step: 0 | 1 | 2 | 3; loading?: boolean; rows: Row[]; o
 
 // Rows go on a next page: the panel never grows.
 function paged(s: Screen, ui: Ui, open?: string | null): Row[] {
-  const [max, size] = s.app === undefined ? [ROWS, ROWS - 1] : [PAGE, PAGE];
+  const [max, size] = ui.rows ? [ui.rows, ui.rows - 1] : s.app === undefined ? [ROWS, ROWS - 1] : [PAGE, PAGE];
   const all = s.rows.length;
-  if (all <= max) return s.rows;
+  if (all + (s.app ? 1 : 0) <= max) return s.app ? [...s.rows, { id: "more", name: `${s.app} more in the app`, icon: "none" }] : s.rows;
   const row = Math.max(0, s.rows.findIndex((r) => r.id === open));
   const from = ui.from !== undefined && ui.from < all ? ui.from : row - (row % size);
   const rest = all - from - size;
