@@ -8,7 +8,7 @@ import { writeJson } from "./write.ts";
 // What hurts most comes first (plan 0068): a leak or an open door, a site that is down, a build that fails, mail, search engines, upkeep.
 export function urgencyOf(i: Issue): number {
   if (i.key.startsWith("scanner:gitleaks:")) return 0;
-  if (i.area === "security" || /^payload:(secret|open-write|open-create):/.test(i.key)) return 1;
+  if (i.area === "security" || /^(access|payload:(secret|open-write|open-create)):/.test(i.key)) return 1;
   if (/^domain:(dns|ssl|registration):/.test(i.key)) return 2;
   if (i.source === "git") return 3;
   if (i.source === "domain") return 4;
@@ -23,10 +23,10 @@ export function buildIssues(
   findings: Finding[] = [],
   findability: FindReport[] = [],
   memory?: { items: MemoryItem[]; texts: Map<string, string> },
-  payload: Issue[] = [], // Payload's rules (plan 0063), from ProjectIndex.payloadIssues
+  code: Issue[] = [], // Payload's rules (plan 0063) and open doors (plan 0084), from ProjectIndex.codeIssues
   docs: Issue[] = [], // documentation that names what is not there (plan 0074), from readDocsReport
 ): Issue[] {
-  const issues: Issue[] = [...findings.map(findingIssue), ...domains.flatMap(domainIssues), ...findability.flatMap((r) => findabilityIssues(r)), ...payload, ...docs];
+  const issues: Issue[] = [...findings.map(findingIssue), ...domains.flatMap(domainIssues), ...findability.flatMap((r) => findabilityIssues(r)), ...code, ...docs];
   // A decision written down without its reason (decision 0053): the team cannot tell later why.
   for (const d of memory?.items ?? [])
     if (d.kind === "decision" && isUnfilled(memory!.texts.get(d.id)))

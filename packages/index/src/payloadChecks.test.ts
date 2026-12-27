@@ -28,12 +28,28 @@ describe("payloadIssues: open write access", () => {
     expect(keys(collection(`  access: { create: () => true, update: () => true },\n  fields: [],`))).toEqual(["payload:open-write:collections/Posts.ts#posts error"]);
   });
 
-  it("leaves an open read, a checked user, a function from another file and a global's read alone", () => {
+  it("leaves an open read, a checked user, a function it cannot read and a global's read alone", () => {
     const checked = collection(`  access: { read: () => true, create: ({ req }) => Boolean(req.user), update: ({ req: { user } }) => !!user, delete: () => false },\n  fields: [],`);
     expect(keys(checked)).toEqual([]);
     expect(keys(`import { anyone } from "../access/anyone";\n` + collection(`  access: { update: anyone },\n  fields: [],`))).toEqual([]);
     expect(keys(collection(`  access: { read: () => true },\n  fields: [],`, "GlobalConfig"))).toEqual([]);
     expect(keys(collection(`  access: { update: () => true },\n  fields: [],`, "GlobalConfig"))).toEqual(["payload:open-write:collections/Posts.ts#posts error"]);
+  });
+
+  it("follows an import one file further, also under another name and as the default", () => {
+    const files: Record<string, string> = {
+      "../access/anyone": `import type { Access } from "payload";\nexport const anyone: Access = () => true;\nexport const user: Access = ({ req: { user } }) => Boolean(user);`,
+      "../access/open": `export default function open() { return true }`,
+      "../access": `export * from "./anyone";`,
+    };
+    const from = (line: string, name: string) =>
+      payloadIssues("collections/Posts.ts", `${line}\n${collection(`  access: { delete: ${name} },\n  fields: [],`)}`, (path, spec) => (expect(path).toBe("collections/Posts.ts"), files[spec])).map((i) => i.title);
+    expect(from(`import { anyone } from "../access/anyone";`, "anyone")).toEqual(["Anyone can delete posts"]);
+    expect(from(`import { anyone as all } from "../access/anyone";`, "all")).toEqual(["Anyone can delete posts"]);
+    expect(from(`import open from "../access/open";`, "open")).toEqual(["Anyone can delete posts"]);
+    expect(from(`import { user } from "../access/anyone";`, "user")).toEqual([]);
+    expect(from(`import { anyone } from "../access";`, "anyone")).toEqual([]);
+    expect(from(`import { anyone } from "missing";`, "anyone")).toEqual([]);
   });
 
   it("only reads Payload configs", () => {

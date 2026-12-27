@@ -23,7 +23,7 @@ Every finding has the same shape, so this page, the sidebar counts and the MCP s
 
 | Field | Values |
 |---|---|
-| Source | `git`, `index`, `domain`, `scanner`, `findability`, `memory` (a decision that still says `[TO FILL IN]`), `payload`, `docs` |
+| Source | `git`, `index`, `domain`, `scanner`, `findability`, `memory` (a decision that still says `[TO FILL IN]`), `payload`, `access` (a door that stands open), `docs` |
 | Severity | error or warning |
 | Place | a file and line, a branch, a URL |
 | Area | the screen it belongs to |
@@ -42,7 +42,7 @@ Nightdog reads the Payload config and every collection or global typed as `Colle
 
 | Rule | Severity |
 |---|---|
-| `access.update` or `access.delete` (of a global: `update`) is a function that always returns `true`: `() => true`, `({ req }) => true`, `function () { return true }`, or a name for one in the same file. Anyone can change or remove data through the API | error |
+| `access.update` or `access.delete` (of a global: `update`) is a function that always returns `true`: `() => true`, `({ req }) => true`, `function () { return true }`, or a name for one in the same file or in the file it is imported from (`anyone` of the Payload templates). Anyone can change or remove data through the API | error |
 | Only `access.create` always returns `true`. Sometimes meant (a form for visitors); otherwise anyone can add records. Its own key, so ignoring it never hides a later open `update` or `delete` | warning |
 | `secret` in `buildConfig` is a fixed text, or falls back to one (`process.env.PAYLOAD_SECRET \|\| "dev"`). An empty fallback, as in Payload's templates, is fine | error |
 | An upload collection has no `alt` field (also with no fields at all), or one without `required: true`. Not when its `mimeTypes` hold no images, or when `fields` comes from a spread or a constant | warning |
@@ -50,7 +50,21 @@ Nightdog reads the Payload config and every collection or global typed as `Colle
 
 The fixes for alt text and drafts change the schema of a table that has rows, so they tell your agent to write a migration for the existing rows first (an alt text; `_status: 'published'`), to try it on a local database, and never to accept a push or migration that empties a table. The secret's fix says that a new secret logs everyone out and voids stored API keys.
 
-`read: () => true` alone is normal for public content and is not an issue. A function imported from another file (`anyone` of the Payload templates) is not followed yet. Not checked: `db` push mode (Payload pushes only outside production) and `cors` / `csrf` (whether they are a risk depends on serverURL and cookies, which the code alone does not tell).
+`read: () => true` alone is normal for public content and is not an issue. An import through a barrel (`index.ts` that only passes it on) is not followed. Not checked: `db` push mode (Payload pushes only outside production) and `cors` / `csrf` (whether they are a risk depends on serverURL and cookies, which the code alone does not tell).
+
+## Supabase
+
+Nightdog adds up the migrations in `supabase/migrations` (as the Database screen does) and looks who may change a table in `public` through the API. The key for that API is in the site, so anyone can use it. Only the code: no network, no login. The place is the migration that made the table or the rule.
+
+| Rule | Severity |
+|---|---|
+| Row level security is off, and visitors may insert, update or delete | error |
+| The same, but only signed-in users may | warning |
+| A policy for update, delete or all is always `true` and holds for `public` or `anon` | error |
+| The same for `authenticated`. Can be right when only people you trust get an account | warning |
+| Only insert is open to visitors. Sometimes meant (a form). Its own key, so ignoring it never hides a later open update or delete | warning |
+
+Who may reach a table comes from `grant`, `revoke` and `alter default privileges`. Without those, a table from a migration dated before 30 October 2026 counts as open to the API and a later one as closed: on that day Supabase stopped opening new tables by itself. Reading alone is no issue, because that is how public content works. Nothing is said about a table with a restrictive policy, one whose access is set in a `do` block, views, storage, and what was changed in Supabase itself.
 
 ## Documentation
 

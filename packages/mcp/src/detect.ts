@@ -55,14 +55,14 @@ const fileOf = (key: string) => partsOf(key)[1];
 // still lets everyone create. kept: the file is still there, so the same rule in another file is another problem.
 export function sameProblem(was: string, now: string, kept: boolean): boolean {
   const [[rule, file, name], [rule2, file2, name2]] = [partsOf(was), partsOf(now)];
-  if (!/^(payload|index|memory|docs|scanner:semgrep):/.test(was)) return false;
+  if (!/^(payload|access|index|memory|docs|scanner:semgrep):/.test(was)) return false;
   if (rule === "payload:open-write" && rule2 === "payload:open-create") return name === name2;
   return rule === rule2 && (file === file2 ? rule.startsWith("payload:") && name !== name2 : !kept && name === name2);
 }
 
 // Everything the sources of these keys find in this copy; per key the list it belongs in, or nothing when that source could not look.
 async function look(at: string, keys: string[], scan: typeof runScanner, has: typeof scannerPath) {
-  const isIndex = (k: string) => /^(index|payload|memory):/.test(k);
+  const isIndex = (k: string) => /^(index|payload|access|memory):/.test(k);
   const scanned = async (s: "semgrep" | "osv") => (keys.some((k) => k.startsWith(`scanner:${s}:`)) && has(s) ? scan(s, at).then((f) => f.map((x) => `scanner:${x.key}`), () => undefined) : undefined);
   const docs = keys.some((k) => k.startsWith("docs:")) ? await readDocsReport(at).then((r) => (r.error ? undefined : r.issues.map((i) => i.key))) : undefined;
   const [indexed, semgrep, osv] = [keys.some(isIndex) ? await fromIndex(at).catch(() => undefined) : undefined, ...(await Promise.all([scanned("semgrep"), scanned("osv")]))];
@@ -74,7 +74,7 @@ async function fromIndex(at: string): Promise<string[]> {
   const index = new ProjectIndex(at, dir);
   try {
     await index.update();
-    return buildIssues(index.componentInfo(), null, [], [], [], await readMemory(at), await index.payloadIssues()).map((i) => i.key);
+    return buildIssues(index.componentInfo(), null, [], [], [], await readMemory(at), await index.codeIssues()).map((i) => i.key);
   } finally {
     index.close();
     await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});

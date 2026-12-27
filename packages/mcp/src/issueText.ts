@@ -67,6 +67,52 @@ const PAYLOAD: Record<string, Explained> = {
   },
 };
 
+const RULES = "Sure about the rules in your migrations. Not checked: what was changed in Supabase itself, and your real database.";
+const RULE_CHECK = "Adds up the migrations again. The problem is gone when a new one closes the table.";
+const RULE_YOU = ["Let the new migration run on your database. Until then the table stays open."];
+const ACCESS: Record<string, Explained> = {
+  "rls-off": {
+    what: "The database does not check who asks for this table. The key to ask is in your site, where anyone can read it.",
+    mark: "does not check who asks",
+    check: RULE_CHECK,
+    risk: "A stranger can read, change or delete everything in it.",
+    sure: RULES,
+    claude: "Switch on the check for this table, and add a rule for each thing your site does with it, so your site keeps working.",
+    you: RULE_YOU,
+    learn: "Every new table has row level security on, with a rule that says whose row it is.",
+  },
+  "policy-open": {
+    what: "This table has a rule for who may change it, but the rule always says yes, also to people who are not signed in.",
+    mark: "always says yes",
+    check: RULE_CHECK,
+    risk: "A stranger can change or delete what is in it.",
+    sure: RULES,
+    claude: "Replace the rule by one that says whose row it is, and look at where your site uses the table, so that keeps working.",
+    you: RULE_YOU,
+    learn: 'A rule that is always true is only for reading public content.',
+  },
+  "policy-users": {
+    what: "Everyone with an account can change every row of this table, also the rows of someone else.",
+    mark: "also the rows of someone else",
+    check: `${RULE_CHECK} If only people you trust have an account, it stays on the list until you ignore it.`,
+    risk: "If visitors can make an account, one of them can change or delete what belongs to others.",
+    sure: "Sure about the rules in your migrations. Nightdog cannot tell who can get an account.",
+    claude: "Find out whose rows these are and who may change them, and write that in the rule.",
+    you: RULE_YOU,
+    learn: "Being signed in is not enough to change a row: the rule also says whose row it is.",
+  },
+  "policy-insert": {
+    what: "Anyone can add rows to this table, also without signing in.",
+    mark: "also without signing in",
+    check: `${RULE_CHECK} For a public form it stays on the list until you ignore it.`,
+    risk: "For a contact form this is right. For anything else, strangers can fill your database.",
+    sure: "Sure about the rules in your migrations. Nightdog cannot tell whether you meant it, for example for a form.",
+    claude: "Look at how it is used. A public form stays open; anything else needs an account.",
+    you: RULE_YOU,
+    learn: "Adding rows without an account is only allowed for public forms.",
+  },
+};
+
 const DOMAIN: Record<string, Explained> = {
   dns: {
     what: "This address does not lead to a server.",
@@ -150,6 +196,7 @@ const DOCS_MARK: Record<string, string> = { link: "not there", anchor: "not on t
 export const explain = (i: Issue): Explained => {
   const [source, kind] = i.key.split(":");
   if (source === "payload" && PAYLOAD[kind]) return PAYLOAD[kind];
+  if (source === "access" && ACCESS[kind]) return ACCESS[kind];
   if (source === "domain" && DOMAIN[kind]) return DOMAIN[kind];
   if (source === "findability") {
     const rule = i.key.split(":").at(-2)!; // the host stands before it when there are more sites

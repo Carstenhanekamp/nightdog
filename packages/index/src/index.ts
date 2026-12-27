@@ -10,6 +10,9 @@ import { parseFile, routeOf } from "./parse.ts";
 import { buildComponents } from "./components.ts";
 import { allCollections, buildStructure } from "./structure.ts";
 import { payloadIssues } from "./payloadChecks.ts";
+import { supabaseIssues } from "./accessChecks.ts";
+import { parseSupabase } from "./datamodel.ts";
+import { aliasesOf, resolveImport } from "./resolve.ts";
 import { dataGraph, type DataGraph } from "./paths.ts";
 
 export { parseFile, routeOf };
@@ -17,6 +20,7 @@ export { dataGraph, sectionOf, type DataGraph } from "./paths.ts";
 export { buildStructure, matchesRoute, resolveImport } from "./structure.ts";
 export { buildComponents } from "./components.ts";
 export { payloadIssues } from "./payloadChecks.ts";
+export { supabaseIssues } from "./accessChecks.ts";
 export { accessOf, diffTables, parsePrisma, parseSupabase, payloadTables, payloadTablesOf } from "./datamodel.ts";
 
 // Bump when parseFile's output changes, so old cache rows are thrown away.
@@ -226,11 +230,29 @@ export class ProjectIndex {
     return [...this.files.values()].flatMap((f) => f.components).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  // What the code itself says about the database and who may reach it: Payload's rules and the open doors.
+  codeIssues(): Promise<Issue[]> {
+    return Promise.all([this.payloadIssues(), this.supabaseIssues()]).then((l) => l.flat());
+  }
+
+  // Plan 0084: the tables the migrations in supabase/migrations add up to.
+  private async supabaseIssues(): Promise<Issue[]> {
+    const dir = join(this.root, "supabase", "migrations");
+    const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => /^\d+_[^/]*\.sql$/.test(n));
+    const files = await Promise.all(names.map(async (n) => ({ path: `supabase/migrations/${n}`, text: await readFile(join(dir, n), "utf8").catch(() => "") })));
+    return supabaseIssues(parseSupabase(files));
+  }
+
   // Plan 0063: Payload's rules on the files with a collection or buildConfig, read again on every call (a few files).
   // The list is taken before the first await, so a caller may close the index right after calling.
   payloadIssues(): Promise<Issue[]> {
     const paths = [...this.files.values()].filter((f) => f.collections.length || f.named.payload?.includes("buildConfig")).map((f) => f.path);
-    return Promise.all(paths.map((p) => readFile(join(this.root, ...p.split("/")), "utf8").then((text) => payloadIssues(p, text)).catch(() => []))).then((l) => l.flat()); // one bad file never breaks Issues
+    const [files, aliases] = [new Map(this.files), aliasesOf(this.tsconfig())];
+    const importOf = (from: string, spec: string) => {
+      const to = resolveImport(from, spec, files, aliases);
+      return to && readFileSync(join(this.root, ...to.split("/")), "utf8");
+    };
+    return Promise.all(paths.map((p) => readFile(join(this.root, ...p.split("/")), "utf8").then((text) => payloadIssues(p, text, importOf)).catch(() => []))).then((l) => l.flat()); // one bad file never breaks Issues
   }
 
   get collections(): Collection[] {

@@ -145,7 +145,7 @@ async function withIndex<T>(cwd: string, path: string | undefined, use: (project
 
 // Everything the project's checks found, as the Issues screen shows it. git: left out for a client that only needs what is in the code.
 async function readIssues(cwd: string, path: string | undefined, git: (path: string) => Promise<GitOverview | undefined>): Promise<{ project: Project; issues: Issue[]; checks: CheckRow[]; tasks: ClaudeTask[] }> {
-  const [project, components, payload, indexedAt] = await withIndex(cwd, path, (project, index) => [project, index.componentInfo(), index.payloadIssues(), index.indexedAt] as const); // the index closes when this returns
+  const [project, components, payload, indexedAt] = await withIndex(cwd, path, (project, index) => [project, index.componentInfo(), index.codeIssues(), index.indexedAt] as const); // the index closes when this returns
   const overview = await git(project.path).catch(() => undefined);
   const home = await mainFolder(project.path).catch(() => project.path); // the scans of a project are kept once, also for a worktree of it
   // What this folder has of its own wins: a scan or a review that ran in the worktree itself.

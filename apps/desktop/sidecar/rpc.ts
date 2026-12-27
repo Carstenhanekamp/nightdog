@@ -139,7 +139,7 @@ function watchPulls(dir: string, notify: Notify) {
 // Everything Issues and Checks are made from, read once for both.
 async function project(dir: string, ix: ProjectIndex) {
   const components = ix.componentInfo();
-  const payload = ix.payloadIssues();
+  const payload = ix.codeIssues();
   const git = await readGitOverview(dir, gh).catch(() => undefined); // issues from the index still show
   const [domains, security, reports, docs] = [await readDomains(dir), await readSecurity(dir), await readFindabilityReports(dir), await readDocsReport(dir)];
   const issues = groupKeys(groupPackages(withIgnored(buildIssues(components, git, domains.checks, security.runs.flatMap((r) => r.findings), reports, await readMemory(dir), await payload, docs.issues), await readIgnored(dir))));

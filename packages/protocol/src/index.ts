@@ -331,7 +331,7 @@ export type IssueArea = "structure" | "components" | "database" | "git" | "domai
 
 export interface Issue {
   key: string; // source + rule + place, stable across scans
-  source: "index" | "git" | "domain" | "scanner" | "findability" | "memory" | "payload" | "docs";
+  source: "index" | "git" | "domain" | "scanner" | "findability" | "memory" | "payload" | "access" | "docs"; // access: doors that stand open (plan 0084)
   severity: "error" | "warning";
   title: string;
   place: { file?: string; line?: number; branch?: string; url?: string };
@@ -512,6 +512,7 @@ export interface DataTable {
   auth?: boolean; // a Payload auth collection: its rows are accounts, so no sample rows
   policies?: Policy[]; // Supabase only
   rls?: boolean; // Supabase only: row level security on or off; absent when a `do` block or an event trigger sets it, which Nightdog cannot read
+  api?: Record<"anon" | "authenticated", Exclude<Policy["command"], "all">[]>; // Supabase only: what the grants let a visitor and a signed-in user do through the API, before the policies
 }
 
 export interface FieldChange {
