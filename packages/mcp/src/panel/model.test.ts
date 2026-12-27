@@ -33,8 +33,13 @@ it("lets the user pick what an agent can do, and only that", () => {
   const many = Array.from({ length: 30 }, (_, n) => issue(`payload:no-drafts:${n}`));
   const more = screen(panel({ issues: many, total: 50 }), ui());
   expect([more.rows.length, more.rows.at(-1)!.name]).toEqual([6, "Show the next 5 of 50"]);
-  expect(screen(panel({ issues: many, total: 50 }), ui({ from: 25 })).rows.at(-1)!.name).toBe("Back to the first 5 (20 more in the app)");
+  expect(screen(panel({ issues: many, total: 50 }), ui({ from: 25 })).rows.at(-1)!.name).toBe("First 5 (20 more in the app)");
   expect(screen(panel(), ui({ from: 25 })).rows[0].id).toBe(posts.key); // the list became shorter
+  // The other steps too: the page of the step that is busy, until the user looks further.
+  const long = task({ steps: 8, done: 6, rows: many.slice(0, 8).map((i) => row(i)) });
+  const on = screen(long, ui());
+  expect([on.rows.length, on.open, on.rows.at(-1)!.more]).toEqual([4, many[6].key, { from: 0 }]);
+  expect(screen(long, ui({ from: 0 })).rows.map((r) => r.id)).toEqual([...many.slice(0, 6).map((i) => i.key), "more"]);
   const full = screen(panel({ issues: many, total: 30 }), ui({ from: 5, picked: many.slice(0, MAX_PICKS).map((i) => i.key) }));
   expect([full.rows[0].full, full.rows[4].full, full.note]).toEqual([false, true, "8 picked, the most for one task"]);
 });

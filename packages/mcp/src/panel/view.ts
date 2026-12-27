@@ -3,7 +3,7 @@ import { App } from "@modelcontextprotocol/ext-apps";
 import { NOT_SHOWN } from "../issueText.ts";
 import { stemOf } from "../taskPrompt.ts";
 import { type IssuePanel, type PanelIssue, panelOf } from "./data.ts";
-import { type Act, type Block, type Detail, follows, followText, ICON_TEXT, type Icon, MAX_PICKS, PAGE, type Row, screen, type Screen, start, startText, toStart, type Ui } from "./model.ts";
+import { type Act, type Block, type Detail, follows, followText, ICON_TEXT, type Icon, MAX_PICKS, type Row, screen, type Screen, start, startText, toStart, type Ui } from "./model.ts";
 
 // The panel in the chat (plan 0077): draws what model.ts says and passes clicks on. Text from outside only through textContent.
 
@@ -85,7 +85,7 @@ async function copy(text: string) {
 const noTask = () => !!ui.lost?.startsWith("No task"); // an old chat: the task is no longer kept
 const reset = async () => {
   const next = await ask({ list: true, task: undefined });
-  if (next) [data, ui] = [next, { ...start(), busy: ui.busy }]; // only now: until then the old screen is still true
+  if (next) [data, ui, listFrom] = [next, { ...start(), busy: ui.busy }, undefined]; // only now: until then the old screen is still true
 };
 
 const acts: Record<Act, (arg?: string) => void | Promise<void>> = {
@@ -97,7 +97,7 @@ const acts: Record<Act, (arg?: string) => void | Promise<void>> = {
     }
     Object.assign(ui, { open: undefined, refused: undefined, copied: undefined });
   },
-  more: () => void Object.assign(ui, { from: ui.from + PAGE < data!.issues.length ? ui.from + PAGE : 0, open: undefined }),
+  more: (from) => void Object.assign(ui, { from: Number(from), open: undefined }),
   did: (key) => {
     ui.did.push(key!);
     if (ui.picked.length < MAX_PICKS) ui.picked.push(key!);
@@ -146,7 +146,7 @@ async function act(name: Act, arg?: string) {
     await acts[name](arg);
   } finally {
     ui.busy = false;
-    draw(name);
+    draw();
     plan();
   }
 }
@@ -198,7 +198,7 @@ function drawRow(r: Row, open: boolean): HTMLElement {
   }
   const button = el("button", { class: r.more ? "op mr" : "op", type: "button", "aria-expanded": r.more ? undefined : String(open), "data-id": `row:${r.id}` }, name, r.tag && el("span", { class: "yf" }, r.tag), r.severity && el("span", { class: "sv", "data-e": r.severity === "error" ? "1" : "0" }, sr(r.severity === "error" ? "Error" : "Warning")));
   button.onclick = () => {
-    if (r.more) return void act("more");
+    if (r.more) return void act("more", String(r.more.from));
     ui.open = r.id;
     draw();
   };
@@ -238,14 +238,15 @@ const status = foot.querySelector("span")!; // stays, so a screen reader hears e
 const steps = [...root.querySelectorAll(".uh li")];
 let shown = ""; // what is on the screen: drawn again only when it changed, so a selection and the focus stay
 let step: Screen["step"] = 0;
+let listFrom: number | undefined; // the page of the list, for when the user comes back to it
 let page = { of: "", n: 0 }; // which part of a long explanation is on the screen
 let kept: string | undefined; // the button with the focus, while it is off
 
 // What does not fit next to the rows goes to a next page: nothing scrolls and the buttons stay in sight.
-function paginate(pane: HTMLElement) {
+function paginate(pane: HTMLElement, row?: string) {
   if (root.offsetWidth <= 560) return; // there the explanation stands between the rows, and is as long as it is
   const last = [...grid.querySelectorAll<HTMLElement>(".rw")].at(-1);
-  const room = Math.max(FOLD - (root.offsetHeight - grid.offsetHeight), last ? last.offsetTop + last.offsetHeight - grid.offsetTop : 0);
+  const room = Math.max(FOLD - (root.offsetHeight - grid.offsetHeight) - 5, last ? last.offsetTop + last.offsetHeight - grid.offsetTop : 0);
   const top = pane.offsetTop - grid.offsetTop;
   if (top + pane.offsetHeight <= room) return;
   const parts = ([...pane.children] as HTMLElement[]).filter((e) => !e.matches("h3, .pt, .now"));
@@ -262,21 +263,25 @@ function paginate(pane: HTMLElement) {
     pages.at(-1)!.push(p);
   }
   if (pages.length < 2) return next.remove();
-  page.n %= pages.length;
+  page.n = Math.min(page.n, pages.length - 1);
   for (const p of parts) p.hidden = !pages[page.n].includes(p);
+  pane.classList.toggle("on", page.n > 0); // the whole title stands on the first page
   const to = pages[page.n + 1]?.[0];
   next.textContent = to ? `Next${to.querySelector("h4") ? `: ${to.querySelector("h4")!.textContent}` : ""}` : "Back to the start";
   next.onclick = () => {
     page.n = to ? page.n + 1 : 0;
+    ui.open = row ?? ui.open; // who reads on keeps this row, also when the agent moves on
     shown = "";
     draw();
   };
 }
 
-function draw(after?: Act) {
+function draw() {
   let s = screen(data, ui);
   if (s.step !== step) {
+    if (step === 0) listFrom = ui.from;
     step = s.step;
+    ui.from = step === 0 ? listFrom : undefined;
     ui.open = ui.refused ? null : undefined; // each step opens with what matters there
     s = screen(data, ui);
   }
@@ -303,12 +308,12 @@ function draw(after?: Act) {
   const of = `${s.step} ${pane ? s.open : ""}`;
   if (page.of !== of) page = { of, n: 0 };
   const text = grid.querySelector<HTMLElement>(".d");
-  if (text) paginate(text);
+  if (text) paginate(text, pane ? s.open : undefined);
   root.setAttribute("aria-busy", String(!!s.loading || !!ui.busy));
-  const back = focus && [...root.querySelectorAll<HTMLElement>("[data-id]")].find((e) => e.dataset.id === focus && !(e as HTMLButtonElement).disabled);
+  const back = focus && [...root.querySelectorAll<HTMLElement>("[data-id]")].find((e) => e.dataset.id === focus && !e.hidden && !(e as HTMLButtonElement).disabled);
   kept = focus && !back && ui.busy ? focus : undefined;
   if (back) back.focus({ preventScroll: true });
-  else if (focus && after) (root.querySelector<HTMLElement>('.rw[data-o="true"] .op') ?? root.querySelector<HTMLElement>("[data-id]"))?.focus({ preventScroll: true }); // the button is gone: the row it was about
+  else if (focus && !kept) (root.querySelector<HTMLElement>('.rw[data-o="true"] .op') ?? root.querySelector<HTMLElement>("[data-id]"))?.focus({ preventScroll: true }); // the button is gone: the row it was about
 }
 
 // ---- Start
@@ -332,7 +337,9 @@ app.ontoolresult = async (r) => {
     ui.lost = textOf(r);
     return draw();
   }
-  data = panelOf(r) ?? (await ask(asked.task ? {} : { list: true })); // a chat that kept only the text: ask again
+  const next = panelOf(r) ?? (await ask(asked.task ? {} : { list: true })); // a chat that kept only the text: ask again
+  if (next) data = next;
+  if (noTask()) await reset();
   draw();
   if (!data) return;
   // Opened again: the task that came from this list, or a fresh list.

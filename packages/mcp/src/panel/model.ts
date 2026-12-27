@@ -7,7 +7,8 @@ import type { IssuePanel, PanelIssue, PanelLine, PanelRow, PanelTask } from "./d
 // What the panel in the chat shows, from what the server sent and what the user did (plan 0077). No DOM here: every state is tested.
 
 export const MAX_PICKS = 8; // a task has at most eight steps, and each issue is one
-export const PAGE = 5; // issues at a time: more rows and the Code tab of Claude folds the panel
+const PAGE = 5; // issues at a time
+const ROWS = 7; // more rows and the Code tab of Claude folds the panel
 const SOON = 600_000; // ms: an agent often asks for the check right after it says it is done
 const PATIENCE = 20_000; // ms after Start before the panel offers another way
 
@@ -16,7 +17,7 @@ export interface Ui {
   open?: string | null; // the row the user opened; null: the explanation that belongs to no row
   picked: string[];
   did: string[]; // issues whose own steps the user did
-  from: number; // the first issue on the page
+  from?: number; // the first row on the page; left out: the page of the open row
   gone: string[]; // picked, and no longer found when Start read the list again
   sent?: { at: number; text: string; keys: string[] };
   refused?: string; // the chat did not take this text
@@ -25,7 +26,7 @@ export interface Ui {
   lost?: string; // the server did not answer
   busy?: boolean;
 }
-export const start = (): Ui => ({ step: "pick", picked: [], did: [], from: 0, gone: [] });
+export const start = (): Ui => ({ step: "pick", picked: [], did: [], gone: [] });
 
 export type Icon = "box" | "none" | "wait" | "busy" | "done" | "gone" | "bad" | "ask" | "off";
 // Read out by a screen reader; the sighted user sees the shape.
@@ -46,9 +47,21 @@ export interface Detail {
   act?: { act: Act; label: string; arg?: string };
   warn?: boolean;
 }
-export interface Row { id: string; name: string; icon: Icon; checked?: boolean; full?: boolean; severity?: PanelIssue["severity"]; tag?: string; more?: boolean; detail?: Detail }
+export interface Row { id: string; name: string; icon: Icon; checked?: boolean; full?: boolean; severity?: PanelIssue["severity"]; tag?: string; more?: { from: number }; detail?: Detail }
 export interface Button { act: Act; label: string; light?: boolean; off?: boolean }
-export interface Screen { step: 0 | 1 | 2 | 3; loading?: boolean; rows: Row[]; open?: string; free?: Detail; note: string; buttons: Button[] }
+export interface Screen { step: 0 | 1 | 2 | 3; loading?: boolean; rows: Row[]; open?: string; free?: Detail; note: string; buttons: Button[]; app?: number } // app: issues that are only in the app
+
+// Rows go on a next page: the panel never grows.
+function paged(s: Screen, ui: Ui, open?: string | null): Row[] {
+  const [max, size] = s.app === undefined ? [ROWS, ROWS - 1] : [PAGE, PAGE];
+  const all = s.rows.length;
+  if (all <= max) return s.rows;
+  const row = Math.max(0, s.rows.findIndex((r) => r.id === open));
+  const from = ui.from !== undefined && ui.from < all ? ui.from : row - (row % size);
+  const rest = all - from - size;
+  const name = rest > 0 ? `Show the next ${Math.min(size, rest)} of ${all + (s.app ?? 0)}` : `${s.app ? "First" : "Back to the first"} ${size}${s.app ? ` (${s.app} more in the app)` : ""}`;
+  return [...s.rows.slice(from, from + size), { id: "more", name, icon: "none", more: { from: rest > 0 ? from + size : 0 } }];
+}
 
 const list = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -60,10 +73,12 @@ export function screen(d: IssuePanel | undefined, ui: Ui, now = Date.now()): Scr
   if (ui.told && d?.task && JSON.stringify(d.task) !== ui.told.was) ui = { ...ui, told: undefined }; // the agent moved
   const s: Screen = !d && ui.lost ? { step: 0, rows: [], note: "Rigora could not read this", buttons: [], free: { title: "Rigora could not read this", lead: "Try again. If it stays like this, look at this message:", pre: ui.lost } } : !d ? { step: 0 as const, loading: true, rows: [], note: "Reading", buttons: [] } : d.folder ? noProject(d) : d.task ? ofTask(d.task) : ui.sent ? waiting(d, ui, now) : ui.step === "plan" ? plan(d, ui) : d.issues.length ? pick(d, ui) : nothing(d);
   const open = ui.open === undefined ? s.open : ui.open;
-  const has = open && s.rows.some((r) => r.id === open && r.detail);
+  const rows = paged(s, ui, open);
+  const has = open && rows.some((r) => r.id === open && r.detail);
   return {
     ...s,
-    open: has ? open : s.free ? undefined : (s.open ?? s.rows.find((r) => r.detail)?.id),
+    rows,
+    open: has ? open : s.free ? undefined : rows.find((r) => r.detail)?.id,
     ...(ui.told ? { note: "Sent. Your agent has not reported back yet", buttons: s.buttons.map((b) => (b.act === ui.told!.act ? { ...b, off: now - ui.told!.at < PATIENCE } : b)) } : {}),
     ...(ui.refused ? { open: has ? open : undefined, free: { title: "Your chat didn't take this", lead: "Copy the text and paste it into the chat yourself.", pre: ui.refused }, note: ui.copied ? "Copied" : "Not sent", buttons: [{ act: "back" as const, label: "Back", light: true }, { act: "copy" as const, label: "Copy text" }] } : {}),
     ...(ui.lost ? { note: d ? `Rigora does not answer: ${ui.lost}` : s.note, buttons: [{ act: "retry" as const, label: "Try again" }] } : {}),
@@ -81,8 +96,7 @@ const canPick = (i: PanelIssue, ui: Ui) => !i.block || (i.block.why === "you" &&
 const TAG = { you: "You first", only: "For you", package: "Own task", task: "In a task", name: "In the app" } as const;
 
 function pick(d: IssuePanel, ui: Ui): Screen {
-  const from = ui.from < d.issues.length ? ui.from : 0;
-  const rows = d.issues.slice(from, from + PAGE).map((i): Row => {
+  const rows = d.issues.map((i): Row => {
     const [free, checked] = [canPick(i, ui), ui.picked.includes(i.key)];
     const e = i.text;
     const own = i.block?.why;
@@ -113,12 +127,8 @@ function pick(d: IssuePanel, ui: Ui): Screen {
       },
     };
   });
-  const [rest, app] = [d.issues.length - from - PAGE, d.total - d.issues.length];
-  if (rest > 0) rows.push({ id: "more", name: `Show the next ${Math.min(PAGE, rest)} of ${d.total}`, icon: "none", more: true });
-  else if (from) rows.push({ id: "more", name: `Back to the first ${PAGE}${app > 0 ? ` (${app} more in the app)` : ""}`, icon: "none", more: true });
-  else if (app > 0) rows.push({ id: "rest", name: `${app} more in the Rigora app`, icon: "none" });
   const n = ui.picked.length;
-  return { step: 0, rows, note: n >= MAX_PICKS ? `${n} picked, the most for one task` : n ? `${n} picked` : "Pick one or more", buttons: [{ act: "plan", label: "See the plan", off: !n }] };
+  return { step: 0, rows, app: Math.max(0, d.total - d.issues.length), note: n >= MAX_PICKS ? `${n} picked, the most for one task` : n ? `${n} picked` : "Pick one or more", buttons: [{ act: "plan", label: "See the plan", off: !n }] };
 }
 
 function nothing(d: IssuePanel): Screen {
