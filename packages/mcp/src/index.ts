@@ -1,4 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getUiCapability, registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { resolve } from "node:path";
 import { API_KEYS, baseRef, keyName, liveWeb, readCiLog, readGitOverview, readKeychain } from "@rigora/adapters";
@@ -24,6 +25,9 @@ import { formatWorkflow, readWorkflow } from "./workflow.ts";
 import { formatUnchecked, projectChecks } from "./projectChecks.ts";
 import { formatJudged, judge, mainFolder } from "./judge.ts";
 import { isIssueKey, keysOf, oneLine, promptData } from "./taskPrompt.ts";
+import { type PanelAsk, readPanel } from "./panel.ts";
+import { buildPanel, PAGE_ID } from "./panel/build.ts";
+import { KEY_MAX, type IssuePanel } from "./panel/data.ts";
 import { aboutOf, blockOf, findingsOf, formatPlain, formatPlan, placeOf } from "./picks.ts";
 import { addTask, formatTask, formatTasks, readTasks, recordCheck, reportTask, setChecking, taskPrompt } from "./tasks.ts";
 import { formatDomains, isStale, readDomains, refreshDomains } from "./domains.ts";
@@ -290,6 +294,71 @@ export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored
   return [head, ...(unchecked ? [unchecked] : []), ...(lines.length ? lines : [ignored ? "Nothing ignored." : unchecked ? "No open issues in what was checked." : "No open issues."])].join("\n");
 }
 
+// The panel in the chat (plan 0077), only for a client that can show it: another one keeps the tools of its profile and nothing more.
+const PANEL = `ui://rigora/issues-${PAGE_ID}.html`;
+function registerPanel(server: McpServer, cwd: string, readGit: (path: string) => Promise<GitOverview | undefined>, active?: Set<string>): void {
+  if (active && !active.has("rigora_list_issues")) return;
+  // Before the client connects: the SDK takes no new kind of thing after that.
+  const about = { description: "Pick what to fix, follow the work and see the proof" };
+  const page = async (uri: URL) => ({
+    // Its own border, and no address outside: scripts, styles and icons are in the page.
+    contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: await buildPanel(), _meta: { ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [] } } } }],
+  });
+  registerAppResource(server, "Rigora issues", PANEL, about, page);
+  // An older chat asks for the address of an older version: it gets the page of now.
+  server.registerResource("Rigora issues, older address", new ResourceTemplate("ui://rigora/{page}", { list: undefined }), { ...about, mimeType: RESOURCE_MIME_TYPE }, page);
+  const panel = (ask: PanelAsk) => readPanel(cwd, ask, () => readIssues(cwd, ask.path, readGit));
+  const answer = (data: IssuePanel, body: string) => ({ ...text(body), structuredContent: { ...data } });
+  server.server.oninitialized = () => {
+    if (!getUiCapability(server.server.getClientCapabilities())?.mimeTypes?.includes(RESOURCE_MIME_TYPE)) return;
+    registerAppTool(
+      server,
+      "rigora_show_issues",
+      {
+        description:
+          "Shows the user a panel in the chat with what Rigora found: they pick what you fix, read the plan and press Start, and later follow the work and see the proof there. Use it when the user wants to see or choose issues, and with task when your work on that task is checked or stopped. To look for yourself, use rigora_list_issues.",
+        inputSchema: {
+          path: z.string().optional().describe("Project folder; defaults to the current folder"),
+          task: z.string().optional().describe("Show this task: the work, or the proof after rigora_check"),
+        },
+        annotations: { readOnlyHint: true },
+        _meta: { ui: { resourceUri: PANEL } },
+      },
+      async ({ path, task }) => {
+        try {
+          recordCall(server.server.getClientVersion()?.name ?? "unknown", "rigora_show_issues");
+          const data = await panel({ path, task, list: !task });
+          if (data.folder) return answer(data, `${data.folder} is not a project: it has no package.json. The panel says so.`);
+          if (data.task) return answer(data, `The panel shows task ${data.task.id} to the user. Do not repeat it; say in one or two sentences what is left for the user.`);
+          return answer(data, data.total ? `The panel shows ${plural(data.total, "open issue")}. The user picks there and presses Start, which sends you a message. Wait for that; do not list the issues yourself.` : "The panel shows that there are no open issues, and which checks did not run.");
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    // For the panel itself; not counted as a call of the client, because the panel asks every few seconds.
+    registerAppTool(
+      server,
+      "rigora_panel",
+      {
+        description: "Used by the panel of rigora_show_issues to refresh, to stop a task and to scan again.",
+        inputSchema: {
+          path: z.string().optional(),
+          task: z.string().max(20).optional(),
+          keys: z.array(z.string().max(KEY_MAX)).max(100).optional(),
+          since: z.number().optional(),
+          list: z.boolean().optional(),
+          stop: z.boolean().optional(),
+          scan: z.boolean().optional(),
+        },
+        // The answer goes to the panel and not to a model, so Claude may leave it whole.
+        _meta: { ui: { resourceUri: PANEL, visibility: ["app"] }, "anthropic/maxResultSizeChars": 500_000 },
+      },
+      async (ask) => panel(ask).then((data) => answer(data, JSON.stringify(data)), failure),
+    );
+  };
+}
+
 // cwd: the folder a relative or missing path is read from (the user's project, not this repo).
 // readGit: replaced in tests, where the fixture sits inside this repo. active: the tools of the profile; all when left out.
 // instructions: the project's always-loaded memory, sent to every client when it connects.
@@ -305,6 +374,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   }) as unknown as McpServer["registerTool"];
 
   registerCommands(server, cwd, active);
+  registerPanel(server, cwd, readGit, active);
 
   register(
     "rigora_project_info",
@@ -389,7 +459,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         ignored: z.boolean().optional().describe("List the ignored issues instead"),
         plain: z.boolean().optional().describe("What each open issue means in plain words, five at a time, to let the user choose what to fix"),
         cursor: z.number().int().min(0).optional().describe("With plain: where the list continues, from the previous answer"),
-        keys: z.array(z.string().max(300)).max(50).optional().describe("The plan for these issues: what you do, what the user does, how Rigora checks it. Changes nothing"),
+        keys: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("The plan for these issues: what you do, what the user does, how Rigora checks it. Changes nothing"),
       },
     },
     async ({ path, severity, ignored, plain, cursor, keys }) => {
@@ -663,7 +733,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         task: z.string().optional().describe('Task id, for example "t3k9x"'),
         open: z.string().max(200).optional().describe("Open a new task with this short title, for the work the user asked you to do"),
-        issues: z.array(z.string().max(300)).max(50).optional().describe("With open: the issue keys from rigora_list_issues this task solves"),
+        issues: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("With open: the issue keys from rigora_list_issues this task solves"),
         start: z.boolean().optional().describe("You start the task"),
         steps: z.array(z.string().max(80)).max(8).optional().describe("Your steps, a few words each"),
         step: z.number().int().min(0).optional().describe("How many steps are finished"),
@@ -718,7 +788,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
       inputSchema: {
         path: z.string().optional().describe("The folder you work in; defaults to the current folder"),
         task: z.string().optional().describe("Task id from rigora_task, to show the result there"),
-        issues: z.array(z.string().max(300)).max(50).optional().describe("Issue keys from rigora_list_issues that this work fixes; defaults to the task's"),
+        issues: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("Issue keys from rigora_list_issues that this work fixes; defaults to the task's"),
         large: z.boolean().optional().describe("The user wants a change of more than 300 files"),
       },
     },

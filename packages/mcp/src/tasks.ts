@@ -87,11 +87,13 @@ export const addTask = (root: string, title: string, prompt: string, issues: str
     return task;
   });
 
-export const stopTask = (root: string, id: string): Promise<void> => serial(root, () => stopOne(root, id));
-async function stopOne(root: string, id: string): Promise<void> {
+// running: only while it is worked on; the panel in the chat can be seconds behind, and what is done by then stays as it is.
+export const stopTask = (root: string, id: string, running = false): Promise<void> => serial(root, () => stopOne(root, id, running));
+async function stopOne(root: string, id: string, running: boolean): Promise<void> {
   const tasks = await readTasks(root);
   const task = tasks.find((t) => t.id === id);
   if (!task) throw new Error(`No task ${id}`);
+  if (running && !["queue", "run", "check"].includes(task.state)) return;
   // Weghalen: any other task, so the issues of one that did not get merged can go to Claude again.
   // Work on a pull request, also Rigora's check of it: only that stops, the pull request still waits for the user.
   const keep = !!task.pr && OPEN.has(task.state);
@@ -122,12 +124,13 @@ export const recordCheck = (root: string, id: string, j: { stop?: string; open: 
     return task;
   });
 
+export const CHECK_MAX = 3600_000; // ms; a check that began longer ago was left by a process that died
 // Rigora looks at the work now, so whoever follows the task can see that. end: that check is over, with a result or not; a newer one stays.
 export const setChecking = (root: string, id: string, since: number, end = false): Promise<void> =>
   serial(root, async () => {
     const tasks = await readTasks(root);
     const task = tasks.find((t) => t.id === id);
-    if (!task || (end ? task.checking !== since : since - (task.checking ?? 0) < 3600_000)) return; // one of an hour ago was left by a process that died
+    if (!task || (end ? task.checking !== since : since - (task.checking ?? 0) < CHECK_MAX)) return;
     if (end) delete task.checking;
     else task.checking = since;
     await save(root, tasks);

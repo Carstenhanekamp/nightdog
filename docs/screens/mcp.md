@@ -59,9 +59,28 @@ In Claude Code, type `/rigora` in a connected project to see them all (plan 0071
 
 - A command whose tool is off in the active profile says which one to turn on above, under *Tools*. On *Build* that goes for `domains`, `hosting`, `visitors`, `blog` and `content`.
 - `blog` and `content` save drafts only when `rigora_blog_draft` and `rigora_content_draft` are on; else you get the text in the chat.
-- `pick` shows the issues with a number. Answer with "1 and 3", or "more" for the next five. You then see the plan, and nothing happens until you say go. An issue without a number needs you first: say so when you did those steps, and you can pick it.
+- In a chat that can show panels, `pick` opens [the panel](#the-panel-in-the-chat). Elsewhere it shows the issues with a number. Answer with "1 and 3", or "more" for the next five. You then see the plan, and nothing happens until you say go. An issue without a number needs you first: say so when you did those steps, and you can pick it.
 - `workflow-setup` gives your agent the template that fits the project (see [Workflows](workflows.md#template)), with the project's own scripts as checks. It asks before it writes, and leaves steps that are already there as they are.
 - Changes to the code follow the same way of working: a task, an own branch, `rigora_check`, a draft pull request. No command merges, deploys, publishes or changes DNS.
+
+### The panel in the chat
+
+Ask your agent "show me the issues in Rigora", or use `pick`. In a chat that can show panels, one opens with four steps:
+
+1. **Pick**: what is wrong, where, and what could go wrong. Tick up to eight. *You first* is for you to do before an agent can help, such as replacing a leaked key; press *I did these steps* and you can tick it. *For you* and *Own task* have no tick box.
+2. **Plan**: what your agent does, what you do, and how Rigora checks it. Nothing happens until you press *Start*.
+3. **Work**: a black tick is done by your agent, not checked yet. *Stop* ends the task: your agent hears that the next time it reports to Rigora.
+4. **Proof**: a green tick means that Rigora looked again and it is gone. A dashed circle means not checked, and says why. Nobody opened your site in a browser: do that yourself in the preview.
+
+In the chat the panel stays low. *Read all*, or the button at the top right, opens it large so the whole explanation is in view. A chat that cannot do that shows it page by page.
+
+*Start* sends a message to your own chat; Rigora starts no AI. Your agent may ask you to confirm it. If your chat does not take the message, copy the text. The panel never merges and never puts anything live.
+
+Tested in the Code tab of Claude Desktop on a Mac. Claude Code in a terminal shows no panels and uses the text version. Cursor, Codex, Windows and the ordinary chat of Claude Desktop are not tested.
+
+For AI tools: `rigora_show_issues` opens the panel, with `task` for the work or the proof of one task. Only a client that can show panels gets this tool, on top of the tools of the profile; it follows the switch of `rigora_list_issues`.
+
+### In your own words
 
 They are MCP prompts, so other AI tools that show MCP prompts can offer them too. You can also ask in your own words: the agent then picks the `rigora_` tools itself. Rigora is connected per project, so start the AI tool in the project's folder, and start a new session after connecting or updating Rigora.
 

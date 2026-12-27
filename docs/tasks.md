@@ -5,7 +5,7 @@ Your own agent (Claude Code, Codex, Cursor) does the work; Rigora shows it and j
 ## How a task moves
 
 1. **Copy for your agent**: on an issue, a security finding, a findability problem and other screens, *Copy for your agent* copies a line: Rigora's prompt, plus how to work with Rigora's MCP server. You paste it into your agent. Rigora makes no task yet.
-2. **Running**: the agent calls `rigora_task` with `open` (or picks up a task by id) and its steps. Each finished step moves the progress bar.
+2. **Running** (also in [the panel in the chat](screens/mcp.md#the-panel-in-the-chat)): the agent calls `rigora_task` with `open` (or picks up a task by id) and its steps. Each finished step moves the progress bar.
 3. **Checked**: before it says it is done, the agent calls `rigora_check` (below). What is still open shows on the task.
 4. **Ready for review**: the agent reported `done` with its pull request, and the last check found nothing open. Without a PR the task is *Done*.
 5. **Your turn**: `done` while the check still found something, or a check that stopped. The task's page starts with *Next step*: a line to copy for your agent, such as *Solve what rigora_check found on task …, then call rigora_check again*. *Dismiss* takes the task off the list and leaves the branch and the PR.

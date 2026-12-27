@@ -70,13 +70,13 @@ Start sends one message: that the user pressed Start in the panel, the picked is
 
 **Layout.** Rows of one line on the left, the explanation of the open row on the right. Below 560 px the explanation opens under its row. Nothing scrolls inside the panel. At most two buttons at the bottom. Rows and buttons are 44 px high when narrow or on a touch screen, else as on the board.
 
-**Pick.** `what`, the place, the line of code, `risk`, `sure`. Five rows, then *Show more* in place. At most 8 picked: a task has at most 8 steps and each issue is one.
+**Pick.** `what`, the place, the line of code, `risk`, `sure`. Five issues at a time; the last row shows the next five. At most 8 picked: a task has at most 8 steps and each issue is one.
 
 - `needsYou()` stays. A leaked key shows *You first*, its steps and *I did these steps*; only then it gets a tick box. The panel remembers this until it is reloaded, and the message tells the agent that the user said so.
 - A domain problem has nothing for an agent. It shows the steps for the user and never gets a tick box.
 - A package leak is a task of its own, as in the app. An issue that already has a task shows that. Neither gets a tick box.
 
-**Plan.** `claude`, `you` and *Then Rigora checks it*. Start reads the list again first. When a picked issue is gone, the plan shows that and waits for another click.
+**Plan.** `claude`, `you` and *Then Rigora checks it*. Start reads the list again first. When a picked issue is no longer there, the plan shows that and waits for another click.
 
 **Work.** One step per issue, then one row for the project's checks. A black tick is reported done by the agent, a green tick is checked by Rigora. *Stop* calls `stopTask`.
 
@@ -116,6 +116,11 @@ The board shows examples; these follow from what Rigora really knows.
 - **"Nothing found"** lists the checks Rigora knows (`projectChecks`) and why one did not run. *Check again* also runs the installed scanners, which can take minutes.
 - **A folder without `package.json`** is not refused by Rigora now. Only the panel says so.
 - **Copied text has the issue keys** next to the titles, else the agent has to guess which issue is meant.
+- **"Already gone" became "No longer in the list".** A picked issue can also be missing because it is ignored, or because GitHub did not answer.
+- **Darker orange in light mode**, so the "?" and the dots can be read (the board's orange is 2.5:1).
+- **A scan that failed gets a dashed circle**, not a red cross: it found nothing wrong, it did not look.
+- **An issue whose name may hold a key, or is too long**, shows *In the app* and has no tick box: its key does not go to the chat.
+- **The panel is 280 px high on a wide screen**, not 404. The Code tab folds a higher panel and lays its own see-through button over the text. *Read all*, or the button at the top right, asks the chat for its large view, where the whole explanation stands next to more rows. Where a chat has no large view, a long explanation goes on behind *Next*. The rows go on a next page in place of growing. In the chat nothing scrolls. Higher than 280 px, and so folded, are: the narrow layout, a touch screen, the text to copy when a chat refuses it, and one very long part.
 - **Titles are the real ones** ("Anyone can update and delete posts"), the same as in the app.
 - **Every icon has a text for screen readers**, also the ones for waiting, done and not checked.
 - **Name, logo and folder** stay those of the app now: Rigora and `.rigora/`.
@@ -130,20 +135,20 @@ The board shows examples; these follow from what Rigora really knows.
 4. `rigora_task open` keeps title, file and line of each issue, because a solved issue is no longer in the list. `rigora_check` keeps the lines before and after, and the first line of an error.
 5. New command `pick`, as on the board: the list, "1 and 2", the plan, "go", the work, the proof. Also "more", and "I did these steps" for a leaked key.
 
-### Part 2: the panel (second pull request)
+### Part 2: the panel (second pull request, built)
 
-6. `rigora_show_issues` (input: `task`, optional) and `rigora_panel`, registered in `oninitialized` when `getUiCapability` has the MCP Apps type. The agent gets one or two lines, the panel gets `structuredContent`.
+6. `rigora_show_issues` (input: `task`, optional) and `rigora_panel`, registered in `oninitialized` when `getUiCapability` has the MCP Apps type. The agent gets one or two lines, the panel gets `structuredContent`. The Code tab passes only the text of an answer on to the panel when the panel itself asks, so `rigora_panel` gives the same data as text too.
 7. The view in plain TypeScript and CSS: no React, no Tailwind, no network. One function builds the HTML with esbuild. `build-sidecar.mjs` puts the result in the sidecar; `pnpm rigora mcp` builds it at the first request.
 8. Pick and Plan, then Work with Stop, then Proof, then the other states.
 9. Refresh every 5 seconds, only while the panel is visible and a task runs.
 
 ## Data model
 
-- `@rigora/protocol`: `IssuePanel`, what the panel gets.
+- `packages/mcp/src/panel/data.ts`: `IssuePanel`, what the panel gets. Not in `@rigora/protocol`: nothing outside `packages/mcp` uses it.
 - `ClaudeTask`, all optional: `about` (title, file and line per issue) and `checking` (when `rigora_check` started; removed when it ends, ignored when old).
 - `TaskProblem`: `diff`, the lines before and after. Only for a problem that is gone, only a few lines, never with a secret.
 - `TaskCheck`: `why`, the first line of the error.
-- New dependency: `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), exact version. `esbuild`, which the app already uses, also becomes one of `packages/mcp`, for development only. The view adds 340 to 520 KB to the sidecar.
+- New dependency: `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), exact version. `esbuild`, which the app already uses, also becomes one of `packages/mcp`, for development only. The view adds 550 KB to the sidecar.
 
 ## Safety
 

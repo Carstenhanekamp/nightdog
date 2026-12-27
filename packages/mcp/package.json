@@ -18,6 +18,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@modelcontextprotocol/ext-apps": "1.7.5",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@rigora/adapters": "workspace:*",
     "@rigora/checks": "workspace:*",
@@ -25,5 +26,8 @@
     "@rigora/index": "workspace:*",
     "@rigora/protocol": "workspace:*",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
