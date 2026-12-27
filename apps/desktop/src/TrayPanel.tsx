@@ -1,4 +1,4 @@
-import { Button, PanelSkeleton } from "@rigora/ui";
+import { Button, PanelSkeleton } from "@nightdog/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -6,7 +6,7 @@ import type { TraySnapshot } from "./tray.ts";
 
 type Load = { state: "loading" } | { state: "ready"; s: TraySnapshot } | { state: "error"; message: string };
 
-// The panel under the Rigora menu bar item (plan 0066, board "Menu bar: open panel"). It runs in its own window and
+// The panel under the Nightdog menu bar item (plan 0066, board "Menu bar: open panel"). It runs in its own window and
 // only shows what the main window sent; it changes nothing in the project.
 export function TrayPanel() {
   const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -49,11 +49,11 @@ export function TrayPanel() {
     <div ref={box} className="overflow-hidden rounded-(--radius-card) border border-line bg-bg">
       <div className="flex items-center justify-between gap-3 px-3.5 pt-3 pb-2.5">
         <div className="min-w-0">
-          <div className="truncate font-semibold">{s ? (s.project ?? "No project open") : "Rigora"}</div>
+          <div className="truncate font-semibold">{s ? (s.project ?? "No project open") : "Nightdog"}</div>
           {summary && <div className="truncate text-(length:--text-sm) text-fg-2">{summary}</div>}
         </div>
         <Button variant="primary" onPress={() => open()}>
-          Open Rigora
+          Open Nightdog
         </Button>
       </div>
 
@@ -70,7 +70,7 @@ export function TrayPanel() {
           {s.lead && (
             <div className="mx-2.5 rounded-(--radius-md) bg-surface p-3">
               <div className="flex items-center gap-2.5">
-                <span aria-label={s.lead.state === "check" ? "Rigora is checking" : "Running"} role="img" className="orbit grid size-9 shrink-0 place-items-center rounded-(--radius-md) bg-bg">
+                <span aria-label={s.lead.state === "check" ? "Nightdog is checking" : "Running"} role="img" className="orbit grid size-9 shrink-0 place-items-center rounded-(--radius-md) bg-bg">
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
                     <path d="M10 2.5c.6 3.8 2.7 5.9 6.5 6.5-3.8.6-5.9 2.7-6.5 6.5-.6-3.8-2.7-5.9-6.5-6.5 3.8-.6 5.9-2.7 6.5-6.5z" />
                   </svg>

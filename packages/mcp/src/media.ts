@@ -1,5 +1,5 @@
-import { PayloadError, type Http, type PayloadDoc, type PayloadSecret } from "@rigora/adapters";
-import type { BlogMedia, Collection, Field, MediaFile, MediaPage, MediaUsage, MediaUse } from "@rigora/protocol";
+import { PayloadError, type Http, type PayloadDoc, type PayloadSecret } from "@nightdog/adapters";
+import type { BlogMedia, Collection, Field, MediaFile, MediaPage, MediaUsage, MediaUse } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { altEditable, line, mediaDoc, mediaFrom, saveAltOn, type MediaApi } from "./blog.ts";
 import { connect, describe, targets } from "./content.ts";
@@ -193,8 +193,8 @@ export async function deleteMedia(root: string, collections: Collection[], where
   if (!/^[\w-]{1,64}$/.test(q.id)) throw new Error("Not a valid photo");
   const scan = await scanUsage(root, p, collections, slug);
   const uses = [...(scan.used.get(q.id)?.values() ?? [])];
-  if (uses.length) throw new Error(`This photo is used in ${uses.slice(0, 3).map((u) => u.title).join(", ")}${uses.length > 3 ? ` and ${uses.length - 3} more` : ""}; Rigora does not delete it.`);
-  if (!scan.complete) throw new Error("Rigora could not check every record, so it is not certain this photo is not used anywhere. Delete it in Payload.");
+  if (uses.length) throw new Error(`This photo is used in ${uses.slice(0, 3).map((u) => u.title).join(", ")}${uses.length > 3 ? ` and ${uses.length - 3} more` : ""}; Nightdog does not delete it.`);
+  if (!scan.complete) throw new Error("Nightdog could not check every record, so it is not certain this photo is not used anywhere. Delete it in Payload.");
   await m.docs.remove(q.id);
   caches.get(http ?? fetch)?.clear();
 }

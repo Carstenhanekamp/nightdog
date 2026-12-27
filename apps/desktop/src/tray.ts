@@ -1,9 +1,9 @@
-import type { ClaudeTask } from "@rigora/protocol";
+import type { ClaudeTask } from "@nightdog/protocol";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { isMac } from "./shortcuts.ts";
 
-// Rigora in the macOS menu bar (plan 0066, decision 0097): the main window sends what runs to Rust, which sets the
+// Nightdog in the macOS menu bar (plan 0066, decision 0097): the main window sends what runs to Rust, which sets the
 // item's icon and title and passes the snapshot on to the panel window. Nothing new is read: it is the Bezig list.
 export interface TraySnapshot {
   project?: string;

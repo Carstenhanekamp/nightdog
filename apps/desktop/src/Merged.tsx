@@ -1,6 +1,6 @@
-import type { CheckRow, ClaudeTask, Issue, Project } from "@rigora/protocol";
-import { Button, Panel, PanelSkeleton, PanelState } from "@rigora/ui";
-import { keysOf, stemOf } from "@rigora/mcp/task-prompt";
+import type { CheckRow, ClaudeTask, Issue, Project } from "@nightdog/protocol";
+import { Button, Panel, PanelSkeleton, PanelState } from "@nightdog/ui";
+import { keysOf, stemOf } from "@nightdog/mcp/task-prompt";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { SeverityIcon } from "./Issues.tsx";
 import { outcomeOf, outcomeText } from "./merged.ts";

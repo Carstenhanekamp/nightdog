@@ -1,4 +1,4 @@
-import type { Ci, CiLog, MergedPull, PullRequest } from "@rigora/protocol";
+import type { Ci, CiLog, MergedPull, PullRequest } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";

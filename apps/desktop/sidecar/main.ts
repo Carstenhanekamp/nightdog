@@ -1,9 +1,9 @@
 import { createInterface } from "node:readline";
-import { startMcpServer } from "@rigora/mcp";
+import { startMcpServer } from "@nightdog/mcp";
 import { runGuard } from "./devserver.ts";
 import { handleLine } from "./rpc.ts";
 
-// `rigora mcp` starts the MCP server; without arguments it is the app's sidecar.
+// `nightdog mcp` starts the MCP server; without arguments it is the app's sidecar.
 if (process.argv[2] === "mcp") {
   startMcpServer();
 } else if (process.argv[2] === "devguard") {

@@ -1,6 +1,6 @@
-import { formatPath } from "@rigora/core/paths";
-import type { DataPath, IndexStatus, PathEdge, Project, Structure, StructureComponent, StructureMap, StructureRoute } from "@rigora/protocol";
-import { Button, Panel, PanelSkeleton, PanelState, TopBar } from "@rigora/ui";
+import { formatPath } from "@nightdog/core/paths";
+import type { DataPath, IndexStatus, PathEdge, Project, Structure, StructureComponent, StructureMap, StructureRoute } from "@nightdog/protocol";
+import { Button, Panel, PanelSkeleton, PanelState, TopBar } from "@nightdog/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { openFile } from "./editor.ts";
 import { call } from "./sidecar.ts";
@@ -163,7 +163,7 @@ export function StructurePage({ project, index, focus }: { project: Project; ind
                 <Button onPress={toggleChanged}>All routes</Button>
               </PanelState>
             ) : (
-              <PanelState title="No routes found" text="Rigora reads the Next.js app router in app/ or src/app/." />
+              <PanelState title="No routes found" text="Nightdog reads the Next.js app router in app/ or src/app/." />
             ))}
         </Panel>
       ) : (
@@ -346,10 +346,10 @@ const promptFor = (project: string, { kicker, title, file, sections }: ReturnTyp
   [
     `${kicker} ${title} in ${project}${file ? ` (${file})` : ""}.`,
     ...sections.map(([head, body]) => (head.startsWith("Path") ? `${head}:\n${body}` : `${head}: ${body.replaceAll("\n", ", ")}.`)), // one path per line
-    "Use rigora_get_structure for the rest of the structure. What I want to change:",
+    "Use nightdog_get_structure for the rest of the structure. What I want to change:",
   ].join("\n");
 
-// `lit`: the paths to the selected collection or API route, one line each in the words of rigora_get_structure.
+// `lit`: the paths to the selected collection or API route, one line each in the words of nightdog_get_structure.
 function describe(s: Structure, route: StructureRoute, selected: string, lit?: { paths: DataPath[]; more: boolean }) {
   let kicker: string;
   let title: string;

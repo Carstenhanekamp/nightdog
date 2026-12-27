@@ -8,11 +8,11 @@ import { detectProblems } from "./detect.ts";
 import { newDocsIssues, readDocsReport, readDocumentation } from "./docs.ts";
 import { isIssueKey } from "./taskPrompt.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-docs-cache-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-docs-cache-"));
 const fixture = join(import.meta.dirname, "..", "..", "..", "fixtures", "docs-check");
 
 function repo(write?: (root: string) => void) {
-  const root = mkdtempSync(join(tmpdir(), "rigora-docs-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-docs-"));
   const git = (...a: string[]) => execFileSync("git", ["-c", "core.autocrlf=false", ...a], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   git("init", "-qb", "main"), git("config", "user.email", "a@example.com"), git("config", "user.name", "a"), git("config", "commit.gpgsign", "false");
   const put = (file: string, text: string) => (mkdirSync(join(root, file, ".."), { recursive: true }), writeFileSync(join(root, file), text));
@@ -41,10 +41,10 @@ it("finds the example project's mistakes with its Git history", async () => {
 });
 
 it("works without Git, but knows no deleted files", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-docs-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-docs-"));
   cpSync(fixture, root, { recursive: true });
   expect((await keys(root)).filter((k) => !k.includes("dist-site"))).toEqual(["anchor:README.md:docs/setup.md#second-step", "command:README.md:pnpm seed", "layout:AGENTS.md:worker", "link:README.md:docs/install.md"]);
-  expect(await readDocsReport(mkdtempSync(join(tmpdir(), "rigora-docs-")))).toMatchObject({ issues: [], docs: 0 });
+  expect(await readDocsReport(mkdtempSync(join(tmpdir(), "nightdog-docs-")))).toMatchObject({ issues: [], docs: 0 });
 });
 
 it("says so when a clone has only a part of the history", async () => {
@@ -52,7 +52,7 @@ it("says so when a clone has only a part of the history", async () => {
   put("README.md", "See `src/old.ts`.\n"), put("src/old.ts", ""), put("src/new.ts", ""), commit();
   rmSync(join(root, "src/old.ts")), commit(), commit("later");
   expect(await keys(root)).toEqual(["removed:README.md:src/old.ts"]);
-  const copy = join(mkdtempSync(join(tmpdir(), "rigora-docs-")), "copy");
+  const copy = join(mkdtempSync(join(tmpdir(), "nightdog-docs-")), "copy");
   git("clone", "-q", "--depth", "1", `file://${root.replaceAll("\\", "/").replace(/^(?=[A-Za-z]:)/, "/")}`, copy);
   expect(await readDocsReport(copy)).toMatchObject({ issues: [], docs: 1, partly: expect.stringContaining("only a part of the history") });
 });
@@ -64,7 +64,7 @@ it("reads names Git would quote, and keeps to the project's folder", async () =>
 });
 
 it.skipIf(process.platform === "win32")("never reads a file through a symbolic link", async () => {
-  const outside = join(mkdtempSync(join(tmpdir(), "rigora-out-")), "secret.md");
+  const outside = join(mkdtempSync(join(tmpdir(), "nightdog-out-")), "secret.md");
   writeFileSync(outside, "# secret\n\n[a](nowhere.md)\n");
   const { root, put, commit } = repo();
   put("README.md", "# x\n"), put("docs/a.md", "# a\n");
@@ -75,7 +75,7 @@ it.skipIf(process.platform === "win32")("never reads a file through a symbolic l
   expect((await readDocumentation(root)).items.map((i) => i.id)).toEqual(["README.md", "docs/a.md"]);
 });
 
-it("knows a solved documentation issue is gone, for rigora_check", async () => {
+it("knows a solved documentation issue is gone, for nightdog_check", async () => {
   const { root, put, commit } = repo();
   put("README.md", "[a](a.md) [b](b.md)\n");
   const before = commit();
@@ -117,7 +117,7 @@ it("asks Git about a name that means something to Git", async () => {
 it("reads on when what it kept is damaged", async () => {
   const { root, put, commit } = repo();
   put("README.md", "Uses `src/old.ts`.\n"), put("src/old.ts", ""), put("src/b.ts", ""), commit(), rmSync(join(root, "src/old.ts")), commit();
-  const cache = process.env.RIGORA_CACHE_DIR!;
+  const cache = process.env.NIGHTDOG_CACHE_DIR!;
   await readDocsReport(root);
   for (const text of ["[null]", '[{"head":"x"}]', "{}", "", "[{"]) {
     for (const f of readdirSync(cache).filter((f) => f.startsWith("docs-deleted-"))) writeFileSync(join(cache, f), text);
@@ -137,7 +137,7 @@ it("reads the history of someone who shows signatures, and never fetches", async
   git("config", "log.showSignature", "true");
   expect(await keys(root)).toEqual(["removed:README.md:src/old.ts"]);
   git("config", "uploadpack.allowFilter", "true"), put("README.md", "Uses `src/b.ts`.\n"), commit();
-  const clone = join(mkdtempSync(join(tmpdir(), "rigora-docs-")), "c");
+  const clone = join(mkdtempSync(join(tmpdir(), "nightdog-docs-")), "c");
   git("clone", "-q", "--filter=blob:none", pathToFileURL(root).href, clone);
   const missing = () => execFileSync("git", ["rev-list", "--objects", "--all", "--missing=print"], { cwd: clone, encoding: "utf8" }).split("\n").filter((l) => l.startsWith("?")).length;
   const before = missing();

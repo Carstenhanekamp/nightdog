@@ -1,5 +1,5 @@
-import { CHECK_SCRIPTS, failReason, installOf, packageManager, runPackage, runScript, scriptsOf, type ScriptResult } from "@rigora/adapters";
-import type { TaskCheck, TaskProblem } from "@rigora/protocol";
+import { CHECK_SCRIPTS, failReason, installOf, packageManager, runPackage, runScript, scriptsOf, type ScriptResult } from "@nightdog/adapters";
+import type { TaskCheck, TaskProblem } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
@@ -7,7 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { safeError } from "./issueText.ts";
 
-// The proof behind Klaar voor review (plan 0048, decision 0072): Rigora runs the project's own checks on the task's commit.
+// The proof behind Klaar voor review (plan 0048, decision 0072): Nightdog runs the project's own checks on the task's commit.
 
 // No end-to-end tests: they need browsers and a running site.
 const SCRIPTS = [...CHECK_SCRIPTS, "test", "test:unit", "build"];
@@ -68,14 +68,14 @@ export async function verifyTask(dir: string, on: { base: string; branch: string
     let problems: TaskProblem[] = [];
     if (detect && !signal?.aborted) {
       await git(at, ["checkout", "--force", "--detach", commit]); // a build or the comparison may have changed files
-      await say("Rigora: looking for the problem again", "looking for the problem again");
+      await say("Nightdog: looking for the problem again", "looking for the problem again");
       problems = await detect(join(at, on.prefix)).catch(() => []);
       const still = problems.filter((p) => p.state === "open").length;
       if (still) open.push(problems.length === 1 ? "the problem is still found" : `${still} of ${problems.length} problems are still found`);
     }
     if (review && !signal?.aborted && !open.length) {
       await git(at, ["checkout", "--force", "--detach", commit]); // the comparison may have left the old one
-      await say("Rigora: second review", "second review");
+      await say("Nightdog: second review", "second review");
       const r = await review(at, commit, checks);
       checks.push({ name: "second review", ok: r.ok });
       open.push(...r.open);
@@ -97,19 +97,19 @@ export async function verifyTask(dir: string, on: { base: string; branch: string
     const names = await scriptsOf(project);
     const scripts = SCRIPTS.filter((s) => names.includes(s));
     if (!scripts.length) return open.push("no lint, typecheck, tests or build to run"), [];
-    await say("Rigora: installing", "installing");
+    await say("Nightdog: installing", "installing");
     const broken = await install(project);
     if (broken) return open.push(`installing did not work: ${broken}`), [];
     const results: ScriptResult[] = [];
     for (const s of scripts) {
       if (signal?.aborted) return [];
-      await say(`Rigora: ${s}`, s);
+      await say(`Nightdog: ${s}`, s);
       const r = await script(project, s);
-      await say(`Rigora: ${s} ${r.ok ? "passed" : `failed\n${r.tail}`}`);
+      await say(`Nightdog: ${s} ${r.ok ? "passed" : `failed\n${r.tail}`}`);
       results.push(r);
     }
     const before = await failedBefore(project, results.filter((r) => !r.ok).map((r) => r.script));
-    if (before.size) await say(`Rigora: ${[...before].join(", ")} already failed before this task`);
+    if (before.size) await say(`Nightdog: ${[...before].join(", ")} already failed before this task`);
     const checks = results.map((r): TaskCheck => ({ name: r.script, ok: r.ok, ...(before.has(r.script) && { before: true }), ...(r.place && { place: r.place }), ...(r.why && safeError(r.why) && { why: safeError(r.why) }) }));
     for (const c of checks) if (!c.ok && !c.before) open.push(`${c.name} fails${c.place ? ` (${c.place})` : ""}`);
     if (!checks.some((c) => c.ok) && !open.length) open.push("no check passes, not even before this task");
@@ -134,7 +134,7 @@ export async function verifyTask(dir: string, on: { base: string; branch: string
     const berry = existsSync(join(home, ".yarnrc.yml")) || Number(/^yarn@(\d+)/.exec(field)?.[1] ?? 1) >= 2;
     const { code, output } = await pkg(pm, installOf(pm, berry, existsSync(join(home, "package-lock.json"))).split(" ").slice(1), home, signal);
     if (code === 0) return undefined;
-    await say(`Rigora: installing failed\n${output.trim().split("\n").slice(-20).join("\n")}`);
+    await say(`Nightdog: installing failed\n${output.trim().split("\n").slice(-20).join("\n")}`);
     return failReason(output) || `code ${code}`;
   }
 
@@ -143,7 +143,7 @@ export async function verifyTask(dir: string, on: { base: string; branch: string
     const failed = new Set<string>();
     if (!scripts.length || signal?.aborted) return failed;
     try {
-      await say("Rigora: checking whether this already failed", "checking whether this already failed");
+      await say("Nightdog: checking whether this already failed", "checking whether this already failed");
       const from = (await git(at, ["merge-base", on.base, commit])).stdout.trim();
       await git(at, ["checkout", "--force", "--detach", from]);
       await git(at, ["clean", "-ffdx", "--quiet"]); // build output of the new commit would make the old one fail

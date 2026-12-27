@@ -1,4 +1,4 @@
-import type { ComponentInfo, DomainCheck, FindIssue, GitOverview, Issue, Finding, GitBranch, MemoryItem } from "@rigora/protocol";
+import type { ComponentInfo, DomainCheck, FindIssue, GitOverview, Issue, Finding, GitBranch, MemoryItem } from "@nightdog/protocol";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { findabilityKey } from "./issueKeys.ts";
@@ -159,7 +159,7 @@ export function groupPackages(issues: Issue[]): Issue[] {
 }
 
 type Ignored = { key: string; at: number; reason?: string }[];
-const file = (root: string) => join(root, ".rigora", "ignored.json");
+const file = (root: string) => join(root, ".nightdog", "ignored.json");
 
 function parse(text: string): Ignored {
   const list = JSON.parse(text);

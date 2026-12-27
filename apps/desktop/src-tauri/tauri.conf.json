@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Rigora",
+  "productName": "Nightdog",
   "version": "0.0.0",
-  "identifier": "dev.rigora.desktop",
+  "identifier": "dev.nightdog.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev:web",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "Rigora",
+        "title": "Nightdog",
         "width": 1280,
         "height": 820,
         "minWidth": 900,
@@ -41,8 +41,8 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/rigora",
-      "binaries/rigora-esbuild"
+      "binaries/nightdog",
+      "binaries/nightdog-esbuild"
     ]
   }
 }

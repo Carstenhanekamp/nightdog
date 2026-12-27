@@ -1,4 +1,4 @@
-import type { VisitorsOverview, VisitorsSite } from "@rigora/protocol";
+import type { VisitorsOverview, VisitorsSite } from "@nightdog/protocol";
 
 // Set up GoatCounter (plan 0082): what the window knows, without React.
 
@@ -21,7 +21,7 @@ export const layoutPrompt = (file: string, address: string) =>
   `Put <GoatCounter /> from ${file} in the body of every root layout (a layout that renders <html>), so it is on every page. Import it the way this project imports its other components. Check that ADDRESS at the top of ${file} is "${address}". Change nothing else.`;
 
 export function siteText(site: VisitorsSite): string {
-  if (!site.site) return "Rigora does not know the address of your site yet. Add it on Hosting.";
+  if (!site.site) return "Nightdog does not know the address of your site yet. Add it on Hosting.";
   const host = new URL(site.site).host;
   if (site.error) return `${host} could not be read: ${site.error}`;
   return site.script ? `The script is on ${host}, but no visit has been counted yet. Open the site and check again after a minute. An ad blocker can hide your own visit.` : `The script is not on ${host} yet. Deploy the change, then check again.`;

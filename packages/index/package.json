@@ -1,5 +1,5 @@
 {
-  "name": "@rigora/index",
+  "name": "@nightdog/index",
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -9,7 +9,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@rigora/protocol": "workspace:*",
+    "@nightdog/protocol": "workspace:*",
     "ignore": "7.0.17",
     "ts-morph": "28.0.0"
   }

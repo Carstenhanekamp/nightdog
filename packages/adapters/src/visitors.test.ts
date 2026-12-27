@@ -88,7 +88,7 @@ it("names the key after the service; a config without one is Rybbit", () => {
 });
 
 it("finds analytics scripts and the Rybbit address in layouts and package.json", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-visit-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-visit-"));
   mkdirSync(join(root, "src", "app"), { recursive: true });
   writeFileSync(join(root, "package.json"), JSON.stringify({ description: "no posthog here", dependencies: { "@vercel/analytics": "1" } }));
   writeFileSync(join(root, "src", "app", "layout.tsx"), `<Script src="https://stats.example.com/api/script.js" data-site-id="3" strategy="afterInteractive" />`);
@@ -98,15 +98,15 @@ it("finds analytics scripts and the Rybbit address in layouts and package.json",
   ]);
   writeFileSync(join(root, "src", "app", "layout.tsx"), `<script data-goatcounter="https://shop.goatcounter.com/count" async src="//gc.zgo.at/count.js" />`);
   expect((await findScripts(root, ["src/app/layout.tsx"]))[1]).toEqual({ provider: "goatcounter", file: "src/app/layout.tsx", url: "https://shop.goatcounter.com" });
-  expect(await findScripts(mkdtempSync(join(tmpdir(), "rigora-visit-")), [])).toEqual([]);
+  expect(await findScripts(mkdtempSync(join(tmpdir(), "nightdog-visit-")), [])).toEqual([]);
 });
 
 it("reads the key with the OS's own tool, not on Windows", async () => {
   const calls: string[][] = [];
   const exec = async (file: string, args: string[]) => (calls.push([file, ...args]), "secret\n");
   expect(await readKeychain("rybbit:https://a.example", exec, "darwin")).toBe("secret");
-  expect(calls[0]).toEqual(["security", "find-generic-password", "-s", "rigora", "-a", "vault", "-w"]);
-  expect(calls[1]).toEqual(["security", "find-generic-password", "-s", "rigora", "-a", "rybbit:https://a.example", "-w"]);
+  expect(calls[0]).toEqual(["security", "find-generic-password", "-s", "nightdog", "-a", "vault", "-w"]);
+  expect(calls[1]).toEqual(["security", "find-generic-password", "-s", "nightdog", "-a", "rybbit:https://a.example", "-w"]);
   expect(await readKeychain("x", exec, "linux")).toBe("secret");
   expect(calls[2][0]).toBe("secret-tool");
   expect(await readKeychain("x", exec, "win32")).toBeUndefined();

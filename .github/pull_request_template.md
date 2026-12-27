@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- One or two sentences. Link the plan in .rigora/plans/ or the issue. -->
+<!-- One or two sentences. Link the plan in .nightdog/plans/ or the issue. -->
 
 ## Checklist
 
@@ -9,4 +9,4 @@
 - [ ] New dependencies have an AGPL-compatible license
 - [ ] Tested on macOS; Windows/Linux impact considered (paths, WebView2)
 - [ ] Screen changes: loading, empty and error states, matches the canvas board
-- [ ] MCP changes: `rigora_` prefix, short answers
+- [ ] MCP changes: `nightdog_` prefix, short answers

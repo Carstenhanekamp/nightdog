@@ -1,4 +1,4 @@
-import type { GitOverview } from "@rigora/protocol";
+import type { GitOverview } from "@nightdog/protocol";
 import { readGit, remoteName } from "./git.ts";
 import { GhMissing, readGitHub, type Run } from "./github.ts";
 

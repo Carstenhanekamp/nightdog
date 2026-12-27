@@ -9,7 +9,7 @@
     "notification:allow-notify",
     "notification:allow-is-permission-granted",
     "notification:allow-request-permission",
-    { "identifier": "shell:allow-spawn", "allow": [{ "name": "binaries/rigora", "sidecar": true }] },
+    { "identifier": "shell:allow-spawn", "allow": [{ "name": "binaries/nightdog", "sidecar": true }] },
     "shell:allow-stdin-write"
   ]
 }

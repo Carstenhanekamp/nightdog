@@ -2,13 +2,13 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Component, IndexedFile } from "@rigora/protocol";
+import type { Component, IndexedFile } from "@nightdog/protocol";
 import { buildComponents, matchesRoute, parseFile, ProjectIndex, routeOf } from "./index.ts";
 
 const fixture = join(import.meta.dirname, "..", "..", "..", "fixtures", "example-shop");
 const temps: string[] = [];
 const temp = () => {
-  const dir = mkdtempSync(join(tmpdir(), "rigora-index-"));
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-index-"));
   temps.push(dir);
   return dir;
 };

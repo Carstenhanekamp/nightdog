@@ -1,10 +1,10 @@
-import type { ClaudeTask, GitFile, GitPlaces, Issue, Project, PullState } from "@rigora/protocol";
-import { Badge, Button, Dialog, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
-import { isFeature, isIssueKey, isOurs, keysOf, NO_ACCESS, stemOf, titlesIn, TOO_LATE } from "@rigora/mcp/task-prompt";
+import type { ClaudeTask, GitFile, GitPlaces, Issue, Project, PullState } from "@nightdog/protocol";
+import { Badge, Button, Dialog, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@nightdog/ui";
+import { isFeature, isIssueKey, isOurs, keysOf, NO_ACCESS, stemOf, titlesIn, TOO_LATE } from "@nightdog/mcp/task-prompt";
 import { useCallback, useEffect, useState } from "react";
 import { openUrl } from "./editor.ts";
 import { ago, Diff, type GitLoad } from "./Git.tsx";
-import { explain } from "@rigora/mcp/issue-text";
+import { explain } from "@nightdog/mcp/issue-text";
 import { card, Line, mono, Section, sub, Tick } from "./parts.tsx";
 import { call } from "./sidecar.ts";
 import { copyText, labelOf, list, prLabel, PrButton, UpdateFolderButton } from "./Tasks.tsx";
@@ -22,7 +22,7 @@ export function solvesOf(task: Pick<ClaudeTask, "title" | "prompt" | "issues">, 
 }
 
 type Step = { name: string; state: "ok" | "now" | "off" | "open"; note?: string };
-// Where the work is, from found to live. live: true or false when Rigora can see it.
+// Where the work is, from found to live. live: true or false when Nightdog can see it.
 export function stepsOf(t: ClaudeTask, live?: boolean): Step[] {
   const { state } = t;
   const planning = !!t.planFirst;
@@ -35,7 +35,7 @@ export function stepsOf(t: ClaudeTask, live?: boolean): Step[] {
     { name: "Built", state: built ? "ok" : planning ? "off" : state === "failed" || state === "stopped" ? "open" : "now", note: built || planning ? undefined : labelOf(t) },
     { name: "Checked", state: checked && !t.fresh ? "ok" : built ? (state === "draft" ? "open" : "now") : "off", note: !built || (checked && !t.fresh) ? (state === "pr" ? turn : undefined) : labelOf(t) },
     { name: "Merged", state: t.merged ? "ok" : "off", note: t.merged ? [t.mergedAt && standOf(t.mergedAt), t.mergedBy && `by ${t.mergedBy}`].filter(Boolean).join(" · ") : undefined },
-    { name: "Live", state: live ? "ok" : t.merged && live === false ? "now" : "off", note: !t.merged || live ? undefined : live === false ? "Not live yet" : "Rigora cannot see this" },
+    { name: "Live", state: live ? "ok" : t.merged && live === false ? "now" : "off", note: !t.merged || live ? undefined : live === false ? "Not live yet" : "Nightdog cannot see this" },
   ];
 }
 
@@ -64,30 +64,30 @@ function Strip({ steps }: { steps: Step[] }) {
 
 type Next = { title: string; text?: string; command?: string; open: string[]; does?: "merge" };
 const SIGN_IN = "gh auth login";
-// The one thing the user does now (plan 0069). Rigora starts no AI (plan 0070): what an agent must do is a line to give it.
+// The one thing the user does now (plan 0069). Nightdog starts no AI (plan 0070): what an agent must do is a line to give it.
 export function nextStepOf(t: ClaudeTask): Next | undefined {
   const open = t.note?.split(" · ") ?? [];
   const agent = (title: string, command: string) => ({ title, command, open });
   if (t.note === TOO_LATE) return { title: "Ask your agent for the change in a new task", open };
   if (t.merged || t.state === "stopped") return undefined;
-  if (t.state === "failed") return agent("Ask your agent to try again", `Rigora task ${t.id} failed. Read it with rigora_task, try again, and call rigora_check before you say it is done.`);
+  if (t.state === "failed") return agent("Ask your agent to try again", `Nightdog task ${t.id} failed. Read it with nightdog_task, try again, and call nightdog_check before you say it is done.`);
   if (t.state === "draft") {
     if (open.includes(NO_ACCESS)) return { title: "Give this computer access to the repository", text: "Sign in with a GitHub account that can open it.", command: SIGN_IN, open };
-    return agent("Ask your agent to solve what is open", `Solve what rigora_check found on task ${t.id}, then call rigora_check again.`);
+    return agent("Ask your agent to solve what is open", `Solve what nightdog_check found on task ${t.id}, then call nightdog_check again.`);
   }
   if (t.state === "pr") {
-    if (t.fresh || !t.commit) return agent("Ask your agent to check the newest commit", `Call rigora_check on task ${t.id} for the newest commit.`);
+    if (t.fresh || !t.commit) return agent("Ask your agent to check the newest commit", `Call nightdog_check on task ${t.id} for the newest commit.`);
     if (!isOurs(t)) return { title: "Read the pull request on GitHub, then merge it there", open: [] };
     return { title: t.deploy?.length ? "Do what must happen before it goes live, then merge" : "Read what changed, then merge", open: [], does: "merge" };
   }
   return undefined;
 }
 
-// What Rigora found out itself, apart from what Claude says. Also what it did not look at.
+// What Nightdog found out itself, apart from what Claude says. Also what it did not look at.
 export function proofOf(t: ClaudeTask, preview?: string): { state: "ok" | "open" | "off"; text: string; note?: string }[] {
   const n = (s: string) => t.problems?.filter((p) => p.state === s).length ?? 0;
   const all = t.problems?.length ?? 0;
-  const where = t.merged && t.mainAt ? `Checked on what was merged, ${standOf(t.mainAt)}` : "Rigora looked again on this branch, the same way it found the problem";
+  const where = t.merged && t.mainAt ? `Checked on what was merged, ${standOf(t.mainAt)}` : "Nightdog looked again on this branch, the same way it found the problem";
   const checks = (t.checks ?? []).filter((c) => c.name !== "second review");
   const names = (ok: boolean, before?: boolean) => checks.filter((c) => c.ok === ok && !!c.before === !!before).map((c) => c.name);
   const review = t.checks?.find((c) => c.name === "second review");
@@ -105,7 +105,7 @@ export function proofOf(t: ClaudeTask, preview?: string): { state: "ok" | "open"
   ];
 }
 
-// One task from found to live (plan 0068): the plan, what changed, how Rigora knows, and the merge.
+// One task from found to live (plan 0068): the plan, what changed, how Nightdog knows, and the merge.
 export function FixPage({ project, id, git, issues, onBack, onChange }: { project: Project; id: string; git: GitLoad; issues: Issue[]; onBack: () => void; onChange: () => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [live, setLive] = useState<boolean>();
@@ -198,7 +198,7 @@ export function FixPage({ project, id, git, issues, onBack, onChange }: { projec
               {t.merged && <Left task={t} live={live} />}
               {built && <Changed task={t} />}
               {proof.length > 0 && (
-                <Section title="How we know" note={t.fresh ? "Checked before the new commits" : "Checked by Rigora"}>
+                <Section title="How we know" note={t.fresh ? "Checked before the new commits" : "Checked by Nightdog"}>
                   <ul className="m-0 flex list-none flex-col gap-2.5 px-4.5 py-3.5">
                     {proof.map((p) => (
                       <Line key={p.text} state={t.fresh && p.state === "ok" ? "off" : p.state} note={p.note}>
@@ -288,7 +288,7 @@ function NextStep({ next, busy, onMerge, onFail }: { next: Next; busy: boolean; 
 }
 
 type Work = { files: GitFile[]; text: string; cut: number };
-// The agent's own words and the code, next to each other and not mixed with what Rigora checked.
+// The agent's own words and the code, next to each other and not mixed with what Nightdog checked.
 function Changed({ task }: { task: ClaudeTask }) {
   const [view, setView] = useState<"words" | "code">("words");
   const [work, setWork] = useState<Work | { error: string }>();
@@ -374,7 +374,7 @@ function Learn({ text }: { text: string }) {
 
 function Left({ task, live }: { task: ClaudeTask; live?: boolean }) {
   const open = [
-    ...(live ? [] : [live === false ? { text: "It is not live yet", note: "Your host still shows an older version" } : { text: "Rigora cannot see whether it is live", note: "Your host does not tell GitHub. Look at your site." }]),
+    ...(live ? [] : [live === false ? { text: "It is not live yet", note: "Your host still shows an older version" } : { text: "Nightdog cannot see whether it is live", note: "Your host does not tell GitHub. Look at your site." }]),
     ...(task.behind ? [{ text: "Your folder does not have this fix yet", note: "Update folder only adds the new work. It never overwrites yours." }] : []),
   ];
   return (
@@ -392,7 +392,7 @@ function Left({ task, live }: { task: ClaudeTask; live?: boolean }) {
   );
 }
 
-// The last look before main changes (decision 0099). The sidecar checks everything again and merges only the commit Rigora checked.
+// The last look before main changes (decision 0099). The sidecar checks everything again and merges only the commit Nightdog checked.
 function MergeWindow({ task, onClose, onMerged }: { task: ClaudeTask; onClose: () => void; onMerged: () => void }) {
   const [pull, setPull] = useState<PullState | { error: string }>();
   const [places, setPlaces] = useState<GitPlaces | null>();
@@ -414,7 +414,7 @@ function MergeWindow({ task, onClose, onMerged }: { task: ClaudeTask; onClose: (
   const lines: { state: "ok" | "open" | "off"; text: string }[] = p
     ? [
         ...(p.state === "OPEN" ? [] : [{ state: "open" as const, text: p.state === "MERGED" ? "It is already merged" : "The pull request is closed" }]),
-        { state: p.same ? "ok" : "open", text: p.same ? "This is exactly what Rigora checked" : "There are new commits that Rigora did not check" },
+        { state: p.same ? "ok" : "open", text: p.same ? "This is exactly what Nightdog checked" : "There are new commits that Nightdog did not check" },
         ...(p.draft ? [{ state: "open" as const, text: "It is still a draft on GitHub" }] : []),
         p.ci === "passed" ? { state: "ok", text: "All checks are green on GitHub" } : p.ci ? { state: "open", text: p.ci === "failed" ? "A check on GitHub failed" : "GitHub is still running its checks" } : { state: "off", text: "GitHub has no checks for this project" },
         p.unsure ? { state: "off", text: `GitHub is still looking for conflicts with ${p.base}` } : { state: p.conflict ? "open" : "ok", text: p.conflict ? `It conflicts with ${p.base}` : `No conflicts with ${p.base}` },
@@ -458,7 +458,7 @@ function MergeWindow({ task, onClose, onMerged }: { task: ClaudeTask; onClose: (
       )}
       <div className="mt-4 rounded-(--radius-sm) bg-surface px-3.5 py-2.5">
         <span className="font-medium">What happens next: </span>
-        {places === undefined ? "…" : goesLive ? `your host puts ${places!.base} online by itself, so this goes live.` : "the change goes into your main branch. Rigora cannot see whether your host then puts it live by itself."}
+        {places === undefined ? "…" : goesLive ? `your host puts ${places!.base} online by itself, so this goes live.` : "the change goes into your main branch. Nightdog cannot see whether your host then puts it live by itself."}
       </div>
       {failed && <ErrorLine className="mt-2.5">{failed}</ErrorLine>}
       {queued && (

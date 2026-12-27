@@ -2,12 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { IndexedFile } from "@rigora/protocol";
+import type { IndexedFile } from "@nightdog/protocol";
 import { buildStructure, dataGraph, matchesRoute, parseFile, ProjectIndex, sectionOf } from "./index.ts";
 import { apiFor } from "./resolve.ts";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
-const cache = mkdtempSync(join(tmpdir(), "rigora-paths-"));
+const cache = mkdtempSync(join(tmpdir(), "nightdog-paths-"));
 const open = async (name: string) => {
   const index = new ProjectIndex(join(fixtures, name), cache);
   await index.update();

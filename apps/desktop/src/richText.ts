@@ -2,7 +2,7 @@ import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $isLinkNode, LinkNode } from "@lexical/link";
 import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } from "@lexical/list";
 import { $isHeadingNode, HeadingNode, QuoteNode, registerRichText } from "@lexical/rich-text";
-import { fromMarkdown, toMarkdown, type LexNode } from "@rigora/adapters/lexical";
+import { fromMarkdown, toMarkdown, type LexNode } from "@nightdog/adapters/lexical";
 import {
   $createLineBreakNode,
   $createParagraphNode,
@@ -41,7 +41,7 @@ import {
 const KEPT = /^<!-- \S+ \d+ -->$/;
 const BOLD = 1, ITALIC = 2, CODE = 16;
 export const LEVELS = ["h1", "h2", "h3", "h4", "h5", "h6"]; // every level, so a stored heading keeps its own; the save picks what the collection allows
-const LOAD = "rigora-load";
+const LOAD = "nightdog-load";
 
 type SerializedKept = SerializedLexicalNode & { line: string };
 export class KeptNode extends DecoratorNode<null> {
@@ -254,7 +254,7 @@ export type RichTextDoc = { editor: LexicalEditor; load: (markdown: string) => v
 // theme: the classes of the editor's elements. onChange: only when the Markdown differs from what was loaded or said last.
 export function createRichText({ theme, onChange, onError = (e) => { throw e; } }: { theme?: object; onChange: (markdown: string) => void; onError?: (e: Error) => void }): RichTextDoc {
   const editor = createEditor({
-    namespace: `rigora-${Math.random().toString(36).slice(2)}`, // one editor's fixed blocks mean nothing in another
+    namespace: `nightdog-${Math.random().toString(36).slice(2)}`, // one editor's fixed blocks mean nothing in another
     nodes: [HeadingNode, QuoteNode, ListNode, ListItemNode, LinkNode, KeptNode],
     theme,
     onError,

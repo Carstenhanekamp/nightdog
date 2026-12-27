@@ -16,7 +16,7 @@ it("groups env names: secrets are never plain", () => {
 });
 
 it("plans and sets up staging through gh, with the rules it sends", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-stg-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-stg-"));
   writeFileSync(join(root, ".env.example"), "DATABASE_URI=\nPAYLOAD_SECRET=\nSITE_NAME=x\n");
   const calls: string[][] = [];
   const run = async (args: string[]) => {
@@ -39,7 +39,7 @@ it("plans and sets up staging through gh, with the rules it sends", async () => 
   const steps = await applyStaging(root, plan, { branch: "staging", target: "homeserver", url: "https://staging.example.nl", protect: true, review: true }, run);
   expect(steps.map((s) => `${s.id}:${s.state}:${s.detail}`)).toEqual([
     "branch:done:staging made from main · 3f9c2a1",
-    "target:done:saved in .rigora/config.json",
+    "target:done:saved in .nightdog/config.json",
     "env:manual:set at the host: 1 to copy, 1 new secrets, 1 for a separate database",
     "protect:error:Upgrade to GitHub Pro or make this repository public to enable this feature.",
   ]);
@@ -73,8 +73,8 @@ it("deploys a branch to staging through a GitHub merge", async () => {
     if (out instanceof Error) throw out;
     return out;
   };
-  expect(await deployToStaging("/x", "staging", "rigora/abc", answer('{"sha":"1"}'))).toBe("rigora/abc is on staging; the host is deploying now");
-  expect(calls[0]).toEqual(["api", "-X", "POST", "repos/{owner}/{repo}/merges", "-f", "base=staging", "-f", "head=rigora/abc", "-f", "commit_message=Deploy to staging: rigora/abc"]);
+  expect(await deployToStaging("/x", "staging", "nightdog/abc", answer('{"sha":"1"}'))).toBe("nightdog/abc is on staging; the host is deploying now");
+  expect(calls[0]).toEqual(["api", "-X", "POST", "repos/{owner}/{repo}/merges", "-f", "base=staging", "-f", "head=nightdog/abc", "-f", "commit_message=Deploy to staging: nightdog/abc"]);
   expect(await deployToStaging("/x", "staging", "main", answer(""))).toBe("staging already contains main");
   await expect(deployToStaging("/x", "staging", "feat", answer(Object.assign(new Error("x"), { stderr: '{"message":"Merge conflict","status":"409"}' })))).rejects.toThrow("conflicts with staging");
   await expect(deployToStaging("/x", "staging", "--help", answer(""))).rejects.toThrow("Invalid");

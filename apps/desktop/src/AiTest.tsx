@@ -1,5 +1,5 @@
-import type { AiAnswer, AiProvider, AiTestRun, FindabilityOverview, FindPage } from "@rigora/protocol";
-import { Badge, Button, ErrorLine, PanelState } from "@rigora/ui";
+import type { AiAnswer, AiProvider, AiTestRun, FindabilityOverview, FindPage } from "@nightdog/protocol";
+import { Badge, Button, ErrorLine, PanelState } from "@nightdog/ui";
 import { useEffect, useState, type FormEvent } from "react";
 import { Card, questionPrompt, type ToClaude } from "./Findability.tsx";
 import { ago } from "./Git.tsx";
@@ -137,7 +137,7 @@ export function AiQuestions({ d, pages, claude, keys, usage, failed, onSaved, on
             {alert}
           </div>
         ) : (
-          <PanelState title="No test questions yet" text="A test question is what a customer would ask an AI assistant. Rigora checks whether the answer names your site or gives it as a source.">
+          <PanelState title="No test questions yet" text="A test question is what a customer would ask an AI assistant. Nightdog checks whether the answer names your site or gives it as a source.">
             <Button variant="primary" onPress={() => setAdding(true)}>
               Add test question
             </Button>

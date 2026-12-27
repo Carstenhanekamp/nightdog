@@ -1,5 +1,5 @@
-import type { ComponentInfo, PreviewStatus } from "@rigora/protocol";
-import { Button } from "@rigora/ui";
+import type { ComponentInfo, PreviewStatus } from "@nightdog/protocol";
+import { Button } from "@nightdog/ui";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { call } from "./sidecar.ts";
 
@@ -62,7 +62,7 @@ function usePreview(c: ComponentInfo, active: boolean) {
     const report = (status: PreviewStatus | { cancel: true }) => call("preview.result", { file: c.file, name: c.name, status }).catch(() => {});
     let settled = false;
     const onMessage = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow || e.data?.rigora !== true) return;
+      if (e.source !== frame.current?.contentWindow || e.data?.nightdog !== true) return;
       if (e.data.type === "ready" && !settled) {
         settled = true;
         setS({ state: "ready", url });

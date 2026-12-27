@@ -7,14 +7,14 @@ import { slugOf } from "./slug.ts";
 import { writeText } from "./write.ts";
 
 function project() {
-  const home = mkdtempSync(join(tmpdir(), "rigora-home-"));
+  const home = mkdtempSync(join(tmpdir(), "nightdog-home-"));
   process.env.HOME = process.env.USERPROFILE = home;
-  const root = mkdtempSync(join(tmpdir(), "rigora-mem-"));
-  mkdirSync(join(root, ".rigora", "memory"), { recursive: true });
-  mkdirSync(join(root, ".rigora", "plans"), { recursive: true });
+  const root = mkdtempSync(join(tmpdir(), "nightdog-mem-"));
+  mkdirSync(join(root, ".nightdog", "memory"), { recursive: true });
+  mkdirSync(join(root, ".nightdog", "plans"), { recursive: true });
   writeFileSync(join(root, "AGENTS.md"), "# Shop\n\n## Stack\n\n- Next.js\n");
-  writeFileSync(join(root, ".rigora", "memory", "0001-never-main.md"), "---\nstatus: accepted\nload: always\n---\n\n# 0001: Never push to main\n");
-  writeFileSync(join(root, ".rigora", "plans", "0001-blog.md"), "---\nstatus: approved\nstep: build\nbranch: feat/blog\n---\n\n# Plan 0001: Blog\n");
+  writeFileSync(join(root, ".nightdog", "memory", "0001-never-main.md"), "---\nstatus: accepted\nload: always\n---\n\n# 0001: Never push to main\n");
+  writeFileSync(join(root, ".nightdog", "plans", "0001-blog.md"), "---\nstatus: approved\nstep: build\nbranch: feat/blog\n---\n\n# Plan 0001: Blog\n");
   mkdirSync(inboxDir(root), { recursive: true });
   writeFileSync(join(inboxDir(root), "MEMORY.md"), "- index");
   writeFileSync(join(inboxDir(root), "pnpm.md"), '---\nname: pnpm\ndescription: "Use pnpm, not npm"\n---\n\nThe repo has a pnpm lockfile.\n');
@@ -35,7 +35,7 @@ describe("memory", () => {
     expect(m.budget).toBe(m.items[0].size + m.items[1].size);
     expect((await readMemory(root, [inboxKey(m.items[3])])).items.map((i) => i.kind)).not.toContain("inbox");
     expect((await readMemory(root, ["inbox:pnpm.md@1"])).items.map((i) => i.kind)).toContain("inbox"); // changed since: back
-    mkdirSync(join(root, ".rigora", "memory", "folder.md"));
+    mkdirSync(join(root, ".nightdog", "memory", "folder.md"));
     expect((await readMemory(root)).items).toHaveLength(4); // a folder named .md is left out
   });
 
@@ -57,26 +57,26 @@ describe("memory", () => {
   it("logs a decision with the next number", async () => {
     const root = project();
     const path = await logDecision(root, { title: "Payload for invoices", context: "Invoices in the CMS.", decision: "A collection." }, new Date(2026, 11, 12));
-    expect(path).toBe(".rigora/memory/0002-payload-for-invoices.md");
+    expect(path).toBe(".nightdog/memory/0002-payload-for-invoices.md");
     const both = await Promise.all(["One", "Two"].map((title) => logDecision(root, { title, context: "c", decision: "d" })));
-    expect(both.map((p) => p.slice(15, 19)).sort()).toEqual(["0003", "0004"]);
+    expect(both.map((p) => p.slice(17, 21)).sort()).toEqual(["0003", "0004"]);
     expect(readFileSync(join(root, path), "utf8")).toBe("---\nstatus: accepted\ndate: 2026-12-12\n---\n\n# 0002: Payload for invoices\n\n**Context.** Invoices in the CMS.\n\n**Decision.** A collection.\n");
   });
 
   it("makes a new decision or plan to fill in", async () => {
     const root = project();
-    writeFileSync(join(root, ".rigora", "memory", "0021a-split.md"), "# 0021a\n"); // a letter after the number still counts
+    writeFileSync(join(root, ".nightdog", "memory", "0021a-split.md"), "# 0021a\n"); // a letter after the number still counts
     const today = new Date(2026, 11, 15);
-    expect(await newMemoryFile(root, "decision", "  Rybbit voor   bezoekers ", undefined, today)).toBe(".rigora/memory/0022-rybbit-voor-bezoekers.md");
-    expect(readFileSync(join(root, ".rigora", "memory", "0022-rybbit-voor-bezoekers.md"), "utf8")).toBe("---\ndate: 2026-12-15\n---\n\n# 0022 Rybbit voor bezoekers\n\n## Choice\n\n[TO FILL IN]\n\n## Options\n\n- [TO FILL IN]\n");
-    expect((await readMemory(root)).items.filter((i) => i.unfilled).map((i) => i.id)).toEqual([".rigora/memory/0022-rybbit-voor-bezoekers.md"]);
+    expect(await newMemoryFile(root, "decision", "  Rybbit voor   bezoekers ", undefined, today)).toBe(".nightdog/memory/0022-rybbit-voor-bezoekers.md");
+    expect(readFileSync(join(root, ".nightdog", "memory", "0022-rybbit-voor-bezoekers.md"), "utf8")).toBe("---\ndate: 2026-12-15\n---\n\n# 0022 Rybbit voor bezoekers\n\n## Choice\n\n[TO FILL IN]\n\n## Options\n\n- [TO FILL IN]\n");
+    expect((await readMemory(root)).items.filter((i) => i.unfilled).map((i) => i.id)).toEqual([".nightdog/memory/0022-rybbit-voor-bezoekers.md"]);
     const plan = await newMemoryFile(root, "plan", "Blog-overzicht", "feature/blog-overzicht", today);
-    expect(plan).toBe(".rigora/plans/0002-blog-overzicht.md");
+    expect(plan).toBe(".nightdog/plans/0002-blog-overzicht.md");
     const m = await readMemory(root);
     expect(m.items.find((i) => i.id === plan)).toMatchObject({ kind: "plan", title: "Plan 0002: Blog-overzicht", status: "draft", step: "design", branch: "feature/blog-overzicht" });
     expect(readFileSync(join(root, plan), "utf8")).not.toContain("branch:\n");
-    expect(await newMemoryFile(root, "plan", "Zonder branch")).toBe(".rigora/plans/0003-zonder-branch.md");
-    expect(readFileSync(join(root, ".rigora", "plans", "0003-zonder-branch.md"), "utf8")).not.toContain("branch:");
+    expect(await newMemoryFile(root, "plan", "Zonder branch")).toBe(".nightdog/plans/0003-zonder-branch.md");
+    expect(readFileSync(join(root, ".nightdog", "plans", "0003-zonder-branch.md"), "utf8")).not.toContain("branch:");
     expect(() => newMemoryFile(root, "decision", "  ")).toThrow("Give a title");
   });
 
@@ -88,14 +88,14 @@ describe("memory", () => {
   });
 
   it("writes through a symlink", async () => {
-    const outside = mkdtempSync(join(tmpdir(), "rigora-out-"));
+    const outside = mkdtempSync(join(tmpdir(), "nightdog-out-"));
     writeFileSync(join(outside, "rc"), "keep\n");
-    const repo = mkdtempSync(join(tmpdir(), "rigora-repo-"));
+    const repo = mkdtempSync(join(tmpdir(), "nightdog-repo-"));
     symlinkSync(join(outside, "rc"), join(repo, "plan.md"));
     await writeText(join(repo, "plan.md"), "# Plan\n");
     expect(readFileSync(join(outside, "rc"), "utf8")).toBe("keep\n"); // a link out of the folder is not followed
 
-    const root = mkdtempSync(join(tmpdir(), "rigora-link-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-link-"));
     writeFileSync(join(root, "CLAUDE.md"), "# Old\n");
     symlinkSync("CLAUDE.md", join(root, "AGENTS.md"));
     await writeText(join(root, "AGENTS.md"), "# New\n");

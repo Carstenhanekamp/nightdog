@@ -1,5 +1,5 @@
-import type { Http } from "@rigora/adapters";
-import type { BlogExtra, BlogExtraValue, Collection } from "@rigora/protocol";
+import type { Http } from "@nightdog/adapters";
+import type { BlogExtra, BlogExtraValue, Collection } from "@nightdog/protocol";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,7 +64,7 @@ function fakePayload() {
   return { http, calls, setMedia: (m: any) => (media = { ...media, ...m }) };
 }
 const project = () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-blogfields-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-blogfields-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev -p 3005" } }));
   return root;
 };
@@ -113,7 +113,7 @@ it("never blocks a save on a stored value that no longer fits, and checks only c
   expect((await saveDraft(root, now, "12", { base: saved.updatedAt, title: "Weer anders" }, secret, http)).changed).toEqual(["title"]);
 });
 
-it("lets rigora_blog show and rigora_blog_draft set category, tags and author, never the featured image", async () => {
+it("lets nightdog_blog show and nightdog_blog_draft set category, tags and author, never the featured image", async () => {
   const root = project();
   const { http, calls } = fakePayload();
   const post = await readPost(root, collections, "12", secret, http);

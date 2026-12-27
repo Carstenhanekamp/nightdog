@@ -1,4 +1,4 @@
-import type { GitBranch, GitCommit, GitFile, Who } from "@rigora/protocol";
+import type { GitBranch, GitCommit, GitFile, Who } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
@@ -23,7 +23,7 @@ export function whoOf(email: string, message: string, me?: string): Who {
 }
 
 // The branch work starts from (plan 0070). The local origin/HEAD is set at clone time and stays when the default on GitHub
-// changes, so the remote is asked, at most every 10 minutes. A project can name it in .rigora/config.json: "base".
+// changes, so the remote is asked, at most every 10 minutes. A project can name it in .nightdog/config.json: "base".
 const heads = new Map<string, { at: number; name: Promise<string | undefined> }>();
 export function remoteDefault(root: string): Promise<string | undefined> {
   const hit = heads.get(root);
@@ -35,7 +35,7 @@ export function remoteDefault(root: string): Promise<string | undefined> {
 // GitHub's copy of a branch when there is one: the local one is often behind after a merge there, or missing.
 export const baseRef = async (root: string, name: string) => ((await ok(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`])) ? `origin/${name}` : name);
 const configuredBase = (root: string) =>
-  readFile(join(root, ".rigora", "config.json"), "utf8").then((t) => {
+  readFile(join(root, ".nightdog", "config.json"), "utf8").then((t) => {
     const base = JSON.parse(t).base;
     return typeof base === "string" ? base : undefined;
   }, () => undefined);

@@ -16,7 +16,7 @@ let ui: Ui = start();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let asked: { path?: string; task?: string } = {}; // what the agent opened the panel with
 let asking = 0; // the newest question to the server; an older answer no longer counts
-const app = new App({ name: "Rigora", version: "1.0.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
+const app = new App({ name: "Nightdog", version: "1.0.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
 const root = document.getElementById("ui")!;
 
 // ---- Server
@@ -26,7 +26,7 @@ type Ask = { task?: string; keys?: string[]; since?: number; list?: boolean; sto
 async function ask(args: Ask): Promise<IssuePanel | undefined> {
   const mine = ++asking;
   try {
-    const r = await app.callServerTool({ name: "rigora_panel", arguments: { ...(data ? { path: data.path } : asked), ...args } });
+    const r = await app.callServerTool({ name: "nightdog_panel", arguments: { ...(data ? { path: data.path } : asked), ...args } });
     if (mine !== asking) return undefined;
     const next = panelOf(r);
     if (!next) throw new Error(r.isError ? textOf(r) : "the panel cannot read the answer");
@@ -329,7 +329,7 @@ function draw() {
   const focus = (root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined) ?? kept;
   const pane = s.open ? s.rows.find((r) => r.id === s.open)?.detail : undefined;
   const rows = s.loading
-    ? [...[62, 74, 80, 58, 86].map((w) => el("div", { class: "rw skr" }, bar(w))), el("div", { class: "d free" }, el("h3", {}, "Rigora reads your project"), el("div", { class: "skd" }, bar(92), bar(78), bar(40)))]
+    ? [...[62, 74, 80, 58, 86].map((w) => el("div", { class: "rw skr" }, bar(w))), el("div", { class: "d free" }, el("h3", {}, "Nightdog reads your project"), el("div", { class: "skd" }, bar(92), bar(78), bar(40)))]
     : s.rows.flatMap((r) => (r.id === s.open && pane ? [drawRow(r, true), drawDetail(pane)] : [drawRow(r, false)]));
   if (!pane && s.free) rows.push(drawDetail(s.free, true));
   grid.className = s.rows.length || s.loading ? "g" : "g one";

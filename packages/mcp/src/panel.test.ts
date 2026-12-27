@@ -14,7 +14,7 @@ import { readPanel } from "./panel.ts";
 import { readSecurity, reportFindings } from "./security.ts";
 import { activeTools, ADVISED_MAX, PROFILES } from "./tools.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-panel-cache-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-panel-cache-"));
 const views = { capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [RESOURCE_MIME_TYPE] } } } };
 async function connect(root: string, withViews: boolean, active?: Set<string>) {
   const [client, server] = InMemoryTransport.createLinkedPair();
@@ -27,7 +27,7 @@ const names = async (c: Client) => (await c.listTools()).tools.map((t) => t.name
 
 // A Payload project where anyone can change the posts, next to a fixed password.
 function project(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "rigora-panel-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "nightdog-panel-")));
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "p", dependencies: { next: "16.0.0", payload: "3.0.0" } }));
   writeFileSync(join(root, "payload.config.ts"), 'import { buildConfig } from "payload";\nimport { Posts } from "./Posts";\nexport default buildConfig({ secret: process.env.S ?? "", collections: [Posts] });\n');
   writeFileSync(join(root, "Posts.ts"), 'import type { CollectionConfig } from "payload";\nexport const Posts: CollectionConfig = {\n  slug: "posts",\n  access: {\n    // password: hunter2\n    update: () => true,\n  },\n  fields: [],\n};\n');
@@ -40,11 +40,11 @@ it("gives the panel only to a client that can show it", async () => {
   const root = project();
   const [with_, without] = [await connect(root, true), await connect(root, false)];
   const [a, b] = [await names(with_), await names(without)];
-  expect(a.filter((n) => !b.includes(n))).toEqual(["rigora_show_issues", "rigora_panel"]);
-  expect((await with_.listTools()).tools.find((t) => t.name === "rigora_panel")!._meta).toMatchObject({ ui: { visibility: ["app"] } }); // the agent does not see it
-  // One tool on top of the profile's; without rigora_list_issues there is no panel either.
-  for (const p of PROFILES) expect((await names(await connect(root, true, activeTools({ profile: p, overrides: {} })))).filter((n) => n !== "rigora_panel").length, p).toBeLessThanOrEqual(ADVISED_MAX + 1);
-  expect(await names(await connect(root, true, new Set(["rigora_task"])))).toEqual(["rigora_task"]);
+  expect(a.filter((n) => !b.includes(n))).toEqual(["nightdog_show_issues", "nightdog_panel"]);
+  expect((await with_.listTools()).tools.find((t) => t.name === "nightdog_panel")!._meta).toMatchObject({ ui: { visibility: ["app"] } }); // the agent does not see it
+  // One tool on top of the profile's; without nightdog_list_issues there is no panel either.
+  for (const p of PROFILES) expect((await names(await connect(root, true, activeTools({ profile: p, overrides: {} })))).filter((n) => n !== "nightdog_panel").length, p).toBeLessThanOrEqual(ADVISED_MAX + 1);
+  expect(await names(await connect(root, true, new Set(["nightdog_task"])))).toEqual(["nightdog_task"]);
   expect(getUiCapability(views.capabilities)?.mimeTypes).toContain(RESOURCE_MIME_TYPE);
 });
 
@@ -52,20 +52,20 @@ it("sends the page without addresses outside", async () => {
   const c = await connect(project(), true);
   // The address the tools name is the one in the list, and it is new for each version of the page.
   const [{ uri }] = (await c.listResources()).resources;
-  expect(uri).toMatch(/^ui:\/\/rigora\/issues-\w+\.html$/);
+  expect(uri).toMatch(/^ui:\/\/nightdog\/issues-\w+\.html$/);
   for (const t of (await c.listTools()).tools.filter((t) => t._meta?.ui)) expect(t._meta!.ui).toMatchObject({ resourceUri: uri });
   const read = async (uri: string) => (await c.readResource({ uri })).contents as { uri: string; mimeType: string; text: string }[];
   const [page] = await read(uri);
-  expect(await read("ui://rigora/issues.html")).toMatchObject([{ uri: "ui://rigora/issues.html", text: page.text }]); // from an older chat
+  expect(await read("ui://nightdog/issues.html")).toMatchObject([{ uri: "ui://nightdog/issues.html", text: page.text }]); // from an older chat
   expect(page.mimeType).toBe(RESOURCE_MIME_TYPE);
-  expect(page.text).toContain("Rigora reads your project");
+  expect(page.text).toContain("Nightdog reads your project");
   expect(page.text).not.toMatch(/(?:src|href)\s*=\s*["']?https?:|@import|url\(\s*["']?https?:/i);
   expect(page.text.match(/<\/script/gi)).toHaveLength(1); // nothing in the code ends it early
 });
 
 it("shows the issues to the user and a line to the agent, never a line with a password", async () => {
   const c = await connect(project(), true);
-  const r = await c.callTool({ name: "rigora_show_issues", arguments: {} });
+  const r = await c.callTool({ name: "nightdog_show_issues", arguments: {} });
   const data = r.structuredContent as unknown as IssuePanel;
   const mine = data.issues.find((i) => i.key === KEY)!;
   expect(mine.lines!.map((l) => l.text)).toEqual([NOT_SHOWN, "    update: () => true,"].slice(-mine.lines!.length));
@@ -74,8 +74,8 @@ it("shows the issues to the user and a line to the agent, never a line with a pa
   expect(body).toMatch(/^The panel shows \d+ open issues?\./);
   expect(body).not.toContain(KEY);
   // A folder that is no project has its own answer.
-  const empty = realpathSync(mkdtempSync(join(tmpdir(), "rigora-empty-")));
-  expect(((await c.callTool({ name: "rigora_show_issues", arguments: { path: empty } })).structuredContent as unknown as IssuePanel).folder).toBe(empty);
+  const empty = realpathSync(mkdtempSync(join(tmpdir(), "nightdog-empty-")));
+  expect(((await c.callTool({ name: "nightdog_show_issues", arguments: { path: empty } })).structuredContent as unknown as IssuePanel).folder).toBe(empty);
 });
 
 it("keeps a key in a name, an address or a sentence off the screen", async () => {
@@ -105,7 +105,7 @@ it("finds the task the agent opened after Start, follows it and stops it", async
   const root = project();
   const c = await connect(root, true);
   const ask = async (args: object) => {
-    const r = await c.callTool({ name: "rigora_panel", arguments: { path: root, ...args } });
+    const r = await c.callTool({ name: "nightdog_panel", arguments: { path: root, ...args } });
     if (r.isError) throw new Error((r.content as { text: string }[])[0].text);
     // As the Code tab of Claude passes it on: only the text.
     const data = panelOf({ content: r.content })!;
@@ -131,9 +131,9 @@ it("finds the task the agent opened after Start, follows it and stops it", async
   expect((await ask({ task: id, stop: true })).task!.state).toBe("stopped");
   expect((await readTasks(root)).filter((t) => t.state === "stopped")).toHaveLength(1);
   await expect(ask({ task: "tnone" })).rejects.toThrow("No task tnone");
-  // Rigora's own run is stopped in the app, which also ends its process.
+  // Nightdog's own run is stopped in the app, which also ends its process.
   const own = await addTask(root, "Own", "Own.", [KEY]);
-  await reportTask(root, own.id, { start: true, branch: `rigora/${own.id}` }, "test");
+  await reportTask(root, own.id, { start: true, branch: `nightdog/${own.id}` }, "test");
   mkdirSync(join(root, "sub"));
   if ((await ask({ task: own.id })).task!.own) await expect(ask({ task: own.id, stop: true })).rejects.toThrow("in the app");
 });

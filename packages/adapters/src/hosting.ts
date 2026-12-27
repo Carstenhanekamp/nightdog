@@ -1,4 +1,4 @@
-import type { Deployment, EnvironmentConfig, EnvKind, HostTarget, ReadyItem } from "@rigora/protocol";
+import type { Deployment, EnvironmentConfig, EnvKind, HostTarget, ReadyItem } from "@nightdog/protocol";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

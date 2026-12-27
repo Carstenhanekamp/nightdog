@@ -1,6 +1,6 @@
 // Secrets in the OS keychain (AGENTS.md section 6, decision 0022): macOS Keychain, Windows Credential Manager,
 // Secret Service on Linux. Never in files or the local database.
-const SERVICE: &str = if cfg!(test) { "rigora-test" } else { "rigora" };
+const SERVICE: &str = if cfg!(test) { "nightdog-test" } else { "nightdog" };
 
 fn entry(name: &str) -> Result<keyring::Entry, String> {
     if name.is_empty() || name.len() > 200 || name.chars().any(char::is_control) {
@@ -33,7 +33,7 @@ mod store {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
-    pub const VAULT: &str = "vault"; // packages/adapters/src/visitors.ts reads the same item for `rigora mcp`
+    pub const VAULT: &str = "vault"; // packages/adapters/src/visitors.ts reads the same item for `nightdog mcp`
     type Map = BTreeMap<String, String>;
     static CACHE: Mutex<Option<Map>> = Mutex::new(None);
 

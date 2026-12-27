@@ -1,7 +1,7 @@
-import type { BlogTemplate } from "@rigora/protocol";
+import type { BlogTemplate } from "@nightdog/protocol";
 
 // Templates for new posts (plan 0024, decision 0026): Markdown with frontmatter, the same format as a project's
-// own `.rigora/templates/blog/<name>.md`. The built-ins are written for SEO and GEO: a question as heading, the
+// own `.nightdog/templates/blog/<name>.md`. The built-ins are written for SEO and GEO: a question as heading, the
 // short answer first, a list, and a sources line. Copy one into the project folder to change it.
 
 // The keys stay Dutch: a project template with the same file name overrides a built-in.
@@ -134,7 +134,7 @@ export function parseTemplate(name: string, text: string, source: BlogTemplate["
   };
 }
 
-// An example title from a template: an ellipsis or a {field}. Rigora never creates a post with one.
+// An example title from a template: an ellipsis or a {field}. Nightdog never creates a post with one.
 export const PLACEHOLDER = /…|\.\.\.|\{[^}]*\}/;
 export const needsTitle = (t: { title: string }) => !t.title.trim() || PLACEHOLDER.test(t.title);
 

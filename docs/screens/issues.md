@@ -6,10 +6,10 @@ One place for everything in the project that needs attention. Other screens show
 
 - **Top bar**: the number of open errors and warnings, how many of the checks ran, a switch between *Open*, *Ignored*, *Merged* and *Checks*, *Update packages* and *Copy … errors for your agent* (*issues* when there are no errors). A button that is off says why when you point at it.
 - **Errors** and **Warnings**: per issue its title, where it is (file or branch) and how long ago, when known, and the screen it belongs to. What is dangerous comes first: leaked keys and other security problems, then a site or build that is down, then the data, then findability. A click opens the issue in place.
-- **An opened issue**: what is wrong, what can happen, how sure Rigora is (and what it did not check), what your agent will do and what only you can do, the lines of code (never when a key or password can be in them), and the pages. *Copy for your agent* and *Ignore* are there too. A mail problem shows the exact DNS record to add, with *Copy*; Rigora never changes DNS.
+- **An opened issue**: what is wrong, what can happen, how sure Nightdog is (and what it did not check), what your agent will do and what only you can do, the lines of code (never when a key or password can be in them), and the pages. *Copy for your agent* and *Ignore* are there too. A mail problem shows the exact DNS record to add, with *Copy*; Nightdog never changes DNS.
 - **Ignored**: ignored issues with when and why, each with *Restore*.
-- **Merged** (decision 0101): every fix that was merged in the last 90 days: what it solved, whether the problem is still found, and whether it is live. *No longer detected* shows only after Rigora looked again; before that it says *Not checked again*.
-- **Checks**: the nine things Rigora can look at (your code, packages, builds on GitHub, leaked keys, unsafe code, pages, domain and mail, documentation, a second look by your agent), when each ran, what it found, and why one failed or did not run. *Install and scan* installs the free scanners and runs them; *Run missing checks* does the rest. As long as something was not checked, an empty list says so.
+- **Merged** (decision 0101): every fix that was merged in the last 90 days: what it solved, whether the problem is still found, and whether it is live. *No longer detected* shows only after Nightdog looked again; before that it says *Not checked again*.
+- **Checks**: the nine things Nightdog can look at (your code, packages, builds on GitHub, leaked keys, unsafe code, pages, domain and mail, documentation, a second look by your agent), when each ran, what it found, and why one failed or did not run. *Install and scan* installs the free scanners and runs them; *Run missing checks* does the rest. As long as something was not checked, an empty list says so.
 
 Known leaks of one package are one row: `undici 7.24.5 · 29 vulnerabilities`, with the version it needs at least (or that not every leak has a fix). A leak fixed in several release lines can ask for a newer one. *Vulnerabilities* shows them. The row has no *Copy for your agent* of its own, because packages share a lockfile; *Update packages* copies them together. *Ignore* ignores the leaks of that moment, so a new leak in the same package shows again. Security lists every leak by itself, so its number is higher.
 
@@ -38,7 +38,7 @@ Every finding has the same shape, so this page, the sidebar counts and the MCP s
 
 ## Payload
 
-Rigora reads the Payload config and every collection or global typed as `CollectionConfig` or `GlobalConfig` (the same ones the Database screen shows) on every refresh of this page. Only the code: no network, no login. Each issue links to Database, and *Copy for your agent* copies the fix with it.
+Nightdog reads the Payload config and every collection or global typed as `CollectionConfig` or `GlobalConfig` (the same ones the Database screen shows) on every refresh of this page. Only the code: no network, no login. Each issue links to Database, and *Copy for your agent* copies the fix with it.
 
 | Rule | Severity |
 |---|---|
@@ -54,7 +54,7 @@ The fixes for alt text and drafts change the schema of a table that has rows, so
 
 ## Documentation
 
-An AI tool reads your documentation as the truth. Rigora looks whether what it names is in the project, on every refresh of this page: `README.md`, `AGENTS.md`, `CLAUDE.md` and every `.md` and `.mdx` in `docs/`. Only reading: no network, no AI, and Rigora never corrects the text itself. Always a warning.
+An AI tool reads your documentation as the truth. Nightdog looks whether what it names is in the project, on every refresh of this page: `README.md`, `AGENTS.md`, `CLAUDE.md` and every `.md` and `.mdx` in `docs/`. Only reading: no network, no AI, and Nightdog never corrects the text itself. Always a warning.
 
 | Rule | Where |
 |---|---|
@@ -64,7 +64,7 @@ An AI tool reads your documentation as the truth. Rigora looks whether what it n
 | A path in code is not there, and Git knows it was deleted | all |
 | A command such as `pnpm lint:all` is no script in any `package.json` of the repository, and no installed tool | `README.md`, `AGENTS.md`, `CLAUDE.md` |
 
-It is better to miss something than to cry wolf (decision 0112), so Rigora says nothing about:
+It is better to miss something than to cry wolf (decision 0112), so Nightdog says nothing about:
 
 - a path that never existed and is in no folder list: that is often an example or a file of the reader;
 - a path that is right in another folder, such as `src/index.ts` in a text about every package;
@@ -74,19 +74,19 @@ It is better to miss something than to cry wolf (decision 0112), so Rigora says 
 - commands after a `cd` to a folder that is not in the repository or after making a new project, up to the next heading: those are about another project;
 - deleted files in pages about a moment, such as `docs/adr/`, `docs/plans/`, release notes and migration guides;
 - links in a folder of which a tool makes a site (Docusaurus, MkDocs, Mintlify and others, or any folder with links such as `./setup` for `setup.md`), unless the page was deleted: such a tool makes pages of its own;
-- changelogs, and `.rigora/memory` and `.rigora/plans`, which describe what was true then.
+- changelogs, and `.nightdog/memory` and `.nightdog/plans`, which describe what was true then.
 
-Whether the rest of a text is right, Rigora cannot tell. With a clone that has only a part of the Git history, or a history Git cannot read in full within 10 seconds, *Checks* says that older deleted files are not known.
+Whether the rest of a text is right, Nightdog cannot tell. With a clone that has only a part of the Git history, or a history Git cannot read in full within 10 seconds, *Checks* says that older deleted files are not known.
 
 *Open in Memory* opens the file there at the line, and a decision without a reason too. After a save, or a correction by your agent, the issue leaves by itself.
 
 ## Build log
 
-A *CI failed* issue has *Log*: it reads the latest failed run of that branch through the GitHub CLI (`gh`) and shows the lines around the error under the issue, for example the failing test or type error. *Full log* opens the run on GitHub. A run that stopped without a failed step (cancelled or too slow) says so. The log is read on the click and not stored. *Copy for your agent* on such an issue tells your agent to read the same log with `rigora_git`.
+A *CI failed* issue has *Log*: it reads the latest failed run of that branch through the GitHub CLI (`gh`) and shows the lines around the error under the issue, for example the failing test or type error. *Full log* opens the run on GitHub. A run that stopped without a failed step (cancelled or too slow) says so. The log is read on the click and not stored. *Copy for your agent* on such an issue tells your agent to read the same log with `nightdog_git`.
 
 ## Tasks
 
-*Copy for your agent* on an issue (or *Copy … errors for your agent* for all errors) copies a line for your agent: Rigora's prompt and how to work with its MCP server (plan 0070). The agent opens the task; the issue then shows its state, such as *Claude Code running*. *Copy … errors for your agent* opens a window with what goes along, at most 20 per task (see [Tasks](../tasks.md#before-you-copy)). *Apply fix…* on a package row updates that package within its major version, without an AI, and opens a draft pull request (see [Tasks](../tasks.md#package-updates)). *Update packages* copies all packages with known leaks as one task, and waits while such a task or its pull request is open. *Tasks* at the top lists every task with its state; *Stop* while it runs, *Try again* (a line to copy) when it failed, *Dismiss* to take it off the list once it no longer runs, what is still open when it is your turn, the PR when it is done, and *Before the deploy* when a person has to do something first (a merged task stays for those points until *Dismiss*, and leaves by itself without them). When a task comes to you, Git and environments reads the branches again, so its branch and PR show. See [Tasks](../tasks.md).
+*Copy for your agent* on an issue (or *Copy … errors for your agent* for all errors) copies a line for your agent: Nightdog's prompt and how to work with its MCP server (plan 0070). The agent opens the task; the issue then shows its state, such as *Claude Code running*. *Copy … errors for your agent* opens a window with what goes along, at most 20 per task (see [Tasks](../tasks.md#before-you-copy)). *Apply fix…* on a package row updates that package within its major version, without an AI, and opens a draft pull request (see [Tasks](../tasks.md#package-updates)). *Update packages* copies all packages with known leaks as one task, and waits while such a task or its pull request is open. *Tasks* at the top lists every task with its state; *Stop* while it runs, *Try again* (a line to copy) when it failed, *Dismiss* to take it off the list once it no longer runs, what is still open when it is your turn, the PR when it is done, and *Before the deploy* when a person has to do something first (a merged task stays for those points until *Dismiss*, and leaves by itself without them). When a task comes to you, Git and environments reads the branches again, so its branch and PR show. See [Tasks](../tasks.md).
 
 ## A branch
 
@@ -94,10 +94,10 @@ Under *Tasks*, the *Branch* card scans a clean copy of any branch and of its bas
 
 ## Ignored issues
 
-Ignoring writes the key to `.rigora/ignored.json` in your project. Commit that file and everyone on the project sees the same list. An ignore stays when the finding goes away, so it stays ignored if it comes back.
+Ignoring writes the key to `.nightdog/ignored.json` in your project. Commit that file and everyone on the project sees the same list. An ignore stays when the finding goes away, so it stays ignored if it comes back.
 
 ## For AI tools
 
-`rigora_list_issues` gives the counts, which checks did not run or failed, and one line per open issue: its number, severity, title, place, the screen and its key, which `rigora_task` and `rigora_check` need. An issue without a number needs you first, or has a task already. A package with leaks is one line, with the version that fixes them. A Payload issue has its fix on the line below: in full when one issue is listed, else cut at 120 characters. `severity` narrows to errors or warnings; `ignored: true` lists the ignored ones.
+`nightdog_list_issues` gives the counts, which checks did not run or failed, and one line per open issue: its number, severity, title, place, the screen and its key, which `nightdog_task` and `nightdog_check` need. An issue without a number needs you first, or has a task already. A package with leaks is one line, with the version that fixes them. A Payload issue has its fix on the line below: in full when one issue is listed, else cut at 120 characters. `severity` narrows to errors or warnings; `ignored: true` lists the ignored ones.
 
-To let you choose in the chat (plan 0077): `plain: true` says in plain words what each issue means, five at a time (`cursor` for the next), and `keys` gives the plan for the ones you picked: what the agent does, what you do, and how Rigora checks it. Neither changes anything. The command [`pick`](mcp.md#slash-commands) walks through it.
+To let you choose in the chat (plan 0077): `plain: true` says in plain words what each issue means, five at a time (`cursor` for the next), and `keys` gives the plan for the ones you picked: what the agent does, what you do, and how Nightdog checks it. Neither changes anything. The command [`pick`](mcp.md#slash-commands) walks through it.

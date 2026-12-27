@@ -1,6 +1,6 @@
-import { findBin, ghRun, GhMissing } from "@rigora/adapters";
-import { writeJson } from "@rigora/core";
-import type { EnvironmentConfig, McpClient, McpClientId, McpOverview, McpService } from "@rigora/protocol";
+import { findBin, ghRun, GhMissing } from "@nightdog/adapters";
+import { writeJson } from "@nightdog/core";
+import type { EnvironmentConfig, McpClient, McpClientId, McpOverview, McpService } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -12,9 +12,9 @@ import { readHosts, targetLabel } from "./hosting.ts";
 import { readCalls } from "./index.ts";
 import { ADVISED_MAX, isActive, readMcpConfig, TOOLS, type McpConfig } from "./tools.ts";
 
-// How a client starts `rigora mcp`: the app's own binary (on Linux the AppImage, not its temporary mount),
+// How a client starts `nightdog mcp`: the app's own binary (on Linux the AppImage, not its temporary mount),
 // or node with this script while developing.
-export const rigoraCommand = (): string[] => (isSea() ? [process.env.APPIMAGE || process.execPath] : [process.execPath, process.argv[1]]);
+export const nightdogCommand = (): string[] => (isSea() ? [process.env.APPIMAGE || process.execPath] : [process.execPath, process.argv[1]]);
 
 // macOS runs an app opened from Downloads or a disk image from a temporary copy; a client could not start that later.
 const temporary = (path: string) => process.platform === "darwin" && (path.includes("/AppTranslocation/") || path.startsWith("/Volumes/"));
@@ -38,14 +38,14 @@ async function stateOf(id: McpClientId, root: string): Promise<McpClient["state"
   if (id === "cursor") {
     if (!existsSync(join(homedir(), ".cursor"))) return "missing";
     const json = await cursorServers().catch(() => undefined);
-    return (json?.mcpServers as Record<string, unknown> | undefined)?.rigora ? "connected" : "off";
+    return (json?.mcpServers as Record<string, unknown> | undefined)?.nightdog ? "connected" : "off";
   }
   const bin = findBin(id);
   if (!bin) return "missing";
   // `mcp get` looks in the project's local scope too, so it runs in the project folder. An entry that starts
-  // another Rigora (moved or reinstalled) counts as off, so Verbinden can fix it.
-  return run(bin, ["mcp", "get", "rigora"], root).then(
-    ({ stdout }) => (stdout.includes(rigoraCommand()[0]) ? ("connected" as const) : ("off" as const)),
+  // another Nightdog (moved or reinstalled) counts as off, so Verbinden can fix it.
+  return run(bin, ["mcp", "get", "nightdog"], root).then(
+    ({ stdout }) => (stdout.includes(nightdogCommand()[0]) ? ("connected" as const) : ("off" as const)),
     () => "off" as const,
   );
 }
@@ -115,26 +115,26 @@ export async function readMcpOverview(root: string): Promise<McpOverview> {
     claudeSignedIn(root),
     readHosts(root).catch((e: Error) => e),
   ]);
-  const [command, ...args] = rigoraCommand();
+  const [command, ...args] = nightdogCommand();
   return {
     ...mcpTools(config),
     advisedMax: ADVISED_MAX,
     clients: ids.map((id, i) => ({ id, name: NAMES[id], state: states[i], lastCall: last.get(id), ...(id === "claude" && signedIn !== undefined ? { signedIn } : {}) })),
     services: serviceStates(github, hosts),
-    config: JSON.stringify({ mcpServers: { rigora: { command, args: [...args, "mcp", root] } } }, null, 2),
+    config: JSON.stringify({ mcpServers: { nightdog: { command, args: [...args, "mcp", root] } } }, null, 2),
   };
 }
 
 // Diensten (plan 0046): GitHub by its CLI; then each host an environment of the project uses (Hosting, by config or
-// files). Rigora keeps no host token (decision 0070): deploys come through GitHub Deployments.
+// files). Nightdog keeps no host token (decision 0070): deploys come through GitHub Deployments.
 export function serviceStates(github: "ok" | "missing" | "login", hosts: EnvironmentConfig[] | Error): McpService[] {
   const gh: McpService = github === "ok" ? { id: "github", name: "GitHub", state: "ok" } : { id: "github", name: "GitHub", state: "error", reason: github === "missing" ? "gh not found" : "not signed in to gh" };
-  if (hosts instanceof Error) return [gh, { id: "none", name: "Hosting", state: "error", reason: ".rigora/config.json cannot be read" }];
+  if (hosts instanceof Error) return [gh, { id: "none", name: "Hosting", state: "error", reason: ".nightdog/config.json cannot be read" }];
   const used = [...new Set(hosts.map((e) => e.target))];
   if (!used.length) return [gh, { id: "none", name: "No host", state: "off" }];
   return [
     gh,
-    // A homeserver is reached through its address (health route, tunnel check); without one rigora_hosting cannot check it.
+    // A homeserver is reached through its address (health route, tunnel check); without one nightdog_hosting cannot check it.
     ...used.map((id): McpService => (id === "homeserver" && !hosts.some((e) => e.target === id && e.url) ? { id, name: targetLabel[id], state: "error", reason: "no address set" } : { id, name: targetLabel[id], state: "ok" })),
   ];
 }
@@ -142,8 +142,8 @@ export function serviceStates(github: "ok" | "missing" | "login", hosts: Environ
 // Each client writes its own config through its CLI (decision 0012); Cursor has none, so one entry is merged into its file.
 export async function connectClient(id: McpClientId, root: string): Promise<void> {
   claudeStates.delete(root);
-  const [command, ...args] = rigoraCommand();
-  if (temporary(command)) throw new Error("Move Rigora to the Applications folder first and open it there; from here an AI tool cannot start it later");
+  const [command, ...args] = nightdogCommand();
+  if (temporary(command)) throw new Error("Move Nightdog to the Applications folder first and open it there; from here an AI tool cannot start it later");
   if (id === "cursor") {
     const json = await cursorServers().catch(() => {
       throw new Error(`${cursorFile()} cannot be read; fix it first`);
@@ -151,13 +151,13 @@ export async function connectClient(id: McpClientId, root: string): Promise<void
     if (!json) throw new Error(`${cursorFile()} cannot be read; fix it first`);
     const servers = (json.mcpServers ?? {}) as Record<string, unknown>;
     // ${workspaceFolder}: Cursor fills in the open project, so one entry serves every project.
-    await writeJson(cursorFile(), { ...json, mcpServers: { ...servers, rigora: { command, args: [...args, "mcp", "${workspaceFolder}"] } } });
+    await writeJson(cursorFile(), { ...json, mcpServers: { ...servers, nightdog: { command, args: [...args, "mcp", "${workspaceFolder}"] } } });
     return;
   }
   const bin = findBin(id);
   if (!bin) throw new Error(`${NAMES[id]} was not found`);
   // Claude Code: local scope, per user and per project, never in Git. Codex keeps one global list and starts in the project folder.
-  const add = id === "claude" ? ["mcp", "add", "--scope", "local", "rigora", "--", command, ...args, "mcp", root] : ["mcp", "add", "rigora", "--", command, ...args, "mcp"];
-  await run(bin, ["mcp", "remove", ...(id === "claude" ? ["--scope", "local"] : []), "rigora"], root).catch(() => {}); // an old entry, for example after a move
+  const add = id === "claude" ? ["mcp", "add", "--scope", "local", "nightdog", "--", command, ...args, "mcp", root] : ["mcp", "add", "nightdog", "--", command, ...args, "mcp"];
+  await run(bin, ["mcp", "remove", ...(id === "claude" ? ["--scope", "local"] : []), "nightdog"], root).catch(() => {}); // an old entry, for example after a move
   await run(bin, add, root);
 }

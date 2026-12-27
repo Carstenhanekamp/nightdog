@@ -1,4 +1,4 @@
-import type { Component, ComponentInfo, IndexedFile, PreviewProps, SimilarComponent, Structure } from "@rigora/protocol";
+import type { Component, ComponentInfo, IndexedFile, PreviewProps, SimilarComponent, Structure } from "@nightdog/protocol";
 import { aliasesOf, resolveImport } from "./structure.ts";
 
 const key = (c: { file: string; name: string }) => `${c.file}#${c.name}`;

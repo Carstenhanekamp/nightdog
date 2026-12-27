@@ -1,6 +1,6 @@
-import { writeJson } from "@rigora/core";
-import { cacheDir } from "@rigora/index";
-import type { ClaudeTask, TaskCheck, TaskIssue, TaskProblem } from "@rigora/protocol";
+import { writeJson } from "@nightdog/core";
+import { cacheDir } from "@nightdog/index";
+import type { ClaudeTask, TaskCheck, TaskIssue, TaskProblem } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { mkdir, open, readFile, rm, stat } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -9,7 +9,7 @@ import { isOurs, newTaskId, oneLine, TASK_ID, taskPrompt } from "./taskPrompt.ts
 
 export { taskPrompt };
 
-// Tasks (plan 0029, decision 0032, plan 0070): one file per project in the cache folder, written by `rigora mcp` (open, report, check)
+// Tasks (plan 0029, decision 0032, plan 0070): one file per project in the cache folder, written by `nightdog mcp` (open, report, check)
 // and by the app (stop, merge), so each read-modify-write holds a lock file.
 export const tasksFile = (root: string) => join(cacheDir(), `tasks-${createHash("sha256").update(root).digest("hex").slice(0, 16)}.json`);
 const WEEK = 7 * 24 * 3600_000;
@@ -70,7 +70,7 @@ const serial = <T>(root: string, run: () => Promise<T>): Promise<T> => {
   chain = next.catch(() => {});
   return next;
 };
-// What Rigora found out about a commit; gone once the work goes on.
+// What Nightdog found out about a commit; gone once the work goes on.
 const PROOF = ["checks", "commit", "fresh", "problems"] as const;
 const FINISHED = new Set<ClaudeTask["state"]>(["plan", "check", "draft", "pr", "done", "failed"]); // for the client: nothing it reports changes these
 
@@ -95,27 +95,27 @@ async function stopOne(root: string, id: string, running: boolean): Promise<void
   if (!task) throw new Error(`No task ${id}`);
   if (running && !["queue", "run", "check"].includes(task.state)) return;
   // Weghalen: any other task, so the issues of one that did not get merged can go to Claude again.
-  // Work on a pull request, also Rigora's check of it: only that stops, the pull request still waits for the user.
+  // Work on a pull request, also Nightdog's check of it: only that stops, the pull request still waits for the user.
   const keep = !!task.pr && OPEN.has(task.state);
   if (task.state !== "stopped") Object.assign(task, keep ? { state: "draft", note: "you stopped this before the check was done; check the work again" } : { state: "stopped" }, { updated: Date.now() });
   if (keep) delete task.ask;
   await save(root, tasks);
 }
 
-// What rigora_check found (plan 0070): the proof of the agent's last commit. Ready only without anything open.
-// rigora: Rigora's own Apply fix (plan 0070, step 5), which may record on its own task and ends its run.
-export const recordCheck = (root: string, id: string, j: { stop?: string; open: string[]; checks: TaskCheck[]; problems: TaskProblem[]; commit?: string; pr?: string; branch?: string }, rigora = false): Promise<ClaudeTask> =>
+// What nightdog_check found (plan 0070): the proof of the agent's last commit. Ready only without anything open.
+// nightdog: Nightdog's own Apply fix (plan 0070, step 5), which may record on its own task and ends its run.
+export const recordCheck = (root: string, id: string, j: { stop?: string; open: string[]; checks: TaskCheck[]; problems: TaskProblem[]; commit?: string; pr?: string; branch?: string }, nightdog = false): Promise<ClaudeTask> =>
   serial(root, async () => {
     const tasks = await readTasks(root);
     const task = tasks.find((t) => t.id === id);
-    if (!task) throw new Error(`No task ${id}. Without task, rigora_task lists the open tasks.`);
+    if (!task) throw new Error(`No task ${id}. Without task, nightdog_task lists the open tasks.`);
     if (task.merged || task.state === "stopped") throw new Error(`${id} is ${task.merged ? "merged" : "stopped"}; nothing changed`);
-    // Rigora's own runs have their own check and second review; a waiting task or a plan is not worked on yet.
-    if (!rigora && (isOurs(task) || ["queue", "plan", "check"].includes(task.state))) throw new Error(`${id} is checked by Rigora itself; nothing changed`);
+    // Nightdog's own runs have their own check and second review; a waiting task or a plan is not worked on yet.
+    if (!nightdog && (isOurs(task) || ["queue", "plan", "check"].includes(task.state))) throw new Error(`${id} is checked by Nightdog itself; nothing changed`);
     const open = j.stop ? [j.stop] : j.open;
     for (const k of [...PROOF, "checking"] as const) delete task[k];
     // While the agent works the task stays running, so its next reports still count; done picks draft while this is open.
-    Object.assign(task, { state: task.state === "run" && !rigora ? "run" : open.length ? "draft" : j.pr ? "pr" : "done", ...(rigora ? { done: task.steps?.length } : {}), note: open.length ? open.join(" · ") : undefined, checks: j.checks, updated: Date.now() });
+    Object.assign(task, { state: task.state === "run" && !nightdog ? "run" : open.length ? "draft" : j.pr ? "pr" : "done", ...(nightdog ? { done: task.steps?.length } : {}), note: open.length ? open.join(" · ") : undefined, checks: j.checks, updated: Date.now() });
     if (j.commit && !open.length) task.commit = j.commit; // only a commit that passed can be merged (decision 0099)
     if (j.problems.length) task.problems = j.problems;
     if (j.pr) task.pr = j.pr;
@@ -125,7 +125,7 @@ export const recordCheck = (root: string, id: string, j: { stop?: string; open: 
   });
 
 export const CHECK_MAX = 3600_000; // ms; a check that began longer ago was left by a process that died
-// Rigora looks at the work now, so whoever follows the task can see that. end: that check is over, with a result or not; a newer one stays.
+// Nightdog looks at the work now, so whoever follows the task can see that. end: that check is over, with a result or not; a newer one stays.
 export const setChecking = (root: string, id: string, since: number, end = false): Promise<void> =>
   serial(root, async () => {
     const tasks = await readTasks(root);
@@ -147,7 +147,7 @@ export const settleTask = (root: string, id: string, from: ClaudeTask["state"], 
     return task;
   });
 
-// own: only Rigora sets it; rigora_task has no such field.
+// own: only Nightdog sets it; nightdog_task has no such field.
 export type TaskReport = { own?: boolean; start?: boolean; steps?: string[]; step?: number; done?: boolean; pr?: string; branch?: string; failed?: string; deploy?: string[]; changed?: string[] };
 
 // What a client tells about a task. A stopped or finished task does not change: the answer says so.
@@ -156,7 +156,7 @@ export const reportTask = (root: string, id: string, report: TaskReport, client?
 async function reportOne(root: string, id: string, report: TaskReport, client?: string): Promise<{ task: ClaudeTask; closed?: "stopped" | "finished" }> {
   const tasks = await readTasks(root);
   const task = tasks.find((t) => t.id === id);
-  if (!task) throw new Error(`No task ${id}. Without task, rigora_task gives the open tasks.`);
+  if (!task) throw new Error(`No task ${id}. Without task, nightdog_task gives the open tasks.`);
   if (task.state === "stopped") return { task, closed: "stopped" };
   if (FINISHED.has(task.state)) return { task, closed: "finished" };
   if (report.start || report.steps) {
@@ -168,7 +168,7 @@ async function reportOne(root: string, id: string, report: TaskReport, client?: 
   if (report.own) task.own = true;
   if (report.deploy) task.deploy = report.deploy.map(oneLine).slice(0, 8);
   if (report.changed) task.changed = report.changed.map(oneLine).slice(0, 8);
-  // In a run Rigora started, done means Rigora checks it first (plan 0048).
+  // In a run Nightdog started, done means Nightdog checks it first (plan 0048).
   if (report.done) Object.assign(task, { state: task.own ? "check" : task.checks && task.note ? "draft" : report.pr ? "pr" : "done", done: task.steps?.length ?? task.done, ...(report.pr ? { pr: oneLine(report.pr) } : {}) });
   if (report.done) for (const k of ["ask", "before"] as const) delete task[k];
   if (report.failed) Object.assign(task, { state: "failed", note: oneLine(report.failed) });
@@ -177,7 +177,7 @@ async function reportOne(root: string, id: string, report: TaskReport, client?: 
   return { task };
 }
 
-const STATE: Record<ClaudeTask["state"], string> = { queue: "waiting", run: "running", plan: "plan ready, the user is next", check: "Rigora runs the checks", draft: "draft, the user is next", pr: "ready for review", done: "done", failed: "failed", stopped: "stopped by the user" };
+const STATE: Record<ClaudeTask["state"], string> = { queue: "waiting", run: "running", plan: "plan ready, the user is next", check: "Nightdog runs the checks", draft: "draft, the user is next", pr: "ready for review", done: "done", failed: "failed", stopped: "stopped by the user" };
 
 export function formatTask(t: ClaudeTask): string {
   const steps = t.steps?.length ? ` · step ${Math.min((t.done ?? 0) + 1, t.steps.length)} of ${t.steps.length}` : "";
@@ -188,10 +188,10 @@ export function formatTask(t: ClaudeTask): string {
 export function formatTasks(tasks: ClaudeTask[]): string {
   const open = tasks.filter((t) => OPEN.has(t.state)).sort((a, b) => (a.state === "run" ? 0 : 1) - (b.state === "run" ? 0 : 1) || a.created - b.created);
   const closed = tasks.filter((t) => !OPEN.has(t.state) && t.state !== "stopped").sort((a, b) => b.updated - a.updated).slice(0, 5);
-  if (!open.length && !closed.length) return "No tasks. Open one with rigora_task open when you start on what the user asked.";
+  if (!open.length && !closed.length) return "No tasks. Open one with nightdog_task open when you start on what the user asked.";
   const next = open.find((t) => t.state === "queue" && !t.planFirst);
   return [
-    `${open.length} open task${open.length === 1 ? "" : "s"}${next ? `; next: ${next.id} (call rigora_task with task "${next.id}" for its prompt)` : ""}.`,
+    `${open.length} open task${open.length === 1 ? "" : "s"}${next ? `; next: ${next.id} (call nightdog_task with task "${next.id}" for its prompt)` : ""}.`,
     ...open.map(formatTask),
     ...(closed.length ? ["Finished:", ...closed.map(formatTask)] : []),
   ].join("\n");

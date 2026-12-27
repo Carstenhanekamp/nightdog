@@ -1,25 +1,25 @@
-import type { ClaudeTask, Project, TaskCheck } from "@rigora/protocol";
-import { Button, PanelSkeleton } from "@rigora/ui";
+import type { ClaudeTask, Project, TaskCheck } from "@nightdog/protocol";
+import { Button, PanelSkeleton } from "@nightdog/ui";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { isPackageTask, taskWith } from "@rigora/mcp/task-prompt";
+import { isPackageTask, taskWith } from "@nightdog/mcp/task-prompt";
 import { openUrl } from "./editor.ts";
 import { ago } from "./Git.tsx";
 import { askForNotices, mayAsk } from "./notifications.ts";
 import { call } from "./sidecar.ts";
 
-// Tasks (plan 0029, plan 0070): the user's own agent opens them and reports progress through rigora_task.
+// Tasks (plan 0029, plan 0070): the user's own agent opens them and reports progress through nightdog_task.
 export type TasksLoad = { state: "loading" } | { state: "ready"; tasks: ClaudeTask[] } | { state: "error"; message: string };
 
 const POLL = 3000; // the MCP server writes the file from another process, so the app looks again every few seconds
 const ORDER: Record<ClaudeTask["state"], number> = { run: 0, check: 1, queue: 2, plan: 3, draft: 4, pr: 5, failed: 6, done: 7, stopped: 8 };
-export const STATE_LABEL: Record<ClaudeTask["state"], string> = { run: "Running", check: "Rigora is checking", queue: "Queued", plan: "Plan ready", draft: "Your turn", pr: "Ready for review", done: "Done", failed: "Failed", stopped: "Stopped" };
+export const STATE_LABEL: Record<ClaudeTask["state"], string> = { run: "Running", check: "Nightdog is checking", queue: "Queued", plan: "Plan ready", draft: "Your turn", pr: "Ready for review", done: "Done", failed: "Failed", stopped: "Stopped" };
 export const labelOf = (t: Pick<ClaudeTask, "state" | "merged" | "fresh">) => (t.merged ? "Merged" : t.state === "pr" && t.fresh ? `Not checked · ${t.fresh} new ${t.fresh === 1 ? "commit" : "commits"}` : STATE_LABEL[t.state]);
 // Merged but not in the user's folder: something to do, so above a failed task.
 const orderOf = (t: ClaudeTask) => (t.behind ? ORDER.pr : ORDER[t.state]);
 
-// What the user gives their own agent (plan 0070): Rigora's prompt, and how to work with Rigora's MCP server. Rigora starts no AI.
+// What the user gives their own agent (plan 0070): Nightdog's prompt, and how to work with Nightdog's MCP server. Nightdog starts no AI.
 export const agentLine = (title: string, prompt: string, issues: string[] = []) =>
-  `${prompt}\n\nUse Rigora's MCP server: open a task with rigora_task (open: ${JSON.stringify(title)}${issues.length ? `, issues: ${JSON.stringify(issues)}` : ""}), and call rigora_check before you say it is done.`;
+  `${prompt}\n\nUse Nightdog's MCP server: open a task with nightdog_task (open: ${JSON.stringify(title)}${issues.length ? `, issues: ${JSON.stringify(issues)}` : ""}), and call nightdog_check before you say it is done.`;
 // On the clipboard, inside the click: WebKit refuses it after an await.
 export const copyText = (text: string) => navigator.clipboard.writeText(text).catch(() => Promise.reject(new Error("Copy failed. Try again.")));
 
@@ -48,7 +48,7 @@ export function useTasks(project?: Project) {
   // Copies a line for the user's agent; the task appears once the agent opens it.
   const send = (title: string, prompt: string, issues: string[] = []) => copyText(agentLine(title, prompt, issues));
   const stop = (id: string) => call("tasks.stop", { id }).then(refresh);
-  const retry = (id: string) => copyText(`Rigora task ${id} failed. Read it with rigora_task, try again, and call rigora_check before you say it is done.`);
+  const retry = (id: string) => copyText(`Nightdog task ${id} failed. Read it with nightdog_task, try again, and call nightdog_check before you say it is done.`);
   return { load, send, stop, retry, sending: false };
 }
 
@@ -104,7 +104,7 @@ function WithWhy({ why, children }: { why?: string; children: ReactNode }) {
   );
 }
 
-// Copy for your agent (plan 0070): a line with the prompt and how to work with Rigora; the agent opens the task.
+// Copy for your agent (plan 0070): a line with the prompt and how to work with Nightdog; the agent opens the task.
 export function SendButton({
   tasks,
   title,

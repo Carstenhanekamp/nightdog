@@ -9,7 +9,7 @@ const input = (over: Partial<CiInput> = {}): CiInput => ({ pm: "pnpm", files: []
 
 it("writes a workflow for pnpm, npm and yarn with the project's scripts", () => {
   const pnpm = ciYaml(input());
-  expect(pnpm.split("\n")[0]).toBe("# Made by Rigora");
+  expect(pnpm.split("\n")[0]).toBe("# Made by Nightdog");
   expect(pnpm).toContain('  push:\n    branches: ["main"]');
   expect(pnpm).toContain("      - uses: actions/checkout@v4\n      - uses: pnpm/action-setup@v4\n        with:\n          version: 10\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 22\n      - run: pnpm install --frozen-lockfile\n");
   expect(pnpm).toContain('- run: "pnpm run typecheck"\n      - run: "pnpm run lint"\n      - run: "pnpm run test"\n');
@@ -44,7 +44,7 @@ it("only runs safe scripts that package.json has, build only when selected, and 
 
 it("runs the commands in the project's folder and gives the actions paths from the top of the repository", () => {
   const npm = ciYaml(input({ folder: "site", pm: "npm", files: ["package-lock.json", ".nvmrc"] }));
-  expect(npm).toContain('name: "rigora site"\n');
+  expect(npm).toContain('name: "nightdog site"\n');
   expect(npm).toContain('    runs-on: ubuntu-latest\n    defaults:\n      run:\n        working-directory: "site"\n    steps:\n');
   expect(npm).toContain('node-version-file: "site/.nvmrc"');
   expect(ciYaml(input({ folder: "site", pkg: { ...input().pkg, packageManager: "pnpm@10.4.0" } }))).toContain('- uses: pnpm/action-setup@v4\n        with:\n          package_json_file: "site/package.json"\n');
@@ -52,8 +52,8 @@ it("runs the commands in the project's folder and gives the actions paths from t
   expect(ciYaml(input())).not.toContain("working-directory");
 });
 
-it("reads the state from the skills and never overwrites a file Rigora did not make", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-ci-"));
+it("reads the state from the skills and never overwrites a file Nightdog did not make", async () => {
+  const root = mkdtempSync(join(tmpdir(), "nightdog-ci-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { lint: "eslint", test: "vitest", typecheck: "tsc" } }));
   writeFileSync(join(root, "pnpm-lock.yaml"), "");
   const skill = (folder: string, checks: string[], on = true) => {
@@ -69,22 +69,22 @@ it("reads the state from the skills and never overwrites a file Rigora did not m
 
   await expect(writeCi(root, "main", "other text")).rejects.toThrow("has changed");
   // A project in a subfolder of its repository: GitHub only reads the top folder, and a file of the repository itself stays.
-  const repo = mkdtempSync(join(tmpdir(), "rigora-ci-repo-"));
+  const repo = mkdtempSync(join(tmpdir(), "nightdog-ci-repo-"));
   execFileSync("git", ["init", "-q"], { cwd: repo });
   const sub = join(repo, "apps", "my web");
   cpSync(root, sub, { recursive: true });
   mkdirSync(join(repo, ".github", "workflows"), { recursive: true });
-  writeFileSync(join(repo, ".github", "workflows", "rigora.yml"), "name: mine\n");
+  writeFileSync(join(repo, ".github", "workflows", "nightdog.yml"), "name: mine\n");
   const nested = await readCi(sub);
-  expect(nested).toMatchObject({ state: "missing", path: ".github/workflows/rigora-apps-my-web.yml" });
+  expect(nested).toMatchObject({ state: "missing", path: ".github/workflows/nightdog-apps-my-web.yml" });
   await writeCi(sub, "main", nested.yaml!);
-  expect(readFileSync(join(repo, ".github", "workflows", "rigora-apps-my-web.yml"), "utf8")).toContain('        working-directory: "apps/my web"\n');
+  expect(readFileSync(join(repo, ".github", "workflows", "nightdog-apps-my-web.yml"), "utf8")).toContain('        working-directory: "apps/my web"\n');
   expect((await readCi(sub)).state).toBe("synced");
   expect(existsSync(join(sub, ".github"))).toBe(false);
-  expect(readFileSync(join(repo, ".github", "workflows", "rigora.yml"), "utf8")).toBe("name: mine\n");
+  expect(readFileSync(join(repo, ".github", "workflows", "nightdog.yml"), "utf8")).toBe("name: mine\n");
 
   await writeCi(root, "main", ci.yaml!);
-  expect(readFileSync(join(root, ".github", "workflows", "rigora.yml"), "utf8")).toBe(ci.yaml);
+  expect(readFileSync(join(root, ".github", "workflows", "nightdog.yml"), "utf8")).toBe(ci.yaml);
   expect((await readCi(root)).state).toBe("synced");
 
   skill("testen", ["test"], false); // a step that is off is left out
@@ -92,22 +92,22 @@ it("reads the state from the skills and never overwrites a file Rigora did not m
   expect(ci.state).toBe("differs");
   expect(ci.yaml).not.toContain("pnpm run test");
 
-  writeFileSync(join(root, ".github", "workflows", "rigora.yml"), "name: mine\n");
+  writeFileSync(join(root, ".github", "workflows", "nightdog.yml"), "name: mine\n");
   ci = await readCi(root);
   expect(ci.state).toBe("foreign");
-  await expect(writeCi(root, "main", ci.yaml!)).rejects.toThrow("not made by Rigora");
-  expect(readFileSync(join(root, ".github", "workflows", "rigora.yml"), "utf8")).toBe("name: mine\n");
-  writeFileSync(join(root, ".github", "workflows", "rigora.yml"), "# Made by Rigora, not really\nname: mine\n");
+  await expect(writeCi(root, "main", ci.yaml!)).rejects.toThrow("not made by Nightdog");
+  expect(readFileSync(join(root, ".github", "workflows", "nightdog.yml"), "utf8")).toBe("name: mine\n");
+  writeFileSync(join(root, ".github", "workflows", "nightdog.yml"), "# Made by Nightdog, not really\nname: mine\n");
   expect((await readCi(root)).state).toBe("foreign");
 
-  // A linked .github or .github/workflows would make Rigora write outside the project.
-  const outside = mkdtempSync(join(tmpdir(), "rigora-ci-out-"));
+  // A linked .github or .github/workflows would make Nightdog write outside the project.
+  const outside = mkdtempSync(join(tmpdir(), "nightdog-ci-out-"));
   for (const link of [".github", join(".github", "workflows")]) {
     rmSync(join(root, ".github"), { recursive: true, force: true });
     if (link !== ".github") mkdirSync(join(root, ".github"));
     symlinkSync(outside, join(root, link), "dir");
     ci = await readCi(root);
     await expect(writeCi(root, "main", ci.yaml!)).rejects.toThrow("is a link");
-    expect(existsSync(join(outside, "rigora.yml"))).toBe(false);
+    expect(existsSync(join(outside, "nightdog.yml"))).toBe(false);
   }
 });

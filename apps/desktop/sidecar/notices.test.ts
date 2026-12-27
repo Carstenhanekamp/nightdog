@@ -1,4 +1,4 @@
-import type { DomainCheck, Finding, GitOverview, SecurityOverview } from "@rigora/protocol";
+import type { DomainCheck, Finding, GitOverview, SecurityOverview } from "@nightdog/protocol";
 import { expect, it } from "vitest";
 import { domainNotices, endedTasks, securityNotices, taskNotice, watchNotices, type Notice } from "./notices.ts";
 

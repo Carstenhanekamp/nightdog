@@ -1,4 +1,4 @@
-import type { FindabilityReport, FindCategory, FindGroup, FindIssue, FindPage, FindRule, FindSpeed } from "@rigora/protocol";
+import type { FindabilityReport, FindCategory, FindGroup, FindIssue, FindPage, FindRule, FindSpeed } from "@nightdog/protocol";
 import { sameHost, scanHtml, type PageFacts } from "./html.ts";
 import { AI_BOTS, isAllowed, parseRobots } from "./robots.ts";
 

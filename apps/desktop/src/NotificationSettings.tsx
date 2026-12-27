@@ -1,4 +1,4 @@
-import { Switch } from "@rigora/ui";
+import { Switch } from "@nightdog/ui";
 import { useState } from "react";
 import { readNotices, saveNotices, type NoticeSettings } from "./notifications.ts";
 

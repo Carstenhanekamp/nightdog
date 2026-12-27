@@ -1,4 +1,4 @@
-import type { BlockType, Collection, Field, IndexedFile, Structure, StructureComponent, StructureRoute } from "@rigora/protocol";
+import type { BlockType, Collection, Field, IndexedFile, Structure, StructureComponent, StructureRoute } from "@nightdog/protocol";
 import { dataGraph } from "./paths.ts";
 
 export { aliasesOf, matchesRoute, resolveImport } from "./resolve.ts";

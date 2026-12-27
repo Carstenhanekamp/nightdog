@@ -1,5 +1,5 @@
-import type { AnalyticsScript, Project, VisitorCount, VisitorDetails, VisitorsConfig, VisitorsOverview, VisitorStats } from "@rigora/protocol";
-import { Badge, Button, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
+import type { AnalyticsScript, Project, VisitorCount, VisitorDetails, VisitorsConfig, VisitorsOverview, VisitorStats } from "@nightdog/protocol";
+import { Badge, Button, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@nightdog/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { openUrl } from "./editor.ts";
@@ -23,7 +23,7 @@ const PERIODS: { id: Period; label: string }[] = [
 ];
 const providerLabel: Record<AnalyticsScript["provider"], string> = { goatcounter: "GoatCounter", rybbit: "Rybbit", plausible: "Plausible", umami: "Umami", google: "Google Analytics", vercel: "Vercel Analytics", posthog: "PostHog", fathom: "Fathom", matomo: "Matomo" };
 const serviceOf = (c?: VisitorsConfig): Service => c?.provider ?? "rybbit"; // no provider: from before GoatCounter
-const keyName = (c: VisitorsConfig) => `${serviceOf(c)}:${c.url}`; // the same name as keyName in @rigora/adapters
+const keyName = (c: VisitorsConfig) => `${serviceOf(c)}:${c.url}`; // the same name as keyName in @nightdog/adapters
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)); // invoke rejects with a string
 const n = (v: number) => Math.round(v).toLocaleString("en-GB");
 const hostOf = (url: string) => {
@@ -46,7 +46,7 @@ function emptyText(scripts: AnalyticsScript[]): string {
   const known = scripts.find(readable);
   if (known) return `${providerLabel[known.provider]} is in ${known.file}. Connect it with an API key to see the numbers here.`;
   const free = "GoatCounter is free for personal sites and small businesses, and needs no server.";
-  if (scripts[0]) return `Your project uses ${providerLabel[scripts[0].provider]} (${scripts[0].file}). Rigora reads GoatCounter and Rybbit. ${free}`;
+  if (scripts[0]) return `Your project uses ${providerLabel[scripts[0].provider]} (${scripts[0].file}). Nightdog reads GoatCounter and Rybbit. ${free}`;
   return `No analytics script found in the code. ${free}`;
 }
 

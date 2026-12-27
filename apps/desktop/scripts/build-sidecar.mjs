@@ -1,5 +1,5 @@
 // Builds the sidecar as a Node single executable (decision 0004) at
-// src-tauri/binaries/rigora-<target-triple>, where Tauri's externalBin expects it.
+// src-tauri/binaries/nightdog-<target-triple>, where Tauri's externalBin expects it.
 // shortcut: copies the node binary that runs this script; a Homebrew node links to
 // Homebrew libraries, so that build only runs on this Mac. CI uses the official node build.
 
@@ -15,7 +15,7 @@ import { buildPanel } from "../../../packages/mcp/src/panel/build.ts";
 const root = join(import.meta.dirname, "..");
 const dist = join(root, "sidecar", "dist");
 const triple = execFileSync("rustc", ["--print", "host-tuple"], { encoding: "utf8" }).trim();
-const bin = join(root, "src-tauri", "binaries", `rigora-${triple}${process.platform === "win32" ? ".exe" : ""}`);
+const bin = join(root, "src-tauri", "binaries", `nightdog-${triple}${process.platform === "win32" ? ".exe" : ""}`);
 const mac = process.platform === "darwin";
 const exe = process.platform === "win32" ? ".exe" : "";
 
@@ -29,7 +29,7 @@ const panel = { name: "panel", setup: (b) => b.onLoad({ filter: /[\\/]mcp[\\/]sr
 }) };
 
 // Node 22 SEA needs one CommonJS file.
-const bundle = join(dist, "rigora.cjs");
+const bundle = join(dist, "nightdog.cjs");
 await build({ entryPoints: [join(root, "sidecar", "main.ts")], outfile: bundle, bundle: true, platform: "node", format: "cjs", target: "node22", plugins: [panel], logLevel: "warning", logOverride: { "require-resolve-not-external": "silent" } });
 
 const blob = join(dist, "sea-prep.blob");
@@ -49,7 +49,7 @@ console.log(`sidecar: ${bin}`);
 // Live component previews (plan 0018) bundle with esbuild, whose binary cannot live inside the sidecar:
 // it ships next to it as a second externalBin, and the sidecar points ESBUILD_BINARY_PATH at it.
 const esbuildPkg = dirname(createRequire(import.meta.url).resolve(`@esbuild/${process.platform}-${process.arch}/package.json`, { paths: [dirname(createRequire(import.meta.url).resolve("esbuild"))] }));
-const esbuildBin = join(root, "src-tauri", "binaries", `rigora-esbuild-${triple}${exe}`);
+const esbuildBin = join(root, "src-tauri", "binaries", `nightdog-esbuild-${triple}${exe}`);
 copyFileSync(join(esbuildPkg, exe ? "esbuild.exe" : join("bin", "esbuild")), esbuildBin);
 if (!exe) chmodSync(esbuildBin, 0o755);
 console.log(`esbuild: ${esbuildBin}`);

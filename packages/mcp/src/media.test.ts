@@ -1,5 +1,5 @@
-import type { Http } from "@rigora/adapters";
-import type { Collection } from "@rigora/protocol";
+import type { Http } from "@nightdog/adapters";
+import type { Collection } from "@nightdog/protocol";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -48,7 +48,7 @@ const media = [
 ];
 
 function setup(opts: { closed?: string; pageSize?: number; broken?: string } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "rigora-media-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-media-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev -p 3007" } }));
   const calls: { method: string; url: string; body?: any }[] = [];
   const docs = media.map((m) => ({ ...m }));

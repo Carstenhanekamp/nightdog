@@ -1,5 +1,5 @@
-import { frontmatter, readMemory, writeText } from "@rigora/core";
-import type { CheckItem, Feature, GitOverview, StepId, WorkflowOverview } from "@rigora/protocol";
+import { frontmatter, readMemory, writeText } from "@nightdog/core";
+import type { CheckItem, Feature, GitOverview, StepId, WorkflowOverview } from "@nightdog/protocol";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readCi } from "./ci.ts";
@@ -26,8 +26,8 @@ export async function readSkills(root: string): Promise<WorkflowOverview["skills
 }
 
 // The block Codex and other tools read: the same steps, short (2.7).
-export const START = "<!-- rigora:workflow:start -->";
-export const END = "<!-- rigora:workflow:end -->";
+export const START = "<!-- nightdog:workflow:start -->";
+export const END = "<!-- nightdog:workflow:end -->";
 const block = (skills: WorkflowOverview["skills"], head: string, line: string) =>
   [START, head, "", line, "", ...skills.filter((s) => !s.off).map((s, i) => `${i + 1}. **${s.name}**: ${s.description}`), END].join("\n");
 export const agentsBlock = (skills: WorkflowOverview["skills"]) => block(skills, "## Workflow", "Follow these steps, in this order, for every change. Claude Code loads them as skills from `.claude/skills/`.");
@@ -127,7 +127,7 @@ export function formatWorkflow(o: WorkflowOverview, feature?: string, template?:
     ].join("\n");
   }
   const agents = { synced: "in sync", outdated: "out of date", missing: "missing" }[o.agents];
-  const ci = { synced: "in sync", differs: "differs", missing: "missing", foreign: "differs, not made by Rigora" }[o.ci.state];
+  const ci = { synced: "in sync", differs: "differs", missing: "missing", foreign: "differs, not made by Nightdog" }[o.ci.state];
   const lines = o.features.slice(0, 10).map((f) => `${f.title}  ${f.branch ?? "-"}  step ${STEPS.indexOf(f.step) + 1} ${stepLabel[f.step]}${f.checks.some((c) => c.state === "error") ? `  ${f.checks.filter((c) => c.state === "error").length} failing` : ""}`);
   const more = o.features.length > 10 ? [`+${o.features.length - 10} more; ask for one by name.`] : [];
   return [`${o.features.length} running features. Skills: ${o.skills.map((s) => s.name).join(", ") || "none"}${template ? ` (template: ${template})` : ""}; AGENTS.md block ${agents}; ci: ${ci}.`, ...lines, ...more].join("\n");

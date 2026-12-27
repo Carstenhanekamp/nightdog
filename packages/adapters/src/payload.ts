@@ -25,7 +25,7 @@ export class PayloadError extends Error {
 }
 
 // `next dev -p 4000`, `--port=4000` or `PORT=4000 next dev`; Next.js uses 3000 otherwise.
-// shortcut: a port set in .env or next.config is not seen; take the port of a dev server Rigora started once that exists.
+// shortcut: a port set in .env or next.config is not seen; take the port of a dev server Nightdog started once that exists.
 export function devUrl(packageJson: string): string {
   let dev = "";
   try {
@@ -255,7 +255,7 @@ export function payloadApi(base: string, collection: string, secret?: PayloadSec
       }
       return `data:${type};base64,${Buffer.concat(chunks).toString("base64")}`;
     },
-    // Always a draft: a new post never goes live from Rigora without a click on Publiceren.
+    // Always a draft: a new post never goes live from Nightdog without a click on Publiceren.
     create: (data: Record<string, unknown>): Promise<PayloadDoc> => own.create(data),
     update: own.update,
   };

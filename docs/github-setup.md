@@ -4,10 +4,10 @@ Do these steps once when the repository is created. They make the guard rules ha
 
 ## 1. Two repositories
 
-- `rigora` (public): this repository.
-- `rigora-cloud` (private): website, payments, accounts, cloud infrastructure. Create it empty for now, so it is clear where that work goes.
+- `nightdog` (public): this repository.
+- `nightdog-cloud` (private): website, payments, accounts, cloud infrastructure. Create it empty for now, so it is clear where that work goes.
 
-An organisation (for example `rigora-dev`) keeps both together and makes it easy to add people later.
+An organisation (for example `nightdog-dev`) keeps both together and makes it easy to add people later.
 
 ## 2. Protect main
 

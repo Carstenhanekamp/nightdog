@@ -1,6 +1,6 @@
-import { UPLOAD_MAX } from "@rigora/mcp/content-fields";
-import type { BlogMedia, Content, ContentTarget, IndexStatus, MediaFile, MediaPage as Library, MediaUsage, MediaUse, Project } from "@rigora/protocol";
-import { Badge, Button, Dialog, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
+import { UPLOAD_MAX } from "@nightdog/mcp/content-fields";
+import type { BlogMedia, Content, ContentTarget, IndexStatus, MediaFile, MediaPage as Library, MediaUsage, MediaUse, Project } from "@nightdog/protocol";
+import { Badge, Button, Dialog, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@nightdog/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { Login, type Secret } from "./PayloadLogin.tsx";
@@ -155,13 +155,13 @@ export function MediaPage({ project, index }: { project: Project; index?: IndexS
         </Panel>
       ) : content!.state === "none" ? (
         <Panel title="Media">
-          <PanelState title="No Payload found" text="Rigora shows the photos from Payload here once the index finds one.">
+          <PanelState title="No Payload found" text="Nightdog shows the photos from Payload here once the index finds one.">
             <Button onPress={start}>Try again</Button>
           </PanelState>
         </Panel>
       ) : content!.state === "offline" ? (
         <Panel title="Media">
-          <PanelState title={target === "local" ? "The dev server is not running" : `${targetLabel[target]} does not answer`} text={target === "local" ? `Rigora reads the photos through ${content!.url}.` : `Rigora cannot reach ${content!.url}.`}>
+          <PanelState title={target === "local" ? "The dev server is not running" : `${targetLabel[target]} does not answer`} text={target === "local" ? `Nightdog reads the photos through ${content!.url}.` : `Nightdog cannot reach ${content!.url}.`}>
             {target === "local" ? <StartDevServer expected={content!.url} onReady={() => fetchContent(current!)} /> : <Button onPress={() => fetchContent(current!)}>Try again</Button>}
           </PanelState>
         </Panel>
@@ -192,7 +192,7 @@ export function MediaPage({ project, index }: { project: Project; index?: IndexS
         </Panel>
       ) : list.state === "ready" && !lib?.collection ? (
         <Panel title="Media">
-          <PanelState title="No photos in this project" text="Rigora shows the photos here once a Payload field points to an upload collection." />
+          <PanelState title="No photos in this project" text="Nightdog shows the photos here once a Payload field points to an upload collection." />
         </Panel>
       ) : (
         <div className="flex min-h-0 flex-1 items-start gap-3">
@@ -200,7 +200,7 @@ export function MediaPage({ project, index }: { project: Project; index?: IndexS
             <div className="flex flex-wrap items-center gap-2 px-3.5 pt-3 pb-1.5">
               <h2 className="m-0 mr-auto text-(length:--text-ui) font-semibold">Photos</h2>
               {usage && !usage.complete && (
-                <span title={`Rigora read ${usage.checked.toLocaleString("en-GB")} records; beyond those, "Not used" is not certain.`}>
+                <span title={`Nightdog read ${usage.checked.toLocaleString("en-GB")} records; beyond those, "Not used" is not certain.`}>
                   <Badge tone="warning">Not everything checked</Badge>
                 </span>
               )}
@@ -390,7 +390,7 @@ function Detail({ doc, lib, uses, complete, usageError, access, on, onSaved, onR
         {usageError ? (
           <ErrorLine>{usageError}</ErrorLine>
         ) : !uses ? (
-          <PanelSkeleton rows={2} slow="Rigora reads all records…" />
+          <PanelSkeleton rows={2} slow="Nightdog reads all records…" />
         ) : unused ? (
           <div className="text-(length:--text-sm) text-fg-2">{complete ? "No record" : "No record found; not everything checked"}</div>
         ) : (

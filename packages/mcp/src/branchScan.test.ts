@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { formatBranchScan, readBranchScan, scanBranch } from "./branchScan.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-branchscan-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-branchscan-"));
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd }).toString().trim();
 
 // Semgrep as far as the scan uses it: a finding for each file that holds "eval".
@@ -16,7 +16,7 @@ const exec = async (_bin: string, _args: string[], cwd: string) => {
 const only = (s: string) => (s === "semgrep" ? "semgrep" : undefined);
 
 it("says what is new and what is fixed on a branch, without touching the folder", async () => {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "rigora-branchscan-root-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "nightdog-branchscan-root-")));
   git(root, "init", "-q", "-b", "main");
   writeFileSync(join(root, "a.ts"), "eval(x)");
   writeFileSync(join(root, "b.ts"), "ok");

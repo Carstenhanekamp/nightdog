@@ -1,5 +1,5 @@
-import { ciOf, ghRun, type Run } from "@rigora/adapters";
-import type { Ci, PullState } from "@rigora/protocol";
+import { ciOf, ghRun, type Run } from "@nightdog/adapters";
+import type { Ci, PullState } from "@nightdog/protocol";
 import { branchOf, isOurs } from "./taskPrompt.ts";
 import { readTasks, settleTask } from "./tasks.ts";
 
@@ -7,7 +7,7 @@ import { readTasks, settleTask } from "./tasks.ts";
 // MCP tool does, and `gh pr merge` stays refused for Claude.
 async function pullOf(root: string, id: string, gh: Run) {
   const task = (await readTasks(root)).find((t) => t.id === id);
-  if (!task?.pr || !isOurs(task)) throw new Error("This task has no pull request of Rigora");
+  if (!task?.pr || !isOurs(task)) throw new Error("This task has no pull request of Nightdog");
   const branch = branchOf(id); // never what a client reported
   const p = JSON.parse(await gh(["pr", "view", branch, "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergeable,statusCheckRollup"], root).catch(fail));
   const pull: PullState = { number: Number(p.number), url: String(p.url), base: String(p.baseRefName), state: p.state, same: !!task.commit && p.headRefOid === task.commit, draft: !!p.isDraft, conflict: p.mergeable === "CONFLICTING", ...(p.state === "OPEN" && p.mergeable === "UNKNOWN" ? { unsure: true } : {}), ...((ci?: Ci) => (ci ? { ci } : {}))(ciOf(p.statusCheckRollup)) };
@@ -25,10 +25,10 @@ export async function mergeTask(root: string, id: string, gh: Run = ghRun): Prom
   const { task, branch, pull } = await pullOf(root, id, gh);
   if (pull.state === "MERGED") return "merged"; // merged on GitHub meanwhile
   if (pull.state !== "OPEN") throw new Error("The pull request is closed.");
-  if (task.state !== "pr" || !task.commit) throw new Error("Rigora has not checked this work yet. Choose Check again first.");
+  if (task.state !== "pr" || !task.commit) throw new Error("Nightdog has not checked this work yet. Choose Check again first.");
   if (!pull.same) {
     await settleTask(root, id, "pr", { fresh: task.fresh ?? 1 });
-    throw new Error("The pull request has commits that Rigora did not check. Nothing was merged. Choose Check again first.");
+    throw new Error("The pull request has commits that Nightdog did not check. Nothing was merged. Choose Check again first.");
   }
   if (pull.draft) throw new Error("The pull request is still a draft. Choose Check again first.");
   if (pull.conflict) throw new Error(`The work conflicts with ${pull.base}. Nothing was merged. Choose Continue in Claude Code and solve it there.`);

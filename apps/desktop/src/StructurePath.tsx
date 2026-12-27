@@ -1,5 +1,5 @@
-import type { DataPath, PathEdge, PathGap, PathHop, Structure, StructureRoute } from "@rigora/protocol";
-import { ErrorLine } from "@rigora/ui";
+import type { DataPath, PathEdge, PathGap, PathHop, Structure, StructureRoute } from "@nightdog/protocol";
+import { ErrorLine } from "@nightdog/ui";
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { call } from "./sidecar.ts";
 

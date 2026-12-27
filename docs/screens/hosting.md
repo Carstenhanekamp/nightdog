@@ -5,7 +5,7 @@ Where each environment of the project runs (production, staging, previews), whet
 ## The screen
 
 - **Environment cards**: host, branch and commit, with the state: *Live*, *Failed*, *Running*, the number of open readiness points, or *No deploy*. Previews show how many commits got a preview deploy in the last 7 days.
-- **New target**: adds an environment (Production, Staging or Previews) on Vercel, AWS Amplify, a VPS or a homeserver, with its branch and address. It is saved in `.rigora/config.json` under `environments` and replaces the one Rigora found for that kind. *Edit* opens the same form for the selected environment (for example to move production from Vercel to a homeserver); a deploy GitHub knows on another host is then no longer shown. *Delete* removes one you added.
+- **New target**: adds an environment (Production, Staging or Previews) on Vercel, AWS Amplify, a VPS or a homeserver, with its branch and address. It is saved in `.nightdog/config.json` under `environments` and replaces the one Nightdog found for that kind. *Edit* opens the same form for the selected environment (for example to move production from Vercel to a homeserver); a deploy GitHub knows on another host is then no longer shown. *Delete* removes one you added.
 - **Ready to deploy?**: the readiness of the selected environment:
 
 | Check | In order when |
@@ -25,16 +25,16 @@ Where each environment of the project runs (production, staging, previews), whet
 
 1. **Branch**: creates the branch (default `staging`) on GitHub from the latest commit of the main branch. Your working tree is not touched. If the branch exists, this step is skipped.
 2. **Hosting target**: saves the staging environment (host and address), as *New target* does.
-3. **Environment**: splits the names in `.env.example` into variables to copy from production, secrets that get a new value for staging, and the database, which should be a separate one. Secrets are never copied; a name Rigora does not recognise counts as a secret. Rigora cannot set them on the host yet, so this step stays on your list; *Copy list* copies it.
+3. **Environment**: splits the names in `.env.example` into variables to copy from production, secrets that get a new value for staging, and the database, which should be a separate one. Secrets are never copied; a name Nightdog does not recognise counts as a secret. Nightdog cannot set them on the host yet, so this step stays on your list; *Copy list* copies it.
 4. **Protection**: protects the main branch through GitHub. Changes only come in through a pull request, the checks that ran on the last pull request must be green, force pushes and deleting are blocked, and this holds for admins too (so also for an AI tool that uses your GitHub login). One approving review is optional. When main is already protected the box starts off; ticking it replaces that protection. For private repositories on a free plan GitHub refuses this, and the wizard shows GitHub's reason.
 
 ## Deploy to staging
 
-*Deploy to staging* in the top bar appears once there is a staging environment with a branch. Pick a branch (the current one is chosen); Rigora merges it into the staging branch on GitHub, and the host deploys that push. If the staging branch already has it, nothing changes. When the branch conflicts with staging, nothing is merged and the dialog says so: let your agent solve it in a pull request.
+*Deploy to staging* in the top bar appears once there is a staging environment with a branch. Pick a branch (the current one is chosen); Nightdog merges it into the staging branch on GitHub, and the host deploys that push. If the staging branch already has it, nothing changes. When the branch conflicts with staging, nothing is merged and the dialog says so: let your agent solve it in a pull request.
 
 ## Move
 
-The *Move* card moves production to another host, as a checklist. Pick the new target (Vercel, AWS Amplify, VPS or homeserver, not the current one) and its address (https, or http for a bare IP; no user or password), then *Start move*. The move is saved in `.rigora/config.json` under `hosting.move`. Rigora never moves data and never changes DNS; you and your agent do the work, Rigora keeps track.
+The *Move* card moves production to another host, as a checklist. Pick the new target (Vercel, AWS Amplify, VPS or homeserver, not the current one) and its address (https, or http for a bare IP; no user or password), then *Start move*. The move is saved in `.nightdog/config.json` under `hosting.move`. Nightdog never moves data and never changes DNS; you and your agent do the work, Nightdog keeps track.
 
 | Step | Done when | Action |
 |---|---|---|
@@ -48,7 +48,7 @@ A step shows as running once your agent opened its task. *Reopen* undoes a *Done
 
 ## Where it comes from
 
-- Deploys: **GitHub Deployments**, read with the GitHub CLI (`gh`). Vercel, Netlify and AWS Amplify write every deploy there when they are connected to the repository. Rigora needs no host token for this.
+- Deploys: **GitHub Deployments**, read with the GitHub CLI (`gh`). Vercel, Netlify and AWS Amplify write every deploy there when they are connected to the repository. Nightdog needs no host token for this.
 - Without settings, environments are found from those deploys and from `.vercel/`, `vercel.json` or `amplify.yml`.
 - Readiness: the project's own files, and one request to the health route on the environment's address.
 
@@ -60,4 +60,4 @@ A step shows as running once your agent opened its task. *Reopen* undoes a *Done
 
 ## MCP
 
-`rigora_hosting` gives one line per environment, plus one line for a running move (`Move: Vercel → VPS, step 2 of 5 (…)`); with `environment` (`production`, `staging`, `preview`) its readiness list and last deploy log.
+`nightdog_hosting` gives one line per environment, plus one line for a running move (`Move: Vercel → VPS, step 2 of 5 (…)`); with `environment` (`production`, `staging`, `preview`) its readiness list and last deploy log.

@@ -1,4 +1,4 @@
-import type { Collection, Component, ComponentInfo, DataPath, IndexedFile, IndexSummary, Issue, PathEdge, PathGap, PreviewStatus, Route, Structure, StructureMap } from "@rigora/protocol";
+import type { Collection, Component, ComponentInfo, DataPath, IndexedFile, IndexSummary, Issue, PathEdge, PathGap, PreviewStatus, Route, Structure, StructureMap } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -33,13 +33,13 @@ const standaloneApp = (dir: string) => existsSync(join(dir, "package.json")) && 
 
 // Decision 0006: the OS cache folder, not the user's repo.
 export function cacheDir(): string {
-  if (process.env.RIGORA_CACHE_DIR) return process.env.RIGORA_CACHE_DIR; // tests and CI
-  if (process.platform === "darwin") return join(homedir(), "Library", "Caches", "rigora");
-  if (process.platform === "win32") return join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "rigora", "cache");
-  return join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "rigora");
+  if (process.env.NIGHTDOG_CACHE_DIR) return process.env.NIGHTDOG_CACHE_DIR; // tests and CI
+  if (process.platform === "darwin") return join(homedir(), "Library", "Caches", "nightdog");
+  if (process.platform === "win32") return join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "nightdog", "cache");
+  return join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "nightdog");
 }
 
-// Plan 0018: the last live-preview outcome per component (`file#Name`), written by the app, read by `rigora mcp`.
+// Plan 0018: the last live-preview outcome per component (`file#Name`), written by the app, read by `nightdog mcp`.
 export const previewsFile = (root: string) => join(cacheDir(), `previews-${createHash("sha256").update(resolve(root)).digest("hex").slice(0, 16)}.json`);
 export function readPreviews(root: string): Record<string, PreviewStatus> {
   try {
@@ -70,7 +70,7 @@ export class ProjectIndex {
     this.root = resolve(root);
     mkdirSync(dir, { recursive: true });
     const name = createHash("sha256").update(this.root).digest("hex").slice(0, 16);
-    // The app and `rigora mcp` share this file: wait for the other writer instead of failing.
+    // The app and `nightdog mcp` share this file: wait for the other writer instead of failing.
     this.db = new DatabaseSync(join(dir, `index-${name}.db`), { timeout: 5000 });
     this.db.exec("PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);");
     const version = this.db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value;

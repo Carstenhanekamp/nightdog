@@ -1,4 +1,4 @@
-import type { DataPath, IndexedFile, PathEdge, PathGap, MapSection, PathHop, Route, StructureMap } from "@rigora/protocol";
+import type { DataPath, IndexedFile, PathEdge, PathGap, MapSection, PathHop, Route, StructureMap } from "@nightdog/protocol";
 import { posix } from "node:path";
 import { routeOf } from "./parse.ts";
 import { aliasesOf, apiFor, payloadRest, resolveImport, type ApiMatch } from "./resolve.ts";

@@ -2,7 +2,7 @@ import { $createLinkNode, $isLinkNode, $toggleLink } from "@lexical/link";
 import { $isListNode, INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, REMOVE_LIST_COMMAND } from "@lexical/list";
 import { $createHeadingNode, $createQuoteNode, $isHeadingNode, $isQuoteNode, type HeadingTagType } from "@lexical/rich-text";
 import { $setBlocksType } from "@lexical/selection";
-import { Button } from "@rigora/ui";
+import { Button } from "@nightdog/ui";
 import { $createParagraphNode, $createTextNode, $findMatchingParent, $getRoot, $getSelection, $insertNodes, $isElementNode, $isNodeSelection, $isRangeSelection, FORMAT_TEXT_COMMAND, type LexicalNode, type TextFormatType } from "lexical";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createRichText, KeptNode, type RichTextDoc, typedUrl } from "./richText.ts";

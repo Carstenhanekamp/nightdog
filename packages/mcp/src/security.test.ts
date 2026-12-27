@@ -1,18 +1,18 @@
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Exec } from "@rigora/adapters";
-import { buildIssues } from "@rigora/core";
+import type { Exec } from "@nightdog/adapters";
+import { buildIssues } from "@nightdog/core";
 import { expect, it } from "vitest";
 import { formatSecurity, leaksOutdated, ownFile, readSecurity, reportFindings, scanAgain, scanLeaks, scanSecurity } from "./security.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-sec-cache-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-sec-cache-"));
 
 const leak = (file: string) => ({ RuleID: "generic-api-key", Description: "Generic API Key", File: file, StartLine: 2, Commit: "abcdef1234" });
 const semgrep = (n: number) => JSON.stringify({ results: Array.from({ length: n }, (_, i) => ({ check_id: `rule${i}`, path: "app/x.ts", start: { line: i + 1 }, extra: { message: `Problem ${i}`, severity: "WARNING" } })) });
 
 it("keeps the last run per source, marks what is gone as resolved, and answers in short lines", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-sec-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-sec-"));
   let leaks = [leak("a.env"), leak("b.env")];
   let semgrepFails = false;
   const exec: Exec = async (bin, args) => {
@@ -62,7 +62,7 @@ it("keeps the last run per source, marks what is gone as resolved, and answers i
 });
 
 it("leaves out files inside a nested worktree or repo", () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-own-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-own-"));
   mkdirSync(join(root, ".claude", "worktrees", "a", "src"), { recursive: true });
   writeFileSync(join(root, ".claude", "worktrees", "a", ".git"), "gitdir: elsewhere");
   const own = ownFile(root);
@@ -74,7 +74,7 @@ it("leaves out files inside a nested worktree or repo", () => {
 });
 
 it("wants a new scan for leaks only after a scan, and only when a lockfile changed since", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-leaks-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-leaks-"));
   const lock = join(root, "package-lock.json");
   writeFileSync(lock, "{}");
   expect(await leaksOutdated(root, "/bin/osv")).toBe(false); // never scanned: nothing goes to osv.dev by itself
@@ -107,10 +107,10 @@ it("wants a new scan for leaks only after a scan, and only when a lockfile chang
 });
 
 it("reads a run saved with the Dutch texts as English", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-sec-nl-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-sec-nl-"));
   const file = (await import("node:crypto")).createHash("sha256").update(root).digest("hex").slice(0, 16);
   const old = { key: "osv:x", source: "osv", severity: "high", title: "Bekend lek in next", file: "package.json", fix: "Werk next bij naar 15.2.3 of nieuwer." };
-  writeFileSync(join(process.env.RIGORA_CACHE_DIR!, `security-${file}-osv.json`), JSON.stringify({ source: "osv", ranAt: 1, findings: [old], resolved: [] }));
+  writeFileSync(join(process.env.NIGHTDOG_CACHE_DIR!, `security-${file}-osv.json`), JSON.stringify({ source: "osv", ranAt: 1, findings: [old], resolved: [] }));
   const [run] = (await readSecurity(root)).runs;
   expect(run.findings[0]).toMatchObject({ title: "Known vulnerability in next", fix: "Update next to 15.2.3 or newer." });
 });

@@ -1,4 +1,4 @@
-import type { Activity } from "@rigora/protocol";
+import type { Activity } from "@nightdog/protocol";
 import { useEffect, useRef, useState } from "react";
 import { call, on } from "./sidecar.ts";
 

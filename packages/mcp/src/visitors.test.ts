@@ -13,7 +13,7 @@ const recorded = async (url: string) => {
 };
 
 it("connects only when Rybbit accepts the key, then reads with the key per call", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-visit-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-visit-"));
   expect(formatVisitors(await readVisitors(root, []))).toMatch(/^Visitor stats not connected\. No analytics script/);
   await expect(connectVisitors(root, [], { url: "http://stats.example.com", site: "3", key: "k" }, 7, recorded)).rejects.toThrow(/https/);
   await expect(connectVisitors(root, [], { url: `https://stats.example.com/${"a".repeat(200)}`, site: "3", key: "k" }, 7, recorded)).rejects.toThrow(/too long/);
@@ -23,7 +23,7 @@ it("connects only when Rybbit accepts the key, then reads with the key per call"
   const o = await connectVisitors(root, [], { url: "https://stats.example.com/", site: "3", key: "k" }, 30, recorded);
   expect(o.config).toEqual({ url: "https://stats.example.com", site: "3" });
   expect(o.stats?.days).toBe(30);
-  expect(readFileSync(join(root, ".rigora", "config.json"), "utf8")).not.toContain("\"k\""); // the key is never written
+  expect(readFileSync(join(root, ".nightdog", "config.json"), "utf8")).not.toContain("\"k\""); // the key is never written
 
   expect((await readVisitors(root, [])).stats).toBeUndefined(); // no key, no numbers
   const text = formatVisitors(await readVisitors(root, [], "k", 7, recorded));
@@ -39,7 +39,7 @@ it("connects only when Rybbit accepts the key, then reads with the key per call"
 });
 
 it("connects GoatCounter without a site ID and answers in visits", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-visit-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-visit-"));
   const goat = async (url: string) => JSON.parse(readFileSync(join(fixtures, "..", "goatcounter", `${new URL(url).pathname.split("/").at(-1)}.json`), "utf8"));
   const input = { provider: "goatcounter", url: "https://shop.goatcounter.com/", key: "k" };
   await expect(connectVisitors(root, [], input, 7, () => Promise.reject(new Error("GoatCounter refused the API key")))).rejects.toThrow(/refused/);
@@ -59,8 +59,8 @@ it("connects GoatCounter without a site ID and answers in visits", async () => {
 });
 
 it("looks for the script on the production site", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-visit-"));
-  const config = (extra: object) => (mkdirSync(join(root, ".rigora"), { recursive: true }), writeFileSync(join(root, ".rigora", "config.json"), JSON.stringify({ visitors: { provider: "goatcounter", url: "https://shop.goatcounter.com" }, ...extra })));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-visit-"));
+  const config = (extra: object) => (mkdirSync(join(root, ".nightdog"), { recursive: true }), writeFileSync(join(root, ".nightdog", "config.json"), JSON.stringify({ visitors: { provider: "goatcounter", url: "https://shop.goatcounter.com" }, ...extra })));
   const web = (status: number, body: string) => ({ get: async (url: string) => ({ status, url, hops: 0, headers: {}, body }) });
   config({});
   expect(await readVisitorsSite(root, web(200, ""))).toEqual({ script: false });

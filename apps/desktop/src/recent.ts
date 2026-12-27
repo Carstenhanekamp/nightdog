@@ -4,7 +4,7 @@ export interface Recent {
   name: string;
 }
 
-const key = "rigora.recent";
+const key = "nightdog.recent";
 
 export function loadRecent(): Recent[] {
   try {

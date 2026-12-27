@@ -1,6 +1,6 @@
 ---
 name: check
-description: Use after building and before opening a PR in Rigora. Runs guard, lint, typecheck and a security scan, and reviews the diff.
+description: Use after building and before opening a PR in Nightdog. Runs guard, lint, typecheck and a security scan, and reviews the diff.
 ---
 
 # Check

@@ -1,6 +1,6 @@
-import { formatMapSection } from "@rigora/core/paths";
-import type { MapSection, PathEdge, Structure, StructureMap } from "@rigora/protocol";
-import { Button, Panel, PanelSkeleton, PanelState } from "@rigora/ui";
+import { formatMapSection } from "@nightdog/core/paths";
+import type { MapSection, PathEdge, Structure, StructureMap } from "@nightdog/protocol";
+import { Button, Panel, PanelSkeleton, PanelState } from "@nightdog/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { COLS, edgeStroke, Legend, legendOf, NodeButton, nodeSentence, type Loaded } from "./StructurePath.tsx";
 
@@ -61,13 +61,13 @@ const reachesOf = (map: StructureMap, from: string) => {
   return [...map.apis.filter((p) => to.has(`api:${p}`)), ...map.collections.filter((c) => to.has(`col:${c}`))];
 };
 
-// One line per section, in the words of rigora_get_structure with `map: true`.
+// One line per section, in the words of nightdog_get_structure with `map: true`.
 export const mapLines = (map: StructureMap) => map.sections.map(formatMapSection);
 
 // The prompt of the map: every section, or for a selected node the lines that concern it. A selection the map no
 // longer draws (gone after a save) counts as none, as in Details.
 export function mapPrompt(project: string, map: StructureMap, structure: Structure, selected?: string) {
-  const end = "Use rigora_get_structure for the rest of the structure. What I want to change:";
+  const end = "Use nightdog_get_structure for the rest of the structure. What I want to change:";
   const kind = kindOf(map, selected);
   const section = kind === "sec" && map.sections.find((s) => s.key === selected);
   if (section) return [`Section ${section.label} in ${project}.`, formatMapSection(section), `Pages:\n${section.pages.join("\n")}`, end].join("\n");

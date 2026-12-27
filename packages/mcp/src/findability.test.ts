@@ -1,19 +1,19 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Web } from "@rigora/adapters";
-import { buildIssues, updateConfig, withIgnored } from "@rigora/core";
+import type { Web } from "@nightdog/adapters";
+import { buildIssues, updateConfig, withIgnored } from "@nightdog/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { bingLine, cleanQuestions, cleanSites, currentReport, FIND_TTL, formatFindability, isFindStale, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, sourcesOf, testAi, type AskAi } from "./findability.ts";
 import { createMcpServer } from "./index.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-find-cache-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-find-cache-"));
 // The live web in the MCP test asks no DNS server: every name is a public test address.
 vi.mock("node:dns/promises", () => ({ lookup: async () => [{ address: "192.0.2.1", family: 4 }] }));
-// rigora_findability reads the Bing key from the keychain: never the real one in tests.
-vi.mock("@rigora/adapters", async (original) => ({ ...(await original<typeof import("@rigora/adapters")>()), readKeychain: async () => undefined }));
+// nightdog_findability reads the Bing key from the keychain: never the real one in tests.
+vi.mock("@nightdog/adapters", async (original) => ({ ...(await original<typeof import("@nightdog/adapters")>()), readKeychain: async () => undefined }));
 afterEach(() => (vi.unstubAllGlobals(), vi.useRealTimers()));
 
 const page = (title: string, extra = "") =>
@@ -39,7 +39,7 @@ const routes = [
 ];
 
 it("finds the site from Hosting or Domeinen, crawls, caches and answers in short lines", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-find-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-find-"));
   expect(formatFindability(await readFindability(root))).toMatch(/^No site address/);
   // The first domain does not answer: the next one that serves HTML is the site.
   await updateConfig(root, "domains", () => ["dood.example", "Voorbeeld.nl"]);
@@ -100,7 +100,7 @@ describe("several sites (plan 0025)", () => {
   });
 
   it("keeps one report per site, reads issues of every site with the host first, and answers per site in MCP", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rigora-find-sites-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-find-sites-"));
     await updateConfig(root, "environments", () => [{ kind: "production", target: "vercel", url: "https://voorbeeld.nl" }]);
     // No list yet: the automatic choice, prefilled for the dialog.
     expect(await readFindability(root)).toMatchObject({ site: "https://voorbeeld.nl", sites: ["https://voorbeeld.nl"], custom: false });
@@ -138,7 +138,7 @@ describe("several sites (plan 0025)", () => {
     await createMcpServer(root, async () => undefined).connect(serverSide);
     const client = new Client({ name: "test", version: "0.0.0" });
     await client.connect(clientSide);
-    const ask = async (args: Record<string, unknown>) => ((await client.callTool({ name: "rigora_findability", arguments: args })) as { isError?: boolean; content: { text: string }[] });
+    const ask = async (args: Record<string, unknown>) => ((await client.callTool({ name: "nightdog_findability", arguments: args })) as { isError?: boolean; content: { text: string }[] });
     const first = (await ask({})).content[0].text.split("\n");
     expect(first.slice(0, 3)).toEqual([
       "2 sites; pick one with site:",
@@ -155,7 +155,7 @@ describe("several sites (plan 0025)", () => {
   });
 
   it("reads a very long hand-edited list fast; an empty list is no list", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rigora-find-long-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-find-long-"));
     await updateConfig(root, "domains", () => ["voorbeeld.nl"]);
     await updateConfig(root, "findability", () => ({ sites: [] }));
     expect(await readFindability(root)).toMatchObject({ site: "https://voorbeeld.nl", custom: false });
@@ -167,7 +167,7 @@ describe("several sites (plan 0025)", () => {
   });
 
   it("names the host of every site once two are set, even when only the second has a report", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rigora-find-second-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-find-second-"));
     await setSites(root, ["https://voorbeeld.nl", "docs.voorbeeld.nl"]);
     await refreshFindability(root, routes, web, false, "docs.voorbeeld.nl");
     const reports = await readFindabilityReports(root);
@@ -178,7 +178,7 @@ describe("several sites (plan 0025)", () => {
   });
 
   it("keeps the report of a crawl that started later and finished first", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rigora-find-race-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-find-race-"));
     await setSites(root, ["https://voorbeeld.nl"]);
     let release = () => {};
     const gate = new Promise<void>((r) => (release = r));
@@ -192,7 +192,7 @@ describe("several sites (plan 0025)", () => {
   });
 
   it("MCP on a stale cache crawls only the asked site, without PageSpeed", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rigora-find-mcp-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-find-mcp-"));
     files["https://docs.voorbeeld.nl/"] = page("Docs");
     await setSites(root, ["https://voorbeeld.nl", "docs.voorbeeld.nl"]);
     await refreshFindability(root, routes, web);
@@ -206,7 +206,7 @@ describe("several sites (plan 0025)", () => {
     await createMcpServer(root, async () => undefined).connect(serverSide);
     const client = new Client({ name: "test", version: "0.0.0" });
     await client.connect(clientSide);
-    const answer = (await client.callTool({ name: "rigora_findability", arguments: { site: "docs.voorbeeld.nl" } })) as { content: { text: string }[] };
+    const answer = (await client.callTool({ name: "nightdog_findability", arguments: { site: "docs.voorbeeld.nl" } })) as { content: { text: string }[] };
     await client.close();
     expect(answer.content[0].text).toContain("https://docs.voorbeeld.nl · ");
     expect(asked.length).toBeGreaterThan(0);
@@ -217,7 +217,7 @@ describe("several sites (plan 0025)", () => {
 });
 
 it("saves a focus keyword per site and page; its rules count in the score, not on the Issues page", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-find-kw-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-find-kw-"));
   await updateConfig(root, "environments", () => [{ kind: "production", target: "vercel", url: "https://voorbeeld.nl" }]);
   await refreshFindability(root, routes, web);
   const before = (await readFindability(root)).report!.pages.find((p) => p.path === "/")!;
@@ -249,7 +249,7 @@ describe("AI test questions (decision 0031)", () => {
   });
 
   it("asks every question to every provider with a key, two at a time, and keeps the last test per site", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rigora-find-ai-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-find-ai-"));
     await setSites(root, ["https://voorbeeld.nl", "https://docs.voorbeeld.nl"]);
     await expect(testAi(root, undefined, { openai: "sk-openai-12345678" }, 1000)).rejects.toThrow("No test questions");
     const o = await setQuestions(root, "voorbeeld.nl", ["Waar koop ik een hamer?", "Beste zaag?"]);
@@ -287,7 +287,7 @@ describe("AI test questions (decision 0031)", () => {
   });
 
   it("shows one MCP line with the last test", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rigora-find-ai-mcp-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-find-ai-mcp-"));
     await updateConfig(root, "environments", () => [{ kind: "production", target: "vercel", url: "https://voorbeeld.nl" }]);
     await refreshFindability(root, routes, web);
     await setQuestions(root, undefined, ["Vraag één", "Vraag twee"]);
@@ -313,7 +313,7 @@ it("adds one Bing line with clicks, impressions and the top 3 queries when a key
   expect(text).toContain("Search Console: not connected.");
   await bingLine(o.site, keychain, fetcher);
   expect(calls).toBe(4); // an hour from the cache
-  expect(formatFindability({ ...o, report }, undefined, Date.now(), [], undefined)).toContain(process.platform === "win32" ? "Bing: not available in rigora mcp on Windows" : "Bing: no API key on this computer");
+  expect(formatFindability({ ...o, report }, undefined, Date.now(), [], undefined)).toContain(process.platform === "win32" ? "Bing: not available in nightdog mcp on Windows" : "Bing: no API key on this computer");
   const failed = await bingLine("https://ander.voorbeeld.nl", keychain, (async () => new Response(JSON.stringify({ ErrorCode: 3 }), { status: 400 })) as typeof fetch);
   expect(failed).toEqual({ state: "error", message: "Bing refused the API key" });
   expect(formatFindability({ ...o, report }, undefined, Date.now(), [], failed)).toContain("Bing: Bing refused the API key.");

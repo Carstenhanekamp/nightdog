@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { ProjectIndex } from "../packages/index/src/index.ts";
 
 const count = Number(process.argv[2] ?? 500);
-const root = mkdtempSync(join(tmpdir(), "rigora-timing-"));
+const root = mkdtempSync(join(tmpdir(), "nightdog-timing-"));
 const cache = join(root, ".cache");
 const write = (rel, text) => {
   mkdirSync(join(root, rel, ".."), { recursive: true });

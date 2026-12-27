@@ -1,6 +1,6 @@
-import { writeJson } from "@rigora/core";
-import { cacheDir, previewsFile, readPreviews } from "@rigora/index";
-import type { ComponentInfo, PreviewStatus, Structure } from "@rigora/protocol";
+import { writeJson } from "@nightdog/core";
+import { cacheDir, previewsFile, readPreviews } from "@nightdog/index";
+import type { ComponentInfo, PreviewStatus, Structure } from "@nightdog/protocol";
 import type { BuildOptions, Plugin } from "esbuild";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
@@ -17,7 +17,7 @@ import { shimFor } from "./shims.ts";
 export type PreviewBuild = { ok: true; url: string } | Exclude<PreviewStatus, { ok: true }>;
 type Failure = Exclude<PreviewStatus, { ok: true }>;
 
-// esbuild reads this variable once, while it loads. It must not stay: every command Rigora starts would get it, and then
+// esbuild reads this variable once, while it loads. It must not stay: every command Nightdog starts would get it, and then
 // `npm ci` fails in a project with another version of esbuild.
 export async function withBinary<T>(binary: string, load: () => Promise<T>): Promise<T> {
   process.env.ESBUILD_BINARY_PATH = binary;
@@ -31,7 +31,7 @@ async function loadEsbuild() {
   const load = () => import("esbuild");
   // The packaged sidecar is one file; esbuild's binary ships next to it (scripts/build-sidecar.mjs).
   if (!process.env.ESBUILD_BINARY_PATH && (await import("node:sea").then((sea) => sea.isSea()).catch(() => false)))
-    return withBinary(join(dirname(process.execPath), process.platform === "win32" ? "rigora-esbuild.exe" : "rigora-esbuild"), load);
+    return withBinary(join(dirname(process.execPath), process.platform === "win32" ? "nightdog-esbuild.exe" : "nightdog-esbuild"), load);
   return load();
 }
 
@@ -54,13 +54,13 @@ export function shims(root: string, roots = allowedRoots(root)): Plugin {
   // A bare `buffer` or `events` is the npm package when the project has it installed, the Node module otherwise.
   const builtins = builtinModules.filter((m) => !existsSync(join(root, "node_modules", m, "package.json")));
   return {
-    name: "rigora-shims",
+    name: "nightdog-shims",
     setup(build) {
       // One stand-in per importing file, because it exports exactly the names that file imports.
       build.onResolve({ filter: /^[^./]/ }, (args) =>
-        args.pluginData?.guard || shimFor(args.path, "", builtins) === undefined ? undefined : { path: `${args.path}|${args.importer}`, namespace: "rigora-shim" },
+        args.pluginData?.guard || shimFor(args.path, "", builtins) === undefined ? undefined : { path: `${args.path}|${args.importer}`, namespace: "nightdog-shim" },
       );
-      build.onLoad({ filter: /.*/, namespace: "rigora-shim" }, async (args) => {
+      build.onLoad({ filter: /.*/, namespace: "nightdog-shim" }, async (args) => {
         const [id, importer] = [args.path.slice(0, args.path.indexOf("|")), args.path.slice(args.path.indexOf("|") + 1)];
         return { contents: shimFor(id, await readFile(importer, "utf8").catch(() => ""), builtins), loader: "js", resolveDir: root };
       });
@@ -86,10 +86,10 @@ export function shims(root: string, roots = allowedRoots(root)): Plugin {
 
 // Runs before any module code, so an error while the component's imports load is reported too.
 const early = `globalThis.process ??= { env: {}, cwd: () => "/", platform: "browser" };
-globalThis.__rigora = { done: false, post: (m) => parent.postMessage({ rigora: true, ...m }, "*") };
-globalThis.__rigora.fail = (e) => { if (!__rigora.done) { __rigora.done = true; __rigora.post({ type: "error", message: String((e && e.message) || e).slice(0, 300) }); } };
-addEventListener("error", (e) => __rigora.fail(e.error || e.message));
-addEventListener("unhandledrejection", (e) => __rigora.fail(e.reason));`;
+globalThis.__nightdog = { done: false, post: (m) => parent.postMessage({ nightdog: true, ...m }, "*") };
+globalThis.__nightdog.fail = (e) => { if (!__nightdog.done) { __nightdog.done = true; __nightdog.post({ type: "error", message: String((e && e.message) || e).slice(0, 300) }); } };
+addEventListener("error", (e) => __nightdog.fail(e.error || e.message));
+addEventListener("unhandledrejection", (e) => __nightdog.fail(e.reason));`;
 
 // Mounts the component with its props in an error boundary, scales it to fit the frame and tells the app how it went.
 const bootstrap = (file: string, name: string, props: object, wrap: string[]) => `
@@ -97,15 +97,15 @@ import * as React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import * as mod from ${JSON.stringify("./" + file)};
-const { post, fail } = globalThis.__rigora;
+const { post, fail } = globalThis.__nightdog;
 class Boundary extends React.Component {
   constructor(p) { super(p); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error }; }
-  componentDidCatch(error) { globalThis.__rigora.done = false; fail(error); }
+  componentDidCatch(error) { globalThis.__nightdog.done = false; fail(error); }
   render() { return this.state.error ? null : this.props.children; }
 }
 const C = mod[${JSON.stringify(name)}] ?? mod.default;
-const el = document.getElementById("rigora-root");
+const el = document.getElementById("nightdog-root");
 const fit = () => {
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return false;
@@ -122,15 +122,15 @@ try {
   flushSync(() => root.render(React.createElement(Boundary, null, tree)));
 } catch (e) { fail(e); }
 setTimeout(() => {
-  if (globalThis.__rigora.done) return;
-  globalThis.__rigora.done = true;
+  if (globalThis.__nightdog.done) return;
+  globalThis.__nightdog.done = true;
   post(fit() ? { type: "ready" } : { type: "error", message: "rendered nothing" });
 }, 100);
 `;
 
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; sandbox allow-scripts";
 const page = (js: string, css: string) =>
-  `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:transparent}#rigora-root{position:absolute;left:0;top:0;width:max-content;max-width:960px;transform-origin:0 0}</style><style>${css.replace(/<\/style/gi, "<\\/style")}</style></head><body><div id="rigora-root"></div><script type="module">${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
+  `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:transparent}#nightdog-root{position:absolute;left:0;top:0;width:max-content;max-width:960px;transform-origin:0 0}</style><style>${css.replace(/<\/style/gi, "<\\/style")}</style></head><body><div id="nightdog-root"></div><script type="module">${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
 
 // One local server per sidecar; pages are only reachable with the random token in their path and the exact Host.
 const token = randomBytes(16).toString("hex");
@@ -256,7 +256,7 @@ export async function buildPreview(
   let result: PreviewBuild;
   try {
     const opts: BuildOptions & { metafile: true; write: false } = {
-      stdin: { contents: css.map((s) => `import ${JSON.stringify(s)};`).join("\n") + bootstrap(c.file, c.name, c.example.props, wrap), resolveDir: root, sourcefile: "rigora-preview.js", loader: "js" },
+      stdin: { contents: css.map((s) => `import ${JSON.stringify(s)};`).join("\n") + bootstrap(c.file, c.name, c.example.props, wrap), resolveDir: root, sourcefile: "nightdog-preview.js", loader: "js" },
       absWorkingDir: root,
       outfile: join(cacheDir(), "preview", "preview.js"), // nothing is written: write is false
       write: false,
@@ -310,7 +310,7 @@ function rendering(root: string, id: string, key: string, result: PreviewBuild):
   return result;
 }
 
-// The last outcome per component, for `rigora_list_components`. Writes go one after another.
+// The last outcome per component, for `nightdog_list_components`. Writes go one after another.
 let writing = Promise.resolve();
 // `null` forgets the component (a render that was stopped before it reported).
 export function record<T extends PreviewStatus | null>(root: string, key: string, status: T): T {

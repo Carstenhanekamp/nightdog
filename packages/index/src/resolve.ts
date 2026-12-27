@@ -1,4 +1,4 @@
-import type { IndexedFile, Route } from "@rigora/protocol";
+import type { IndexedFile, Route } from "@nightdog/protocol";
 import { posix } from "node:path";
 import { ts } from "ts-morph";
 
@@ -78,7 +78,7 @@ export const payloadRest = (r: Route) => r.file.split("/").includes("(payload)")
 
 export type ApiMatch = { route: Route; slug?: string } | { tied: string[] } | undefined;
 
-// The route handler a fetched URL reaches: the most specific match. Equally specific matches are a tie, and Rigora
+// The route handler a fetched URL reaches: the most specific match. Equally specific matches are a tie, and Nightdog
 // picks none. Payload's REST catch-all only takes URLs no other handler matches; `slug` is the collection it serves.
 export function apiFor(url: string, handlers: Route[]): ApiMatch {
   const matches = handlers.filter((r) => matchesRoute(url, r.path));

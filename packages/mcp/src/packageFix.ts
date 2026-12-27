@@ -1,6 +1,6 @@
-import { baseRef, ghRun, packageManager, readGit, runPackage, type Run } from "@rigora/adapters";
-import { cacheDir } from "@rigora/index";
-import type { ClaudeTask } from "@rigora/protocol";
+import { baseRef, ghRun, packageManager, readGit, runPackage, type Run } from "@nightdog/adapters";
+import { cacheDir } from "@nightdog/index";
+import type { ClaudeTask } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -12,8 +12,8 @@ import { addTask, readTasks, recordCheck, reportTask } from "./tasks.ts";
 import { git, type Pkg } from "./verifyTask.ts";
 
 // Apply fix for packages (plan 0070, step 5): no AI. A branch from the base, the package's range raised in package.json, the
-// project's package manager, a lockfile check, rigora_check and a draft pull request. It is a task of Rigora's own, so the
-// checked commit can be merged in Rigora (decision 0099).
+// project's package manager, a lockfile check, nightdog_check and a draft pull request. It is a task of Nightdog's own, so the
+// checked commit can be merged in Nightdog (decision 0099).
 const LOCKS = ["pnpm-lock.yaml", "yarn.lock", "bun.lock", "package-lock.json"]; // bun.lockb is binary: no button there
 const RANGE = /^([~^]?)(\d+\.\d+\.\d+)$/;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -72,7 +72,7 @@ export async function startPackageFix(root: string, row: Row, o: Deps = {}): Pro
     let home = project;
     while (!LOCKS.some((f) => existsSync(join(home, f))) && home !== at && dirname(home) !== home) home = dirname(home);
     const lock = LOCKS.find((f) => existsSync(join(home, f)));
-    if (!lock) throw new Error(`no lockfile Rigora can read on ${base}`);
+    if (!lock) throw new Error(`no lockfile Nightdog can read on ${base}`);
     const pm = packageManager(home);
     const field = await readFile(join(home, "package.json"), "utf8").then((t) => String(JSON.parse(t).packageManager), () => "");
     const berry = existsSync(join(home, ".yarnrc.yml")) || Number(/^yarn@(\d+)/.exec(field)?.[1] ?? 1) >= 2;
@@ -89,10 +89,10 @@ export async function startPackageFix(root: string, row: Row, o: Deps = {}): Pro
     const to = now.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1)!;
     if (await stopped()) return;
     await git(at, ["add", "-A"]);
-    await git(at, ["commit", "-q", "-m", `Update ${name} to ${to}`, "-m", `Fixes ${row.keys.length} known ${row.keys.length === 1 ? "vulnerability" : "vulnerabilities"} in ${name} ${version}. Made by Rigora's Apply fix.`]);
+    await git(at, ["commit", "-q", "-m", `Update ${name} to ${to}`, "-m", `Fixes ${row.keys.length} known ${row.keys.length === 1 ? "vulnerability" : "vulnerabilities"} in ${name} ${version}. Made by Nightdog's Apply fix.`]);
     await git(at, ["push", "-q", "-u", "origin", branch]);
     const gh = o.gh ?? ghRun;
-    const body = `Updates ${name} from ${version} to ${to} (${row.keys.length} known ${row.keys.length === 1 ? "vulnerability" : "vulnerabilities"}). Made by Rigora's Apply fix; Rigora runs the project's checks on this commit.`;
+    const body = `Updates ${name} from ${version} to ${to} (${row.keys.length} known ${row.keys.length === 1 ? "vulnerability" : "vulnerabilities"}). Made by Nightdog's Apply fix; Nightdog runs the project's checks on this commit.`;
     const pr = (await gh(["pr", "create", "--draft", "--base", base, "--head", branch, "--title", `Update ${name} to ${to}`, "--body", body], at)).trim().split("\n").at(-1)!;
     const j = await judge(at, { issues: row.keys, gh, pkg: o.pkg, detect: o.detect });
     await step(3);

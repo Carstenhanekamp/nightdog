@@ -1,4 +1,4 @@
-import type { VisitorsOverview, VisitorStats } from "@rigora/protocol";
+import type { VisitorsOverview, VisitorStats } from "@nightdog/protocol";
 import { expect, it } from "vitest";
 import { addressOf, setupStep, siteText } from "./visitorsSetup.ts";
 

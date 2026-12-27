@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
-import { readPreviews } from "@rigora/index";
+import { readPreviews } from "@nightdog/index";
 import { closeIndex, handleLine } from "./rpc.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-rpc-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-rpc-"));
 afterAll(closeIndex);
 
 const fixture = join(import.meta.dirname, "..", "..", "..", "fixtures", "example-shop");
@@ -84,13 +84,13 @@ it("reports unknown methods, bad JSON and failures", async () => {
 });
 
 it("saves memory only over the text the edit started from", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-rpc-mem-"));
-  mkdirSync(join(root, ".rigora", "plans"), { recursive: true });
-  const plan = join(root, ".rigora", "plans", "0001-blog.md");
+  const root = mkdtempSync(join(tmpdir(), "nightdog-rpc-mem-"));
+  mkdirSync(join(root, ".nightdog", "plans"), { recursive: true });
+  const plan = join(root, ".nightdog", "plans", "0001-blog.md");
   writeFileSync(plan, "---\nstep: build\n---\n# Blog\n");
   const rpc = async (method: string, params: object) => JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 9, method, params }), () => {}))!);
   await rpc("project.open", { path: root });
-  const id = ".rigora/plans/0001-blog.md";
+  const id = ".nightdog/plans/0001-blog.md";
   const base = (await rpc("memory.read", { id })).result;
   writeFileSync(plan, "---\nstep: check\n---\n# Blog\n"); // Claude Code moves the plan on meanwhile
   expect((await rpc("memory.save", { id, base, text: base + "\nMine\n" })).error.message).toContain("changed in the meantime");
@@ -101,7 +101,7 @@ it("saves memory only over the text the edit started from", async () => {
 });
 
 it("reads and saves the documentation, and nothing outside the list", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-rpc-docs-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-rpc-docs-"));
   mkdirSync(join(root, "docs", "screens"), { recursive: true });
   writeFileSync(join(root, "README.md"), "# Shop\r\n\r\nHello\r\n");
   writeFileSync(join(root, "AGENTS.md"), "# Rules\n");
@@ -122,8 +122,8 @@ it("reads and saves the documentation, and nothing outside the list", async () =
 });
 
 it("never damages a file it cannot read as UTF-8, nor writes through a link out of the project", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-rpc-safe-"));
-  const outside = mkdtempSync(join(tmpdir(), "rigora-rpc-out-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-rpc-safe-"));
+  const outside = mkdtempSync(join(tmpdir(), "nightdog-rpc-out-"));
   mkdirSync(join(root, "docs", "sub"), { recursive: true });
   const latin = Buffer.from("# Caf\xe9\n", "latin1");
   writeFileSync(join(root, "docs", "latin.md"), latin);
@@ -148,9 +148,9 @@ it("never damages a file it cannot read as UTF-8, nor writes through a link out 
   rmSync(join(root, "docs", "sub"), { recursive: true });
   symlinkSync(outside, join(root, "docs", "sub"));
   expect((await change("docs/sub/a.md")).error.message).toContain("No memory item");
-  mkdirSync(join(root, ".rigora"));
-  symlinkSync(outside, join(root, ".rigora", "memory"));
-  expect((await change(".rigora/memory/a.md")).error.message).toContain("outside the project");
+  mkdirSync(join(root, ".nightdog"));
+  symlinkSync(outside, join(root, ".nightdog", "memory"));
+  expect((await change(".nightdog/memory/a.md")).error.message).toContain("outside the project");
   expect(readFileSync(join(outside, "a.md"), "utf8")).toBe("in\n");
 });
 
@@ -160,9 +160,9 @@ it("tests an API key before the UI stores it", async () => {
 });
 
 it("reads a page's focus keyword, also before the page is crawled", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-rpc-kw-"));
-  mkdirSync(join(root, ".rigora"));
-  writeFileSync(join(root, ".rigora", "config.json"), JSON.stringify({ findability: { sites: ["https://example.com"] } }));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-rpc-kw-"));
+  mkdirSync(join(root, ".nightdog"));
+  writeFileSync(join(root, ".nightdog", "config.json"), JSON.stringify({ findability: { sites: ["https://example.com"] } }));
   const rpc = async (method: string, params: object) => JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 10, method, params }), () => {}))!);
   await rpc("project.open", { path: root });
   expect((await rpc("findability.keywordOf", { path: "/blog/a" })).result).toEqual({ site: "https://example.com", keyword: "" });
@@ -172,14 +172,14 @@ it("reads a page's focus keyword, also before the page is crawled", async () => 
 });
 
 it("opening a project writes nothing into it", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-rpc-profile-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-rpc-profile-"));
   await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 9, method: "project.open", params: { path: root } }), () => {});
-  expect(existsSync(join(root, ".rigora"))).toBe(false);
+  expect(existsSync(join(root, ".nightdog"))).toBe(false);
   closeIndex();
 });
 
 it("waits for the index before it says which recipes the project has", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "rigora-llms-"));
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-llms-"));
   mkdirSync(join(dir, "app", "llms.txt"), { recursive: true });
   writeFileSync(join(dir, "package.json"), '{"name":"llms","dependencies":{"next":"16.0.0"}}');
   writeFileSync(join(dir, "app", "llms.txt", "route.ts"), 'export const GET = () => new Response("# Site");');

@@ -1,6 +1,6 @@
-import { apexOf, domainOf, GhMissing, ghRun, kindOf, liveProbe, projectFacts, readDeployments, readiness, targetFromFiles, type Cname, type FoundDeploys, type Net, type Probe, type Run } from "@rigora/adapters";
-import { readConfig, updateConfig, updateConfigKeys } from "@rigora/core";
-import type { DnsRow, EnvironmentConfig, EnvKind, HostingEnv, HostingMove, HostingOverview, HostTarget, MoveStep, MoveStepId, ReadyItem } from "@rigora/protocol";
+import { apexOf, domainOf, GhMissing, ghRun, kindOf, liveProbe, projectFacts, readDeployments, readiness, targetFromFiles, type Cname, type FoundDeploys, type Net, type Probe, type Run } from "@nightdog/adapters";
+import { readConfig, updateConfig, updateConfigKeys } from "@nightdog/core";
+import type { DnsRow, EnvironmentConfig, EnvKind, HostingEnv, HostingMove, HostingOverview, HostTarget, MoveStep, MoveStepId, ReadyItem } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
 import { resolveCname } from "node:dns/promises";
 import { isIP, isIPv4, isIPv6 } from "node:net";
@@ -99,11 +99,11 @@ export function formatHosting(o: HostingOverview, environment?: string): string 
     const move = `Move: ${targetLabel[o.move.from]} → ${targetLabel[o.move.to.target]}, ${at < 0 ? "all 5 steps done, the user finishes it in the app" : `step ${at + 1} of 5 (${MOVE_STEPS[at].en})`}`;
     return [formatHosting({ ...o, move: undefined }), move].join("\n");
   }
-  if (!o.environments.length) return `No environments found: no GitHub deployments and no host config.${gh} Add one in .rigora/config.json "environments" or on the Hosting screen.`;
+  if (!o.environments.length) return `No environments found: no GitHub deployments and no host config.${gh} Add one in .nightdog/config.json "environments" or on the Hosting screen.`;
   return [`${o.environments.length} environments.${gh}`, ...o.environments.map(line)].join("\n");
 }
 
-// Verhuizen (plan 0016): a guided checklist. Rigora keeps the state; the user and Claude do the work. It never moves data or changes DNS.
+// Verhuizen (plan 0016): a guided checklist. Nightdog keeps the state; the user and Claude do the work. It never moves data or changes DNS.
 export const MOVE_STEPS: { id: MoveStepId; label: string; en: string }[] = [
   { id: "ready", label: "Readiness check on the new target", en: "readiness check on the new target" },
   { id: "parallel", label: "Deploy side by side and test", en: "deploy side by side and test" },
@@ -182,7 +182,7 @@ export async function finishMove(root: string, o: HostingOverview): Promise<void
   });
 }
 
-// DNS omzetten: what each domain points to now, and what it should point to. Only reads (A, AAAA and CNAME lookups); Rigora never writes DNS.
+// DNS omzetten: what each domain points to now, and what it should point to. Only reads (A, AAAA and CNAME lookups); Nightdog never writes DNS.
 // shortcut: "needed" comes from the new target's address; hosts like Vercel name their own records in their dashboard, add those per host when asked.
 export async function moveDns(root: string, move: HostingMove, net: Pick<Net, "a" | "aaaa" | "cname">, domains: string[]): Promise<DnsRow[]> {
   const host = hostOf(move.to.url);

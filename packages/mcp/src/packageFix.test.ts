@@ -8,7 +8,7 @@ import { canApply } from "./taskPrompt.ts";
 import { readTasks } from "./tasks.ts";
 import type { Pkg } from "./verifyTask.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-pkgfix-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-pkgfix-"));
 Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
 
 it("only offers an update within the same line", () => {
@@ -40,9 +40,9 @@ it("raises only a plain range that stands once", () => {
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd }).toString().trim();
 function project(lock: string) {
-  const origin = realpathSync.native(mkdtempSync(join(tmpdir(), "rigora-pkgfix-origin-")));
+  const origin = realpathSync.native(mkdtempSync(join(tmpdir(), "nightdog-pkgfix-origin-")));
   git(origin, "init", "-q", "--bare", "-b", "main");
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "rigora-pkgfix-root-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "nightdog-pkgfix-root-")));
   git(root, "init", "-q", "-b", "main");
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { lint: "eslint", typecheck: "tsc", build: "next build" }, dependencies: { next: "^16.2.6" } }, null, 2));
   writeFileSync(join(root, "pnpm-lock.yaml"), lock);
@@ -76,9 +76,9 @@ it("updates the package on a branch from the base, checks it and opens a pull re
   await expect(startPackageFix(root, { name: "next", version: "16.2.6", fix: "16.2.9", keys: LEAKS }, { gh })).rejects.toThrow(/already works on next/);
   await done;
   const t = (await readTasks(root)).find((x) => x.id === task.id)!;
-  expect(t).toMatchObject({ state: "pr", own: true, branch: `rigora/${task.id}`, pr: "https://github.com/x/y/pull/9", issues: LEAKS, commit: git(root, "rev-parse", `origin/rigora/${task.id}`) });
-  expect(git(root, "show", `origin/rigora/${task.id}:package.json`)).toContain('"next": "^16.2.9"');
-  expect(git(root, "log", "-1", "--format=%s", `origin/rigora/${task.id}`)).toBe("Update next to 16.2.10");
+  expect(t).toMatchObject({ state: "pr", own: true, branch: `nightdog/${task.id}`, pr: "https://github.com/x/y/pull/9", issues: LEAKS, commit: git(root, "rev-parse", `origin/nightdog/${task.id}`) });
+  expect(git(root, "show", `origin/nightdog/${task.id}:package.json`)).toContain('"next": "^16.2.9"');
+  expect(git(root, "log", "-1", "--format=%s", `origin/nightdog/${task.id}`)).toBe("Update next to 16.2.10");
   expect(calls.find((c) => c[1] === "create")).toEqual(expect.arrayContaining(["--draft", "--base", "main"]));
   expect(calls.at(-1)).toEqual(["pr", "ready", "https://github.com/x/y/pull/9"]);
   expect(git(root, "worktree", "list")).not.toContain(task.id);
@@ -92,5 +92,5 @@ it("fails, and pushes nothing, when the old version stays in the lockfile", asyn
   await done;
   expect((await readTasks(root)).find((x) => x.id === task.id)).toMatchObject({ state: "failed", note: expect.stringMatching(/still has next 16.2.6/) });
   expect(calls).toEqual([]);
-  expect(git(root, "ls-remote", "origin", `rigora/${task.id}`)).toBe("");
+  expect(git(root, "ls-remote", "origin", `nightdog/${task.id}`)).toBe("");
 });

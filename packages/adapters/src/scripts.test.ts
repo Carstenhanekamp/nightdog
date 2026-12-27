@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { errorOf, failReason, runPackage, runScript } from "./scripts.ts";
 
 it("runs a real script, and a signal ends the script's children too", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-script-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-script-"));
   writeFileSync(join(root, "late.mjs"), `import { writeFileSync } from "node:fs"; console.log("bezig"); setTimeout(() => writeFileSync("late.txt", "x"), 4000);`);
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { ok: "node -e \"console.log('hoi')\"", late: "node late.mjs", "bad;rm": "x" } }));
   await expect(runScript(root, "bad;rm")).rejects.toThrow("Unknown script");
@@ -26,7 +26,7 @@ it("says so when the package manager is missing", async () => {
 
 // A process group is a Unix idea; on Windows taskkill /F ends the tree at once.
 it.skipIf(process.platform === "win32")("never hangs on a script that ignores the signal or leaves a process behind", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-hang-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-hang-"));
   writeFileSync(join(root, "deaf.mjs"), `process.on("SIGTERM", () => {}); setTimeout(() => {}, 60_000);`);
   writeFileSync(join(root, "left.mjs"), `import { spawn } from "node:child_process"; spawn(process.execPath, ["-e", "setTimeout(() => {}, 12_000)"], { detached: true, stdio: "inherit" }).unref(); console.log("klaar");`);
   // A server left in the background goes when the script is done, so it holds no port for the next one.

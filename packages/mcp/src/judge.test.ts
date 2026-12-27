@@ -7,14 +7,14 @@ import { formatJudged, judge, mainFolder } from "./judge.ts";
 import { addTask, readTasks, recordCheck, reportTask } from "./tasks.ts";
 import type { Pkg } from "./verifyTask.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-judge-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-judge-"));
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd }).toString().trim();
 const commit = (cwd: string, file: string, text = "x") => (writeFileSync(join(cwd, file), text), git(cwd, "add", "."), git(cwd, "commit", "-q", "-m", file));
 
 // A project on main with a lint script, and the agent's branch "fix" with one small commit.
 function project() {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "rigora-judge-root-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "nightdog-judge-root-")));
   git(root, "init", "-q", "-b", "main");
   commit(root, "package.json", JSON.stringify({ scripts: { lint: "eslint" } }));
   git(root, "switch", "-q", "-c", "fix");
@@ -31,11 +31,11 @@ it("checks a small branch and says what to do next", async () => {
   expect(j).toMatchObject({ branch: "fix", base: "main", open: [], checks: [{ name: "lint", ok: true }] });
   expect(j.stop).toBeUndefined();
   expect(ran).toContain("run lint");
-  expect(formatJudged(j)).toMatch(/^Rigora checked fix at \w{7}, compared with main: ready\.\n- lint passes\nOpen a draft pull request into main\.$/);
+  expect(formatJudged(j)).toMatch(/^Nightdog checked fix at \w{7}, compared with main: ready\.\n- lint passes\nOpen a draft pull request into main\.$/);
 });
 
 it("warns about documentation the branch made untrue, and stays ready", async () => {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "rigora-judge-root-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "nightdog-judge-root-")));
   git(root, "init", "-q", "-b", "main");
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { lint: "eslint" } }));
   writeFileSync(join(root, "AGENTS.md"), "Orders are in `orders.ts`, carts in `cart.ts`. [Older](gone.md)\n");
@@ -90,7 +90,7 @@ it("stops on a branch that copied its base instead of starting from it", async (
   commit(root, "real.txt");
   const j = await judge(root, noPull);
   expect(j.stop).toMatch(/^commit \w+ has exactly the files of a commit on main: it copies main/);
-  expect(formatJudged(j)).toMatch(/^Rigora stopped copy at \w{7}, compared with main: commit/);
+  expect(formatJudged(j)).toMatch(/^Nightdog stopped copy at \w{7}, compared with main: commit/);
 
   // An empty commit has its parent's files, and is no copy.
   git(root, "switch", "-q", "-c", "empty", "main");
@@ -101,24 +101,24 @@ it("stops on a branch that copied its base instead of starting from it", async (
 
 it("knows the project from a worktree, and shows the result on the task", async () => {
   const root = project();
-  const tree = join(realpathSync.native(mkdtempSync(join(tmpdir(), "rigora-judge-wt-"))), "w");
+  const tree = join(realpathSync.native(mkdtempSync(join(tmpdir(), "nightdog-judge-wt-"))), "w");
   git(root, "worktree", "add", "-q", "-b", "agent", tree, "main");
   commit(tree, "agent.txt");
   expect(await mainFolder(tree)).toBe(root);
 
   const { id } = await addTask(root, "Fix it", "Fix it.");
-  await reportTask(await mainFolder(tree), id, { start: true }, "agent"); // what rigora_task does from the worktree
+  await reportTask(await mainFolder(tree), id, { start: true }, "agent"); // what nightdog_task does from the worktree
   const j = await judge(tree, noPull);
   expect((await recordCheck(root, id, j)).commit).toBe(j.commit);
   expect(await recordCheck(root, id, { ...j, stop: "not committed: a.txt" })).toMatchObject({ state: "run", note: "not committed: a.txt" });
   expect((await readTasks(root))[0].commit).toBeUndefined(); // only a checked commit can be merged
 });
 
-it("leaves Rigora's own tasks alone, keeps a running task running, and never guesses the base", async () => {
+it("leaves Nightdog's own tasks alone, keeps a running task running, and never guesses the base", async () => {
   const root = project();
   const j = await judge(root, noPull);
   const own = await addTask(root, "Own", "Own.");
-  await expect(recordCheck(root, own.id, j)).rejects.toThrow(/checked by Rigora itself/); // still waiting
+  await expect(recordCheck(root, own.id, j)).rejects.toThrow(/checked by Nightdog itself/); // still waiting
 
   const { id } = await addTask(root, "Agent", "Agent.");
   await reportTask(root, id, { start: true, steps: ["fix"] }, "agent");
@@ -131,9 +131,9 @@ it("leaves Rigora's own tasks alone, keeps a running task running, and never gue
   expect((await judge(root, { pkg, gh: () => Promise.reject(offline) })).stop).toMatch(/^GitHub did not answer/);
 });
 
-// The checks themselves (plan 0048, now behind rigora_check): a project with lint, typecheck and build, and a branch with fix.txt.
+// The checks themselves (plan 0048, now behind nightdog_check): a project with lint, typecheck and build, and a branch with fix.txt.
 function full(at = "") {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "rigora-judge-full-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "nightdog-judge-full-")));
   git(root, "init", "-q", "-b", "main");
   mkdirSync(join(root, at), { recursive: true });
   commit(root, join(at, "package.json"), JSON.stringify({ scripts: { lint: "eslint", typecheck: "tsc", build: "next build", "test:e2e": "playwright test" } }));

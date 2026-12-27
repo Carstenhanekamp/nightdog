@@ -1,8 +1,8 @@
-import type { ClaudeTask } from "@rigora/protocol";
+import type { ClaudeTask } from "@nightdog/protocol";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { detectProblems } from "./detect.ts";
-import { cacheDir } from "@rigora/index";
+import { cacheDir } from "@nightdog/index";
 import { createHash } from "node:crypto";
 import { readTasks, settleTask } from "./tasks.ts";
 import { git } from "./verifyTask.ts";

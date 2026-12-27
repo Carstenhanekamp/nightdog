@@ -6,10 +6,10 @@ import { expect, it } from "vitest";
 import { syncPulls } from "./mergedTasks.ts";
 import { addTask, readTasks, reportTask, stopTask } from "./tasks.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-merged-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-merged-"));
 
 it("ends a task when its pull request is merged or closed, and says when the folder misses the merge", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-merged-root-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-merged-root-"));
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: root }).toString().trim();
   const commit = (name: string) => (writeFileSync(join(root, name), name), git("add", "-A"), git("commit", "-qm", name), git("rev-parse", "HEAD"));
   git("init", "-qb", "main");
@@ -21,7 +21,7 @@ it("ends a task when its pull request is merged or closed, and says when the fol
 
   const add = async (pr: string, own = false) => {
     const t = await addTask(root, "x", "x", ["i"]);
-    await reportTask(root, t.id, { start: true, own, ...(own ? { branch: `rigora/${t.id}` } : {}) });
+    await reportTask(root, t.id, { start: true, own, ...(own ? { branch: `nightdog/${t.id}` } : {}) });
     return (await reportTask(root, t.id, { done: true, pr })).task;
   };
   const merged = await add("https://github.com/x/y/pull/7");

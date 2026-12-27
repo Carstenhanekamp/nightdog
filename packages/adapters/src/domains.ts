@@ -1,4 +1,4 @@
-import type { CheckState, DomainCheck } from "@rigora/protocol";
+import type { CheckState, DomainCheck } from "@nightdog/protocol";
 import { Resolver } from "node:dns/promises";
 import { connect } from "node:tls";
 

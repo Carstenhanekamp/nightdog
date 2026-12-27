@@ -1,7 +1,7 @@
-import { dateInput, fromDateInput } from "@rigora/mcp/content-fields";
-import { promptData } from "@rigora/mcp/task-prompt";
-import type { ContentDoc, ContentFile, ContentFileField, ContentFiles as Files, Field, Project } from "@rigora/protocol";
-import { Badge, Button, Dialog, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
+import { dateInput, fromDateInput } from "@nightdog/mcp/content-fields";
+import { promptData } from "@nightdog/mcp/task-prompt";
+import type { ContentDoc, ContentFile, ContentFileField, ContentFiles as Files, Field, Project } from "@nightdog/protocol";
+import { Badge, Button, Dialog, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@nightdog/ui";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { input } from "./ContentFields.tsx";
 import { fileText } from "./fileText.ts";

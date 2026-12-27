@@ -4,13 +4,13 @@ A recipe adds a common piece to a Next.js (+ Payload) project. You find them on 
 
 ## Recipes of the project
 
-Put a recipe in `.rigora/recipes/<id>.json` of the project, in the format below. Anyone who can push to the repository can add or change one, so (decision 0067):
+Put a recipe in `.nightdog/recipes/<id>.json` of the project, in the format below. Anyone who can push to the repository can add or change one, so (decision 0067):
 
 - `exec` and `scripts` are not allowed: a project recipe only creates files, adds lines and installs packages. A file with either is refused.
 - It may not write files through which tools run code: `package.json`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.*`, `.yarnrc*`, `.yarn/`, `bunfig.toml`, `.husky/`, `lefthook.yml`, `.vscode/`, `.idea/`, `.devcontainer/`, `.claude/`, `.cursor/`, `.mcp.json`, `.github/`, `.gitlab-ci.yml` (in any folder).
-- The *Install* window says that the recipe comes from the project, not from Rigora, and shows hidden characters such as text-direction marks as `⟨U+202E⟩`. It lists every package as `name@latest`, whose install scripts run.
-- The same path rules as for Rigora's recipes, checked when the file is read and again when it is applied. A recipe file that is a link to outside the project is refused.
-- A recipe with the id or name of one of Rigora's recipes is refused: Rigora's wins. Two files with the same id: the second is refused.
+- The *Install* window says that the recipe comes from the project, not from Nightdog, and shows hidden characters such as text-direction marks as `⟨U+202E⟩`. It lists every package as `name@latest`, whose install scripts run.
+- The same path rules as for Nightdog's recipes, checked when the file is read and again when it is applied. A recipe file that is a link to outside the project is refused.
+- A recipe with the id or name of one of Nightdog's recipes is refused: Nightdog's wins. Two files with the same id: the second is refused.
 - A file that is not valid JSON or not a valid recipe is refused with the field that is wrong, and so is one whose path is only wrong once the placeholders are filled in.
 
 ## What installing does and does not do
@@ -24,7 +24,7 @@ Put a recipe in `.rigora/recipes/<id>.json` of the project, in the format below.
 - Never writes through a linked folder that points outside the project, and keeps the line endings (LF or CRLF) of the files it changes.
 - Does not commit, does not touch DNS or hosting, and does not edit your existing code. Where a recipe needs that (for example `<RybbitScript />` in the root layout), it is a step to do by hand.
 
-## Rigora's recipes
+## Nightdog's recipes
 
 | Recipe | Installed when | Adds |
 |---|---|---|
@@ -38,7 +38,7 @@ Put a recipe in `.rigora/recipes/<id>.json` of the project, in the format below.
 
 ## Recipe format
 
-One JSON file per recipe in `recipes/` of the Rigora repository (decision 0023). All fields except `id`, `name` and `category` are optional.
+One JSON file per recipe in `recipes/` of the Nightdog repository (decision 0023). All fields except `id`, `name` and `category` are optional.
 
 ```json
 {
@@ -67,7 +67,7 @@ A new recipe is also imported in `packages/mcp/src/packages.ts`, so it is bundle
 
 ## MCP
 
-`rigora_packages`: one line per recipe (installed or available) with a summary first; project recipes are marked `project`, refused project files get a `refused` line with the reason. With `id`, the list of changes. It does not install: that stays a click in the app.
+`nightdog_packages`: one line per recipe (installed or available) with a summary first; project recipes are marked `project`, refused project files get a `refused` line with the reason. With `id`, the list of changes. It does not install: that stays a click in the app.
 
 ## Not yet
 

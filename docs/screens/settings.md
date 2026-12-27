@@ -4,13 +4,13 @@ Opened with the gear on the account card at the bottom of the sidebar, or with â
 
 - **General**: *Projects folder* is the folder *Open project* starts in. *Open last project at start* (on by default) reopens the last project when the app starts.
 - **Appearance**: *Theme* Light, Dark or System (follows the OS, also while the app runs). *Reduce motion* follows the OS setting until you flip it; when on, animations and transitions are turned off.
-- **AI tools**: Rigora starts no AI that writes code; your own agent does the work through Rigora's MCP server (plan 0070, see [Tasks](../tasks.md)). *Default profile* is the MCP profile (Design, Build, Ship) for a project that has none yet. When you click *Connect* for an AI tool on *MCP and AI tools* and the project has no profile yet, Rigora writes the default to the project's `.rigora/config.json`. Opening a project writes nothing; a project with its own profile is never changed. Connecting Claude Code, Codex and Cursor happens per project on *MCP and AI tools*; the button goes there.
-- **Connections** holds your own API keys for the services Rigora can use. Rigora has no keys of its own and runs no service in between: requests go from your computer straight to the service, on your own account. *Monthly limit* is the most AI test requests per calendar month on this computer (200 by default), with how many are used.
+- **AI tools**: Nightdog starts no AI that writes code; your own agent does the work through Nightdog's MCP server (plan 0070, see [Tasks](../tasks.md)). *Default profile* is the MCP profile (Design, Build, Ship) for a project that has none yet. When you click *Connect* for an AI tool on *MCP and AI tools* and the project has no profile yet, Nightdog writes the default to the project's `.nightdog/config.json`. Opening a project writes nothing; a project with its own profile is never changed. Connecting Claude Code, Codex and Cursor happens per project on *MCP and AI tools*; the button goes there.
+- **Connections** holds your own API keys for the services Nightdog can use. Nightdog has no keys of its own and runs no service in between: requests go from your computer straight to the service, on your own account. *Monthly limit* is the most AI test requests per calendar month on this computer (200 by default), with how many are used.
 - **Notifications** chooses what the computer tells you about; see [Notifications](#notifications) below.
 - **Keyboard shortcuts** lists the shortcuts below.
 - **About** shows the app version, the licence (AGPL-3.0), the source code on GitHub and *Open an issue*, which opens a new issue there in your browser.
 
-General, Appearance and AI tools are stored per computer in the app's own storage (`rigora.settings`), not in a project. Not here yet: Account and Server and team (not in this repository), Updates and open at login (no updater or autostart yet), Language (English only), Density, and a maximum number of MCP tools (the server only advises one). On macOS Rigora keeps running when you close the window, with an item in the menu bar: see [Overview](overview.md#menu-bar-macos).
+General, Appearance and AI tools are stored per computer in the app's own storage (`nightdog.settings`), not in a project. Not here yet: Account and Server and team (not in this repository), Updates and open at login (no updater or autostart yet), Language (English only), Density, and a maximum number of MCP tools (the server only advises one). On macOS Nightdog keeps running when you close the window, with an item in the menu bar: see [Overview](overview.md#menu-bar-macos).
 
 ## Shortcuts
 
@@ -29,7 +29,7 @@ In the search, arrows move through the results, Enter opens one; Escape clears t
 
 ## Where the keys live
 
-Per computer, not per project: in the OS keychain (macOS Keychain, Windows Credential Manager, Secret Service on Linux) under the service `rigora`, never in a file, `.rigora/config.json` or the local database. A stored key is never shown again; *Change* asks for a new one.
+Per computer, not per project: in the OS keychain (macOS Keychain, Windows Credential Manager, Secret Service on Linux) under the service `nightdog`, never in a file, `.nightdog/config.json` or the local database. A stored key is never shown again; *Change* asks for a new one.
 
 | Service | Used for | Keychain name | Costs |
 |---|---|---|---|
@@ -63,22 +63,22 @@ Per computer, not per project: in the OS keychain (macOS Keychain, Windows Crede
 
 ## MCP
 
-There is no MCP tool for keys: they are set only by you, in the app. `rigora mcp` reads them itself (on macOS with `security`, on Linux with `secret-tool`; on Windows it cannot and works without them). `rigora_findability` with `fresh` uses the PageSpeed key when set.
+There is no MCP tool for keys: they are set only by you, in the app. `nightdog mcp` reads them itself (on macOS with `security`, on Linux with `secret-tool`; on Windows it cannot and works without them). `nightdog_findability` with `fresh` uses the PageSpeed key when set.
 
 ## Notifications
 
-Notifications of the operating system (macOS Notification Center, Windows, the Linux desktop), shown while Rigora is open. They are worked out on this computer and nothing is sent anywhere. E-mail is not in this app.
+Notifications of the operating system (macOS Notification Center, Windows, the Linux desktop), shown while Nightdog is open. They are worked out on this computer and nothing is sent anywhere. E-mail is not in this app.
 
 *Notify me when*:
 
-| Switch | When | How Rigora notices |
+| Switch | When | How Nightdog notices |
 |---|---|---|
 | A build fails | the CI of a branch turns *failed* (a new failing head, or it passed before) | while a project is open, GitHub through `gh` every 5 minutes; the first look after opening is the baseline, so old failures are not repeated |
 | A task is done or needs you | a task your agent works on comes to *Ready for review*, *Done*, *Your turn* or *Failed* | while the app shows the project, from the list it reads every few seconds |
 | There is a high-severity security issue | a scan finds a new finding of severity high or critical that is not ignored | compared with the findings before the scan |
 | A domain or certificate is about to expire | the Domains warning: registration within 30 days, certificate within 14 (most certificates renew themselves at 30) | the cached check, read hourly and refreshed once a day; each expiry date is told once |
 
-*Where*: **Computer notifications** is off until you switch it on; on macOS and Windows the system decides per app whether they show: if nothing arrives, allow Rigora under notifications in the system settings. On Linux a notification service must run. The build and domain checks only run while their switch and this one are on.
+*Where*: **Computer notifications** is off until you switch it on; on macOS and Windows the system decides per app whether they show: if nothing arrives, allow Nightdog under notifications in the system settings. On Linux a notification service must run. The build and domain checks only run while their switch and this one are on.
 
 The switches are kept per computer (in the app's local storage). *Notify me of problems* on Domains is the same domain switch.
 

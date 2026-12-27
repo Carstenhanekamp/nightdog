@@ -25,7 +25,7 @@ describe("readProject", () => {
   });
 
   it("uses the folder name and skips generated folders", async () => {
-    tmp = await mkdtemp(join(tmpdir(), "rigora-"));
+    tmp = await mkdtemp(join(tmpdir(), "nightdog-"));
     await writeFile(join(tmp, "index.html"), "<h1>hi</h1>");
     for (const dir of ["node_modules/x", ".git", ".next"]) {
       await mkdir(join(tmp, dir), { recursive: true });
@@ -38,7 +38,7 @@ describe("readProject", () => {
   });
 
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("skips subfolders it may not read", async () => {
-    tmp = await mkdtemp(join(tmpdir(), "rigora-"));
+    tmp = await mkdtemp(join(tmpdir(), "nightdog-"));
     await writeFile(join(tmp, "a.txt"), "");
     await mkdir(join(tmp, "locked"));
     await writeFile(join(tmp, "locked", "b.txt"), "");
@@ -59,7 +59,7 @@ describe("findApps", () => {
   let tmp: string;
   afterEach(() => rm(tmp, { recursive: true, force: true }));
   const make = async (files: Record<string, unknown>) => {
-    tmp = await mkdtemp(join(tmpdir(), "rigora-apps-"));
+    tmp = await mkdtemp(join(tmpdir(), "nightdog-apps-"));
     for (const [file, body] of Object.entries(files)) {
       await mkdir(dirname(join(tmp, file)), { recursive: true });
       await writeFile(join(tmp, file), typeof body === "string" ? body : JSON.stringify(body));

@@ -1,4 +1,4 @@
-import type { Issue, TaskCheck, TaskProblem } from "@rigora/protocol";
+import type { Issue, TaskCheck, TaskProblem } from "@nightdog/protocol";
 import type { Explained } from "../issueText.ts";
 
 export const KEY_MAX = 600; // characters of an issue key: a deep path fits, and eight of them fit in one message
@@ -27,7 +27,7 @@ export interface PanelTask {
   rows: PanelRow[];
   note?: string;
   pr?: string;
-  checks?: TaskCheck[]; // only when Rigora looked at the work
+  checks?: TaskCheck[]; // only when Nightdog looked at the work
   checking?: boolean;
   deploy?: string[];
   fresh?: number; // commits after that check
@@ -46,7 +46,7 @@ export function panelOf(r: { isError?: boolean; structuredContent?: unknown; con
 }
 export interface IssuePanel {
   path: string;
-  at: number; // ms, when Rigora began to read
+  at: number; // ms, when Nightdog began to read
   list: boolean; // whether issues and checks were read this time
   folder?: string; // set when this folder is no project
   issues: PanelIssue[];

@@ -1,4 +1,4 @@
-import type { CheckRow, ClaudeTask, Issue, TaskIssue } from "@rigora/protocol";
+import type { CheckRow, ClaudeTask, Issue, TaskIssue } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -37,7 +37,7 @@ async function read(cwd: string, a: PanelAsk, readList: ReadList): Promise<Issue
   const home = await mainFolder(path).catch(() => path); // tasks and scans belong to the project, also from a worktree
   if (a.stop && a.task) {
     const task = (await readTasks(home)).find((t) => t.id === a.task);
-    if (task && isOurs(task)) throw new Error("Rigora started this task: stop it in the app");
+    if (task && isOurs(task)) throw new Error("Nightdog started this task: stop it in the app");
     await stopTask(home, a.task, true);
   }
   if (a.scan) scan(home);

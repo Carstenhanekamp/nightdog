@@ -1,6 +1,6 @@
-import { blockOf, cellText, dateInput, editable, fieldLabel, fromDateInput, gallery, humanize, UPLOAD_MAX } from "@rigora/mcp/content-fields";
-import type { BlockType, BlogChoice, BlogMedia, BlogRef, Field } from "@rigora/protocol";
-import { Button, ErrorLine, MenuButton, PanelSkeleton, Switch } from "@rigora/ui";
+import { blockOf, cellText, dateInput, editable, fieldLabel, fromDateInput, gallery, humanize, UPLOAD_MAX } from "@nightdog/mcp/content-fields";
+import type { BlockType, BlogChoice, BlogMedia, BlogRef, Field } from "@nightdog/protocol";
+import { Button, ErrorLine, MenuButton, PanelSkeleton, Switch } from "@nightdog/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RichText } from "./RichText.tsx";
 import { call } from "./sidecar.ts";

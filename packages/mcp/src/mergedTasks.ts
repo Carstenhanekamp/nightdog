@@ -1,9 +1,9 @@
-import { fetchRemote, ghRun, type Run } from "@rigora/adapters";
+import { fetchRemote, ghRun, type Run } from "@nightdog/adapters";
 import { branchOf, isOurs, oneLine } from "./taskPrompt.ts";
 import { readTasks, settleTask } from "./tasks.ts";
 import { git, LEFT_OUT, leftOut } from "./verifyTask.ts";
 
-// Plan 0050: the user merges or closes a pull request on GitHub, so Rigora has to ask. Gives the ids that ended.
+// Plan 0050: the user merges or closes a pull request on GitHub, so Nightdog has to ask. Gives the ids that ended.
 // Never touches the user's folder: only `git fetch`, so the next task starts from the new main.
 // scan: runs once a merge is in the folder; until it is done the task stays `behind`, so solved issues are not offered again.
 export async function syncPulls(root: string, scan: () => Promise<unknown> = async () => {}, gh: Run = ghRun, fetch = fetchRemote): Promise<string[]> {
@@ -19,7 +19,7 @@ export async function syncPulls(root: string, scan: () => Promise<unknown> = asy
     if (pr?.state === "CLOSED" && (await settleTask(root, t.id, t.state, { state: "stopped" }))) ended.push(t.id);
     const commit = String(pr?.mergeCommit?.oid ?? "");
     if (pr?.state === "OPEN" && t.state === "pr" && t.commit) {
-      // Commits that came after Rigora's check: the pull request is no longer what was checked.
+      // Commits that came after Nightdog's check: the pull request is no longer what was checked.
       const fresh = pr.headRefOid && pr.headRefOid !== t.commit ? newSince(t.commit, pr.commits) : undefined;
       if (fresh !== t.fresh) await settleTask(root, t.id, "pr", { fresh });
     }

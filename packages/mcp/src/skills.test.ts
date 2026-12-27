@@ -95,7 +95,7 @@ it("keeps multi-line frontmatter, paragraphs and code blocks intact", () => {
 });
 
 it("saves changed steps and the order, refuses a file changed outside the app, and keeps off steps out of AGENTS.md", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-skills-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-skills-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { typecheck: "tsc", test: "vitest" } }));
   writeFileSync(join(root, "pnpm-lock.yaml"), "");
   expect((await readSteps(root)).steps).toEqual([]);
@@ -141,7 +141,7 @@ it("picks the template from the index and only uses the project's own scripts", 
   expect(kindOf({ framework: "nextjs", payload: false })).toBe("frontend");
   expect(kindOf({ framework: "unknown", payload: false })).toBe("api");
 
-  const root = mkdtempSync(join(tmpdir(), "rigora-templates-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-templates-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { lint: "eslint", typecheck: "tsc", build: "next build", "generate:types": "payload generate:types", e2e: "playwright test" } }));
   const cat = await checkCatalog(root);
   const ids = (kind: Parameters<typeof templateSteps>[1]) => templateSteps(cat, kind).map((s) => s.checks.filter((c) => c.startsWith("script:")));

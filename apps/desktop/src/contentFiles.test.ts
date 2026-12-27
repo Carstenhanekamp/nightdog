@@ -13,5 +13,5 @@ it("turns what the form gives back into the file's own kind of value", () => {
 it("sends the agent to the open pull request, else to a new one", () => {
   const file = { path: "content/blog/a.mdx", from: "base" as const, branch: "main" };
   expect(writePrompt("shop", file)).toContain("Make a pull request.");
-  expect(writePrompt("shop", { ...file, from: "pull", branch: "rigora/content-a-1", pull: { number: 7, url: "" } })).toContain('branch "rigora/content-a-1" of pull request 7: commit there');
+  expect(writePrompt("shop", { ...file, from: "pull", branch: "nightdog/content-a-1", pull: { number: 7, url: "" } })).toContain('branch "nightdog/content-a-1" of pull request 7: commit there');
 });

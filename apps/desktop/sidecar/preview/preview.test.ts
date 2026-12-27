@@ -1,5 +1,5 @@
-import { buildComponents, buildStructure, parseFile, readPreviews } from "@rigora/index";
-import type { ComponentInfo } from "@rigora/protocol";
+import { buildComponents, buildStructure, parseFile, readPreviews } from "@nightdog/index";
+import type { ComponentInfo } from "@nightdog/protocol";
 import { build } from "esbuild";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -9,13 +9,13 @@ import { expect, it, vi } from "vitest";
 import { buildPreview, clean, clearPreviews, shims, withBinary, withTailwind } from "./index.ts";
 import { namedImports, shimFor } from "./shims.ts";
 
-process.env.RIGORA_CACHE_DIR = mkdtempSync(join(tmpdir(), "rigora-preview-cache-"));
+process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-preview-cache-"));
 // The test projects have no React of their own; it comes from the desktop app, so this checkout is allowed too.
 const nodePaths = [join(import.meta.dirname, "..", "..", "node_modules")];
 const repo = realpathSync(join(import.meta.dirname, "..", "..", "..", ".."));
 
 function project(files: Record<string, string>) {
-  const root = mkdtempSync(join(tmpdir(), "rigora-preview-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-preview-"));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -88,7 +88,7 @@ it("bundles a component with its CSS, Tailwind, page classes and the Next.js sta
 });
 
 it("refuses files outside the project: absolute, relative and through a symlink", async () => {
-  const outside = mkdtempSync(join(tmpdir(), "rigora-outside-"));
+  const outside = mkdtempSync(join(tmpdir(), "nightdog-outside-"));
   writeFileSync(join(outside, "creds.json"), '{ "token": "s3cret-value" }');
   const { root, preview } = project({
     "components/Abs.tsx": `import c from ${JSON.stringify(join(outside, "creds.json"))};\nexport function Abs() { return <p>{c.token}</p>; }`,
@@ -104,7 +104,7 @@ it("refuses files outside the project: absolute, relative and through a symlink"
 });
 
 it("never runs Tailwind plugins, Tailwind config or PostCSS config, and still compiles the utilities", async () => {
-  const marker = join(mkdtempSync(join(tmpdir(), "rigora-marker-")), "ran");
+  const marker = join(mkdtempSync(join(tmpdir(), "nightdog-marker-")), "ran");
   const probe = `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "yes"); module.exports = {};`;
   const { preview } = project({
     "postcss.config.js": probe,
@@ -154,7 +154,7 @@ it("uses an installed npm package over the Node stand-in for a bare builtin name
 });
 
 it("renders the stand-ins for next/link, next/image, next/font and next/navigation", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-shims-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-shims-"));
   writeFileSync(
     join(root, "entry.jsx"),
     `import { renderToStaticMarkup } from "react-dom/server.browser";
@@ -188,8 +188,8 @@ it("knows which names a file imports from a module, and cleans error text", () =
 });
 
 it("does not leave its own esbuild behind for the commands of a project", async () => {
-  const seen = await withBinary("/rigora-esbuild", async () => process.env.ESBUILD_BINARY_PATH);
-  expect([seen, process.env.ESBUILD_BINARY_PATH]).toEqual(["/rigora-esbuild", undefined]);
-  await withBinary("/rigora-esbuild", () => Promise.reject(new Error("x"))).catch(() => {});
+  const seen = await withBinary("/nightdog-esbuild", async () => process.env.ESBUILD_BINARY_PATH);
+  expect([seen, process.env.ESBUILD_BINARY_PATH]).toEqual(["/nightdog-esbuild", undefined]);
+  await withBinary("/nightdog-esbuild", () => Promise.reject(new Error("x"))).catch(() => {});
   expect(process.env.ESBUILD_BINARY_PATH).toBeUndefined();
 });

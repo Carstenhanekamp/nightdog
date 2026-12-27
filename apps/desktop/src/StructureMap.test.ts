@@ -1,4 +1,4 @@
-import type { MapSection, PathEdge, Structure, StructureMap } from "@rigora/protocol";
+import type { MapSection, PathEdge, Structure, StructureMap } from "@nightdog/protocol";
 import { describe, expect, it } from "vitest";
 import { kindOf, laneY, mapLight, mapLines, mapPrompt, reachedBy } from "./StructureMap.tsx";
 
@@ -112,7 +112,7 @@ describe("a line across the API routes column", () => {
 });
 
 describe("copy prompt on the map", () => {
-  it("has one line per section, in the words of rigora_get_structure", () => {
+  it("has one line per section, in the words of nightdog_get_structure", () => {
     expect(mapLines(map)).toEqual(["/ (1 page) · no data", "/products (3 pages) · API routes: /api/products · collections: products", "/blog (1 page) · collections: posts"]);
   });
 
@@ -122,7 +122,7 @@ describe("copy prompt on the map", () => {
       "/ (1 page) · no data",
       "/products (3 pages) · API routes: /api/products · collections: products",
       "/blog (1 page) · collections: posts",
-      "Use rigora_get_structure for the rest of the structure. What I want to change:",
+      "Use nightdog_get_structure for the rest of the structure. What I want to change:",
     ]);
     expect(mapPrompt("shop", map, structure, "sec:/blog")).toContain("Section /blog in shop.\n/blog (1 page) · collections: posts\nPages:\n/blog/[slug]");
     expect(mapPrompt("shop", map, structure, "col:posts")).toContain("Payload collection posts in shop (collections/Posts.ts).\nReached by:\n/blog (1 page)");

@@ -29,7 +29,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![editor::open_in_editor, editor::open_url, editor::open_claude, menu::menu_state, secret::secret_get, secret::secret_set, secret::secret_delete, tray::tray_state, tray::tray_snapshot, tray::tray_hide, tray::tray_open, tray::tray_size])
         .build(tauri::generate_context!())
-        .expect("error while running Rigora")
+        .expect("error while running Nightdog")
         .run(|_app, _event| {
             // A click on the Dock icon shows the hidden window again.
             #[cfg(target_os = "macos")]

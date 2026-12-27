@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { busyPort, candidatePorts, devScript, frameBlocked, pagePath, pathsIn, projectProbe, routePattern, stopMessage, urlInOutput } from "./devserver.ts";
 
 const project = (files: Record<string, string>) => {
-  const dir = mkdtempSync(join(tmpdir(), "rigora-dev-"));
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-dev-"));
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(join(dir, name, ".."), { recursive: true });
     writeFileSync(join(dir, name), text);

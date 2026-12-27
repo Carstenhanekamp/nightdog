@@ -1,5 +1,5 @@
-import { toMarkdown, type Http } from "@rigora/adapters";
-import type { Collection } from "@rigora/protocol";
+import { toMarkdown, type Http } from "@nightdog/adapters";
+import type { Collection } from "@nightdog/protocol";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +27,7 @@ const collections: Collection[] = [{ slug: "users", file: "collections/Users.ts"
 const secret = { email: "jij@example.com", password: "goed" };
 
 function setup(more: object = {}) {
-  const root = mkdtempSync(join(tmpdir(), "rigora-content-blog-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-content-blog-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev -p 3005" } }));
   const writes: { method: string; url: string; body: any }[] = [];
   let post: any = { ...fixture("post.json"), _status: "published", tags: ["portaal"], topics: ["oud"], ...more };
@@ -76,7 +76,7 @@ it("saves the SEO plugin's description, though the collection file has no such f
   const { root, http, save, writes } = setup({ meta: { title: "SEO-titel", description: "Oud", image: 5 } });
   const doc = await readRecord(root, collections, "local", { collection: "posts", id: "12" }, secret, http);
   expect(doc.meta).toEqual({ description: "Oud" }); // nothing else the index does not know leaves the sidecar
-  expect(formatDoc({ ...posts, label: "Posts", singular: "Post", title: "title", columns: [] }, doc)).not.toContain("meta"); // rigora_content answers as before
+  expect(formatDoc({ ...posts, label: "Posts", singular: "Post", title: "title", columns: [] }, doc)).not.toContain("meta"); // nightdog_content answers as before
   await save({ meta: { description: "Nieuw", image: 9 } }, { asDraft: true });
   expect(writes[0].body.meta).toEqual({ title: "SEO-titel", description: "Nieuw", image: 5 });
   // A post without meta: no such field, so nothing to save there.
@@ -95,7 +95,7 @@ it("edits tags and a select with several values, and never blocks a save on an o
   expect(() => cleanValue(tags, ["x".repeat(101)])).toThrow("not a valid value");
 });
 
-it("still keeps fields with several values away from rigora_content_draft", async () => {
+it("still keeps fields with several values away from nightdog_content_draft", async () => {
   const { root, http, now, writes } = setup();
   expect(await contentDraftAnswer(root, collections, { collection: "posts", id: "12", base: now().updatedAt, values: { tags: ["x"] } }, secret, http)).toContain("tags: only text");
   expect(writes).toEqual([]);

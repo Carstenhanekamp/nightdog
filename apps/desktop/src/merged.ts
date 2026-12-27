@@ -1,7 +1,7 @@
-import type { CheckRow, ClaudeTask, Issue, TaskProblem } from "@rigora/protocol";
-import { checkOf, isIssueKey, keysOf, stemOf } from "@rigora/mcp/task-prompt";
+import type { CheckRow, ClaudeTask, Issue, TaskProblem } from "@nightdog/protocol";
+import { checkOf, isIssueKey, keysOf, stemOf } from "@nightdog/mcp/task-prompt";
 
-// What became of a merged task's problems (plan 0068). "gone" and "open" only when Rigora looked after the merge; anything else is
+// What became of a merged task's problems (plan 0068). "gone" and "open" only when Nightdog looked after the merge; anything else is
 // "later", so the tab never says solved on a guess.
 export function outcomeOf(task: ClaudeTask, issues: Issue[], checks: CheckRow[]): { gone: number; open: string[]; later: number } {
   const known = new Map(issues.flatMap((i) => keysOf(i).map((k) => [stemOf(k), i] as const)));

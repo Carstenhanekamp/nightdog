@@ -19,9 +19,9 @@ const open = async (cwd?: string, active?: Set<string>) => {
 it("lists every command, and only names tools that exist", async () => {
   const { client, say } = await open();
   expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual(COMMANDS.map((c) => c.name));
-  const known = new Set([...TOOLS.map((t) => t.name), "rigora_show_issues"]); // the last one only for clients with views
-  for (const c of COMMANDS) for (const t of [...c.tools, ...(c.text.match(/rigora_\w+/g) ?? [])]) expect(known, `${c.name}: ${t}`).toContain(t);
-  expect(await say("fix")).toMatch(/what I typed after this command[^]*Commit, then call rigora_check/);
+  const known = new Set([...TOOLS.map((t) => t.name), "nightdog_show_issues"]); // the last one only for clients with views
+  for (const c of COMMANDS) for (const t of [...c.tools, ...(c.text.match(/nightdog_\w+/g) ?? [])]) expect(known, `${c.name}: ${t}`).toContain(t);
+  expect(await say("fix")).toMatch(/what I typed after this command[^]*Commit, then call nightdog_check/);
 });
 
 it("says which tool to turn on when the profile has it off", async () => {
@@ -33,12 +33,12 @@ it("says which tool to turn on when the profile has it off", async () => {
       expect(await say(c.name), `${profile}: ${c.name}`).toContain(off.length ? `needs ${off.join(" and ")}` : c.text);
     }
   }
-  // no rigora_check: the way of working must not ask for it
-  expect(await (await open(undefined, new Set(["rigora_blog"]))).say("blog")).not.toContain("rigora_check");
+  // no nightdog_check: the way of working must not ask for it
+  expect(await (await open(undefined, new Set(["nightdog_blog"]))).say("blog")).not.toContain("nightdog_check");
 });
 
 it("gives the workflow template of the project, without the steps that are there", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rigora-cmd-"));
+  const root = mkdtempSync(join(tmpdir(), "nightdog-cmd-"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "shop", scripts: { lint: "eslint", test: "vitest", build: "next build" }, dependencies: { next: "16.0.0" } }));
   mkdirSync(join(root, ".claude", "skills", "bouwen"), { recursive: true }); // the Dutch name of Build
   writeFileSync(join(root, ".claude", "skills", "bouwen", "SKILL.md"), "---\nname: bouwen\ndescription: x\n---\n\n# Bouwen\n");

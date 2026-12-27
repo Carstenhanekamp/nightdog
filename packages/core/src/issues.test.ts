@@ -1,4 +1,4 @@
-import type { ComponentInfo, Finding, GitOverview } from "@rigora/protocol";
+import type { ComponentInfo, Finding, GitOverview } from "@nightdog/protocol";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,10 +42,10 @@ describe("issues", () => {
 
   it("lists decisions that still miss their reason", () => {
     const item = (id: string, title: string, kind: "decision" | "plan" = "decision") => ({ id, kind, title, path: id, load: "request" as const, size: 1, date: 5 });
-    const items = [item(".rigora/memory/0004-rybbit.md", "0004 Rybbit voor bezoekers"), item(".rigora/memory/0005-done.md", "0005: Done"), item(".rigora/plans/0001-x.md", "Plan 0001: X", "plan")];
+    const items = [item(".nightdog/memory/0004-rybbit.md", "0004 Rybbit voor bezoekers"), item(".nightdog/memory/0005-done.md", "0005: Done"), item(".nightdog/plans/0001-x.md", "Plan 0001: X", "plan")];
     const texts = new Map(items.map((i) => [i.id, i.id.includes("done") ? "## Choice\nPayload" : "## Choice\n[NOG INVULLEN]"]));
     expect(buildIssues(undefined, null, [], [], [], { items, texts })).toEqual([
-      { key: "memory:unfilled:.rigora/memory/0004-rybbit.md", source: "memory", severity: "warning", title: "Decision without a reason: Rybbit voor bezoekers", place: { file: ".rigora/memory/0004-rybbit.md" }, area: "memory", at: 5 },
+      { key: "memory:unfilled:.nightdog/memory/0004-rybbit.md", source: "memory", severity: "warning", title: "Decision without a reason: Rybbit voor bezoekers", place: { file: ".nightdog/memory/0004-rybbit.md" }, area: "memory", at: 5 },
     ]);
   });
 
@@ -58,7 +58,7 @@ describe("issues", () => {
       ["tar 7.5.1 · 2 vulnerabilities", "warning", undefined, 2], // one leak has no fix
       ["tar 6.0.0 · 1 vulnerability", "warning", "6.1.0", 1], // a saved scan from before plan 0064 has a Dutch sentence
     ]);
-    const root = mkdtempSync(join(tmpdir(), "rigora-issues-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-issues-"));
     await setIgnored(root, ["scanner:osv:a:@p/db@3.9.0", "scanner:osv:b:@p/db@3.9.0"], true);
     const split = groupPackages(withIgnored(all, await readIgnored(root))).filter((r) => r.package!.name === "@p/db");
     expect(split.map((r) => [r.ignored, r.leaks!.length])).toEqual([[true, 2], [false, 1]]); // a leak that was not ignored still shows
@@ -76,7 +76,7 @@ describe("issues", () => {
   });
 
   it("keeps ignores in the repo and survives a broken file", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rigora-issues-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-issues-"));
     expect(await readIgnored(root)).toEqual([]);
     await setIgnored(root, "git:ci-failed:x:b", true, "known");
     await setIgnored(root, "git:ci-failed:x:b", true, "known"); // twice stays once
@@ -86,21 +86,21 @@ describe("issues", () => {
     const next = withIgnored(buildIssues([], { ...git, branches: [{ ...git.branches[1], name: "x", head: "c" }] }), await readIgnored(root));
     expect(next[0].ignored).toBeFalsy(); // the next failed build is not hidden
     await setIgnored(root, "git:ci-failed:x:b", false);
-    expect(JSON.parse(readFileSync(join(root, ".rigora", "ignored.json"), "utf8"))).toEqual([]);
+    expect(JSON.parse(readFileSync(join(root, ".nightdog", "ignored.json"), "utf8"))).toEqual([]);
   });
 
   it("keeps every ignore when clicks overlap, and leaves a broken file alone", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rigora-issues-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-issues-"));
     await Promise.all(["a", "b", "c"].map((k) => setIgnored(root, k, true)));
     expect((await readIgnored(root)).map((x) => x.key).sort()).toEqual(["a", "b", "c"]);
-    expect(readdirSync(join(root, ".rigora"))).toEqual(["ignored.json"]); // no temp files left
+    expect(readdirSync(join(root, ".nightdog"))).toEqual(["ignored.json"]); // no temp files left
 
-    const broken = mkdtempSync(join(tmpdir(), "rigora-issues-"));
-    mkdirSync(join(broken, ".rigora"));
+    const broken = mkdtempSync(join(tmpdir(), "nightdog-issues-"));
+    mkdirSync(join(broken, ".nightdog"));
     const conflict = '<<<<<<< HEAD\n[{"key":"a","at":1}]\n=======\n[]\n>>>>>>> other\n';
-    writeFileSync(join(broken, ".rigora", "ignored.json"), conflict);
+    writeFileSync(join(broken, ".nightdog", "ignored.json"), conflict);
     expect(await readIgnored(broken)).toEqual([]);
     await expect(setIgnored(broken, "z", true)).rejects.toThrow("cannot be read");
-    expect(readFileSync(join(broken, ".rigora", "ignored.json"), "utf8")).toBe(conflict);
+    expect(readFileSync(join(broken, ".nightdog", "ignored.json"), "utf8")).toBe(conflict);
   });
 });

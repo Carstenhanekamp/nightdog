@@ -1,4 +1,4 @@
-import type { Activity } from "@rigora/protocol";
+import type { Activity } from "@nightdog/protocol";
 
 // What runs now (plan 0051), per project, for the Bezig card and for a page the user comes back to.
 type Running = Activity & { root: string };

@@ -37,8 +37,8 @@ Select a collection or API route on a page's graph and the paths from the page t
 - **Browser to server**: a fetch or server action called from client code crosses from the browser to the server. The graph draws that line dashed; Details marks the hop with `⇢` instead of `→`.
 - **Runs in the browser**: a client component that calls Payload itself, or through a helper, says so on that hop.
 - **Where used**: the pages and API routes that reach the selected collection or API route. Choose one to open it with the path lit.
-- **No path**: when the page does not reach the target, Details says *No path from \<page\> to \<target\>* and lists what Rigora could not follow on the page.
-- **Copy prompt** adds a *Path* section: one line per lit path, in the same words as `rigora_get_structure`.
+- **No path**: when the page does not reach the target, Details says *No path from \<page\> to \<target\>* and lists what Nightdog could not follow on the page.
+- **Copy prompt** adds a *Path* section: one line per lit path, in the same words as `nightdog_get_structure`.
 
 On `/products/[slug]` in `fixtures/example-shop`, selecting `/api/orders` shows:
 
@@ -48,7 +48,7 @@ On `/products/[slug]` in `fixtures/example-shop`, selecting `/api/orders` shows:
 ⇢ POST /api/orders          browser to server    components/ProductCard.tsx:6
 ```
 
-The page does not reach `orders`, so the graph does not draw it; asking for it through *Where used* or `rigora_get_structure` gives *No path*: ProductCard only POSTs to `/api/orders`, and only the GET handler reads `orders`.
+The page does not reach `orders`, so the graph does not draw it; asking for it through *Where used* or `nightdog_get_structure` gives *No path*: ProductCard only POSTs to `/api/orders`, and only the GET handler reads `orders`.
 
 ## Map
 
@@ -61,13 +61,13 @@ The map shows the whole app in three columns: sections, API routes and collectio
 
 ## Not traced
 
-Details of a page lists what Rigora sees on the page's files but cannot follow, each with `file:line`. It only shows when there is something to list. Rigora shows these instead of drawing a clean line it cannot back up.
+Details of a page lists what Nightdog sees on the page's files but cannot follow, each with `file:line`. It only shows when there is something to list. Nightdog shows these instead of drawing a clean line it cannot back up.
 
 - **URL not read**: a fetch whose URL is fully variable (`fetch(url)`), points outside the app (`https://…`), or matches several API routes equally well (`/api/${x}` against `/api/orders` and `/api/search`).
-- **Helper of a helper**: a helper that calls another helper with data calls below it. Rigora follows one helper level.
+- **Helper of a helper**: a helper that calls another helper with data calls below it. Nightdog follows one helper level.
 - **Component too deep**: a component more than 4 levels below the page that still has data below it.
 
-## What Rigora reads
+## What Nightdog reads
 
 | Link | From |
 |---|---|
@@ -84,7 +84,7 @@ Not read yet: data passed down as props (a path ends at the file that loads the 
 
 ## For AI tools
 
-`rigora_get_structure` gives the same view in a few lines: without a route, the counts and the route list (50 at a time, then `cursor`); with `route`, its layouts, components, API routes and collections, then a `Not traced:` line per gap.
+`nightdog_get_structure` gives the same view in a few lines: without a route, the counts and the route list (50 at a time, then `cursor`); with `route`, its layouts, components, API routes and collections, then a `Not traced:` line per gap.
 
 - `to` (with `route`): a collection slug or API route; one line per path, at most 6, then `More paths exist.`
 

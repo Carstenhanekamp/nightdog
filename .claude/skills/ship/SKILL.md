@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Use when a Rigora change is ready to merge. Opens a PR to main with the template filled in; merging needs green checks and the maintainer.
+description: Use when a Nightdog change is ready to merge. Opens a PR to main with the template filled in; merging needs green checks and the maintainer.
 ---
 
 # Ship

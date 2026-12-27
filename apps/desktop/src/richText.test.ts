@@ -1,6 +1,6 @@
 import { $isLinkNode, $toggleLink } from "@lexical/link";
 import { $isListNode } from "@lexical/list";
-import { fromMarkdown, toMarkdown, type Lexical } from "@rigora/adapters/lexical";
+import { fromMarkdown, toMarkdown, type Lexical } from "@nightdog/adapters/lexical";
 import { $createParagraphNode, $createTabNode, $createTextNode, $getRoot, $isElementNode, $parseSerializedNode, REDO_COMMAND, UNDO_COMMAND, type ElementNode, type LexicalNode } from "lexical";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

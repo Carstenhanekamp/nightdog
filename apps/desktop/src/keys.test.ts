@@ -1,4 +1,4 @@
-import { API_KEYS } from "@rigora/adapters";
+import { API_KEYS } from "@nightdog/adapters";
 import { expect, it } from "vitest";
 import { KEY_SERVICES } from "./keys.ts";
 

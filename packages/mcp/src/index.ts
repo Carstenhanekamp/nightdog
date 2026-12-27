@@ -2,11 +2,11 @@ import { getUiCapability, registerAppResource, registerAppTool, RESOURCE_MIME_TY
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { resolve } from "node:path";
-import { API_KEYS, baseRef, keyName, liveWeb, readCiLog, readGitOverview, readKeychain } from "@rigora/adapters";
+import { API_KEYS, baseRef, keyName, liveWeb, readCiLog, readGitOverview, readKeychain } from "@nightdog/adapters";
 import { formatBranchScan, readBranchScan, scanBranch } from "./branchScan.ts";
 import { readDocsReport } from "./docs.ts";
 import { git } from "./verifyTask.ts";
-import { buildIssues, findApps, formatGap, formatMapSection, formatPath, groupKeys, groupPackages, logDecision, readIgnored, readMemory, readProject, withIgnored, writeJson, type Project } from "@rigora/core";
+import { buildIssues, findApps, formatGap, formatMapSection, formatPath, groupKeys, groupPackages, logDecision, readIgnored, readMemory, readProject, withIgnored, writeJson, type Project } from "@nightdog/core";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -33,8 +33,8 @@ import { aboutOf, blockOf, findingsOf, formatPlain, formatPlan, placeOf } from "
 import { addTask, formatTask, formatTasks, readTasks, recordCheck, reportTask, setChecking, taskPrompt } from "./tasks.ts";
 import { formatDomains, isStale, readDomains, refreshDomains } from "./domains.ts";
 import { bingLine, formatFindability, isFindStale, readFindability, readFindabilityReports, refreshFindability } from "./findability.ts";
-import { cacheDir, ProjectIndex, readPreviews } from "@rigora/index";
-import type { Ci, CiLog, ComponentInfo, DataPath, GitOverview, IndexSummary, CheckRow, ClaudeTask, Issue, IssueArea, PathEdge, PathGap, PreviewStatus, Structure, StructureMap, Who } from "@rigora/protocol";
+import { cacheDir, ProjectIndex, readPreviews } from "@nightdog/index";
+import type { Ci, CiLog, ComponentInfo, DataPath, GitOverview, IndexSummary, CheckRow, ClaudeTask, Issue, IssueArea, PathEdge, PathGap, PreviewStatus, Structure, StructureMap, Who } from "@nightdog/protocol";
 import { z } from "zod";
 
 const frameworkLabel = { nextjs: "Next.js", unknown: "Unknown framework" } as const;
@@ -51,12 +51,12 @@ export function formatProjectInfo(p: Project, i: IndexSummary): string {
 
 const PAGE = 50;
 const GAPS = 5; // Not traced lines in one answer (AGENTS.md section 7: short answers)
-// What Rigora cannot follow, at most GAPS lines, then how many more.
+// What Nightdog cannot follow, at most GAPS lines, then how many more.
 export const gapLines = (gaps: PathGap[]) => [...gaps.slice(0, GAPS).map(formatGap), ...(gaps.length > GAPS ? [`and ${gaps.length - GAPS} more not traced`] : [])];
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // Without a route: counts and the routes, PAGE at a time. With a route: what it uses or what uses it, then what
-// Rigora cannot follow on it (plan 0067), only when there is something.
+// Nightdog cannot follow on it (plan 0067), only when there is something.
 export function formatStructure(s: Structure, route?: string, cursor = 0, gaps: PathGap[] = []): string {
   const name = (key: string) => {
     const [file, component] = key.split("#");
@@ -94,7 +94,7 @@ export function formatStructure(s: Structure, route?: string, cursor = 0, gaps: 
 }
 
 // Plan 0067: the paths from a route to a collection or API route, one line each (at most 6, the index's limit).
-// No path: one line saying so, then what Rigora cannot follow on the route.
+// No path: one line saying so, then what Nightdog cannot follow on the route.
 export function formatPaths(found: { paths: DataPath[]; more: boolean; gaps: PathGap[] }, route: string, to: string, lines = false): string {
   if (!found.paths.length) return [`No path from ${route} to ${to}.`, ...gapLines(found.gaps)].join("\n");
   return [...found.paths.map((p) => formatPath(p, { lines })), ...(found.more ? ["More paths exist."] : [])].join("\n");
@@ -185,7 +185,7 @@ export function formatMemory(m: Awaited<ReturnType<typeof readMemory>>, id?: str
 export async function memoryInstructions(root: string): Promise<string | undefined> {
   const m = await readMemory(root).catch(() => undefined);
   const always = m?.items.filter((i) => i.load === "always" && (i.kind === "decision" || i.kind === "plan")) ?? [];
-  const base = "Rigora knows this project's structure, components, Git and memory. Read decisions and plans with rigora_read_memory; record new decisions with rigora_log_decision.";
+  const base = "Nightdog knows this project's structure, components, Git and memory. Read decisions and plans with nightdog_read_memory; record new decisions with nightdog_log_decision.";
   return [base, AGENT_WORKFLOW, ...always.map((i) => `--- ${i.id}\n${m!.texts.get(i.id)}`)].join("\n\n");
 }
 
@@ -296,38 +296,38 @@ export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored
 }
 
 // The panel in the chat (plan 0077), only for a client that can show it: another one keeps the tools of its profile and nothing more.
-const PANEL = `ui://rigora/issues-${PAGE_ID}.html`;
+const PANEL = `ui://nightdog/issues-${PAGE_ID}.html`;
 function registerPanel(server: McpServer, cwd: string, readGit: (path: string) => Promise<GitOverview | undefined>, active?: Set<string>): void {
-  if (active && !active.has("rigora_list_issues")) return;
+  if (active && !active.has("nightdog_list_issues")) return;
   // Before the client connects: the SDK takes no new kind of thing after that.
   const about = { description: "Pick what to fix, follow the work and see the proof" };
   const page = async (uri: URL) => ({
     // Its own border, and no address outside: scripts, styles and icons are in the page.
     contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: await buildPanel(), _meta: { ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [] } } } }],
   });
-  registerAppResource(server, "Rigora issues", PANEL, about, page);
+  registerAppResource(server, "Nightdog issues", PANEL, about, page);
   // An older chat asks for the address of an older version: it gets the page of now.
-  server.registerResource("Rigora issues, older address", new ResourceTemplate("ui://rigora/{page}", { list: undefined }), { ...about, mimeType: RESOURCE_MIME_TYPE }, page);
+  server.registerResource("Nightdog issues, older address", new ResourceTemplate("ui://nightdog/{page}", { list: undefined }), { ...about, mimeType: RESOURCE_MIME_TYPE }, page);
   const panel = (ask: PanelAsk) => readPanel(cwd, ask, () => readIssues(cwd, ask.path, readGit));
   const answer = (data: IssuePanel, body: string) => ({ ...text(body), structuredContent: { ...data } });
   server.server.oninitialized = () => {
     if (!getUiCapability(server.server.getClientCapabilities())?.mimeTypes?.includes(RESOURCE_MIME_TYPE)) return;
     registerAppTool(
       server,
-      "rigora_show_issues",
+      "nightdog_show_issues",
       {
         description:
-          "Shows the user a panel in the chat with what Rigora found: they pick what you fix, read the plan and press Start, and later follow the work and see the proof there. Use it when the user wants to see or choose issues, and with task when your work on that task is checked or stopped. To look for yourself, use rigora_list_issues.",
+          "Shows the user a panel in the chat with what Nightdog found: they pick what you fix, read the plan and press Start, and later follow the work and see the proof there. Use it when the user wants to see or choose issues, and with task when your work on that task is checked or stopped. To look for yourself, use nightdog_list_issues.",
         inputSchema: {
           path: z.string().optional().describe("Project folder; defaults to the current folder"),
-          task: z.string().optional().describe("Show this task: the work, or the proof after rigora_check"),
+          task: z.string().optional().describe("Show this task: the work, or the proof after nightdog_check"),
         },
         annotations: { readOnlyHint: true },
         _meta: { ui: { resourceUri: PANEL } },
       },
       async ({ path, task }) => {
         try {
-          recordCall(server.server.getClientVersion()?.name ?? "unknown", "rigora_show_issues");
+          recordCall(server.server.getClientVersion()?.name ?? "unknown", "nightdog_show_issues");
           const data = await panel({ path, task, list: !task });
           if (data.folder) return answer(data, `${data.folder} is not a project: it has no package.json. The panel says so.`);
           if (data.task) return answer(data, `The panel shows task ${data.task.id} to the user. Do not repeat it; say in one or two sentences what is left for the user.`);
@@ -340,9 +340,9 @@ function registerPanel(server: McpServer, cwd: string, readGit: (path: string) =
     // For the panel itself; not counted as a call of the client, because the panel asks every few seconds.
     registerAppTool(
       server,
-      "rigora_panel",
+      "nightdog_panel",
       {
-        description: "Used by the panel of rigora_show_issues to refresh, to stop a task and to scan again.",
+        description: "Used by the panel of nightdog_show_issues to refresh, to stop a task and to scan again.",
         inputSchema: {
           path: z.string().optional(),
           task: z.string().max(20).optional(),
@@ -364,7 +364,7 @@ function registerPanel(server: McpServer, cwd: string, readGit: (path: string) =
 // readGit: replaced in tests, where the fixture sits inside this repo. active: the tools of the profile; all when left out.
 // instructions: the project's always-loaded memory, sent to every client when it connects.
 export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), readGit = readGitOverview, active?: Set<string>, instructions?: string): McpServer {
-  const server = new McpServer({ name: "rigora", version: "0.0.0" }, { instructions });
+  const server = new McpServer({ name: "nightdog", version: "0.0.0" }, { instructions });
   // Only the tools of the active profile are registered, and every call is noted for the MCP screen.
   const register = ((name: string, config: unknown, handler: (...args: unknown[]) => unknown) => {
     if (active && !active.has(name)) return;
@@ -378,7 +378,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   registerPanel(server, cwd, readGit, active);
 
   register(
-    "rigora_project_info",
+    "nightdog_project_info",
     {
       description: "Name, framework, file count and index counts (routes, components, collections) of a project folder. Defaults to the current folder.",
       inputSchema: { path: z.string().optional().describe("Project folder; defaults to the current folder") },
@@ -393,10 +393,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_get_structure",
+    "nightdog_get_structure",
     {
       description:
-        "Structure of a Next.js app: without a route, the counts and the list of page and API routes; with a route, its layouts, the components it renders, the API routes and Payload collections it reaches (for an API route: its collections and which components fetch it), and what Rigora cannot trace. With route and to: how data flows from the page to a collection or API route, hop by hop (→ a hop, ⇢ browser to server). With collection alone: every page and API route that reaches it. With map alone: the whole app as sections (pages by first URL segment), one line each with the API routes and collections it reaches, then each API route's lines.",
+        "Structure of a Next.js app: without a route, the counts and the list of page and API routes; with a route, its layouts, the components it renders, the API routes and Payload collections it reaches (for an API route: its collections and which components fetch it), and what Nightdog cannot trace. With route and to: how data flows from the page to a collection or API route, hop by hop (→ a hop, ⇢ browser to server). With collection alone: every page and API route that reaches it. With map alone: the whole app as sections (pages by first URL segment), one line each with the API routes and collections it reaches, then each API route's lines.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         route: z.string().optional().describe('Route path, for example "/products/[slug]" or "/api/orders"'),
@@ -429,7 +429,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_list_components",
+    "nightdog_list_components",
     {
       description:
         "React components and screens of the app, to reuse what exists: without a name, the list with where each is used, which look like copies and whether the app's live preview renders them; with a name, its props with types, variants, the pages that use it, its look-alikes and why a preview fails.",
@@ -450,17 +450,17 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_list_issues",
+    "nightdog_list_issues",
     {
       description:
-        "Everything in the project that needs attention, in one list: failing CI, components that copy another, domain problems, decisions without a reason, Payload config risks (open write access, a secret in the code, uploads without alt text, no drafts), documentation that names files or scripts that are gone, and more as checks are added. Errors first, the most urgent on top. Names the checks that did not run, because an empty list says nothing about those. Ignored issues are left out unless asked for. Each issue has its key, for rigora_task and rigora_check. To let the user choose: plain, then keys with what they chose.",
+        "Everything in the project that needs attention, in one list: failing CI, components that copy another, domain problems, decisions without a reason, Payload config risks (open write access, a secret in the code, uploads without alt text, no drafts), documentation that names files or scripts that are gone, and more as checks are added. Errors first, the most urgent on top. Names the checks that did not run, because an empty list says nothing about those. Ignored issues are left out unless asked for. Each issue has its key, for nightdog_task and nightdog_check. To let the user choose: plain, then keys with what they chose.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         severity: z.enum(["error", "warning"]).optional().describe("Only errors or only warnings"),
         ignored: z.boolean().optional().describe("List the ignored issues instead"),
         plain: z.boolean().optional().describe("What each open issue means in plain words, five at a time, to let the user choose what to fix"),
         cursor: z.number().int().min(0).optional().describe("With plain: where the list continues, from the previous answer"),
-        keys: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("The plan for these issues: what you do, what the user does, how Rigora checks it. Changes nothing"),
+        keys: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("The plan for these issues: what you do, what the user does, how Nightdog checks it. Changes nothing"),
       },
     },
     async ({ path, severity, ignored, plain, cursor, keys }) => {
@@ -477,7 +477,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_git",
+    "nightdog_git",
     {
       description:
         "Branches, open pull requests and CI of the project's Git repository: without a branch, one line per branch with its last commit, CI, pull request and preview address; with a branch, its pull request and last 20 commits; with a branch and ci_log, the error lines of its latest failed CI run.",
@@ -504,13 +504,13 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_read_memory",
+    "nightdog_read_memory",
     {
       description:
-        "The project's memory: without an id, one line per item (AGENTS.md, decisions in .rigora/memory, plans in .rigora/plans) with its id, title and whether it is always loaded; with an id, that item's Markdown.",
+        "The project's memory: without an id, one line per item (AGENTS.md, decisions in .nightdog/memory, plans in .nightdog/plans) with its id, title and whether it is always loaded; with an id, that item's Markdown.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
-        id: z.string().optional().describe('Item id from the list, for example ".rigora/memory/0003-payload.md"'),
+        id: z.string().optional().describe('Item id from the list, for example ".nightdog/memory/0003-payload.md"'),
       },
     },
     async ({ path, id }) => {
@@ -524,9 +524,9 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_log_decision",
+    "nightdog_log_decision",
     {
-      description: "Records a decision as a new Markdown file in .rigora/memory (one file per decision, numbered). Use it after a real choice between options, with the reason.",
+      description: "Records a decision as a new Markdown file in .nightdog/memory (one file per decision, numbered). Use it after a real choice between options, with the reason.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         title: z.string().min(3).describe("Short title, for example \"Invoices as a Payload collection\""),
@@ -546,7 +546,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_get_db_schema",
+    "nightdog_get_db_schema",
     {
       description:
         "The app's data model, read only, from Payload collections, Prisma schemas and Supabase migrations: without a table, one line per table with its field count and relations; with a table, its fields with type and rules (relation, options, unique, required) and, for Supabase, its row level security policies. With compare, the differences with that branch (fields, tables or policies only on one side, changed types or conditions), for checking a migration.",
@@ -567,10 +567,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_blog",
+    "nightdog_blog",
     {
       description:
-        "Blog posts of the project's own Payload, read through its running local dev server: without post, one line per post with status, date, slug and title; with post (slug or id), its excerpt, meta description, SEO and GEO checks, updatedAt and the body as Markdown; with templates, the templates for new posts. Read only. Uses the login from Rigora's Content screen when there is one, else shows what Payload shows anyone.",
+        "Blog posts of the project's own Payload, read through its running local dev server: without post, one line per post with status, date, slug and title; with post (slug or id), its excerpt, meta description, SEO and GEO checks, updatedAt and the body as Markdown; with templates, the templates for new posts. Read only. Uses the login from Nightdog's Content screen when there is one, else shows what Payload shows anyone.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         post: z.string().optional().describe('Slug or id of one post, for example "facturen-automatisch-versturen"'),
@@ -594,10 +594,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_blog_draft",
+    "nightdog_blog_draft",
     {
       description:
-        "Write a blog draft in the project's own Payload, through its local dev server, with the login from Rigora's Content screen. Without post: a new draft from a template (see rigora_blog with templates). With post (slug or id) and base (its updatedAt from rigora_blog): saves the given fields as a new draft version; a published post's live version stays as it is. body is the whole text as Markdown; keep `<!-- type n -->` lines as they are, each alone on its line. Never publishes: going live needs a click on Rigora's Content screen.",
+        "Write a blog draft in the project's own Payload, through its local dev server, with the login from Nightdog's Content screen. Without post: a new draft from a template (see nightdog_blog with templates). With post (slug or id) and base (its updatedAt from nightdog_blog): saves the given fields as a new draft version; a published post's live version stays as it is. body is the whole text as Markdown; keep `<!-- type n -->` lines as they are, each alone on its line. Never publishes: going live needs a click on Nightdog's Content screen.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         post: z.string().optional().describe("Slug or id of the post to edit; leave out for a new draft"),
@@ -611,7 +611,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         extra: z
           .record(z.string(), z.union([z.string(), z.number(), z.array(z.union([z.string(), z.number()])), z.null()]))
           .optional()
-          .describe("Category, tags or author when editing, by field name as rigora_blog shows them under Fields: ids of related records, select values or tags; not the featured image"),
+          .describe("Category, tags or author when editing, by field name as nightdog_blog shows them under Fields: ids of related records, select values or tags; not the featured image"),
       },
     },
     async ({ path, ...input }) => {
@@ -625,10 +625,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_content",
+    "nightdog_content",
     {
       description:
-        "Records of the project's own Payload CMS, read through its running local dev server. Without collection: one line per collection with its record count. With collection (slug): 50 records per page, newest first (a global: its one document), one short line each (id, title and up to three fields). With collection and id: that record with every field and its full updatedAt. With media: the photos of an upload collection (collection, else the first): counts of unused files, files without alt text and large files, then 50 per page (id, file name, size, how often used). Markdown and MDX files under content/ (also without Payload) are listed too: pass the folder as collection (content/blog) for its files and a file's path as id for its frontmatter and text. Read only. Uses the login from Rigora's Content screen when there is one, else shows what Payload shows anyone.",
+        "Records of the project's own Payload CMS, read through its running local dev server. Without collection: one line per collection with its record count. With collection (slug): 50 records per page, newest first (a global: its one document), one short line each (id, title and up to three fields). With collection and id: that record with every field and its full updatedAt. With media: the photos of an upload collection (collection, else the first): counts of unused files, files without alt text and large files, then 50 per page (id, file name, size, how often used). Markdown and MDX files under content/ (also without Payload) are listed too: pass the folder as collection (content/blog) for its files and a file's path as id for its frontmatter and text. Read only. Uses the login from Nightdog's Content screen when there is one, else shows what Payload shows anyone.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         collection: z.string().optional().describe('Collection slug, for example "customers", or a content folder, for example "content/blog"'),
@@ -667,10 +667,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_content_draft",
+    "nightdog_content_draft",
     {
       description:
-        "Save changed fields of one record (or a global) of the project's own Payload as a new draft version, through its local dev server, with the login from Rigora's Content screen. Only for collections with drafts; the live version stays as it is. Read the record first with rigora_content (collection and id) and pass its updatedAt as base. Rich text is Markdown. Never publishes, creates or deletes: that needs a click on Rigora's Content screen.",
+        "Save changed fields of one record (or a global) of the project's own Payload as a new draft version, through its local dev server, with the login from Nightdog's Content screen. Only for collections with drafts; the live version stays as it is. Read the record first with nightdog_content (collection and id) and pass its updatedAt as base. Rich text is Markdown. Never publishes, creates or deletes: that needs a click on Nightdog's Content screen.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         collection: z.string().describe("Collection or global slug"),
@@ -690,10 +690,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_check_domains",
+    "nightdog_check_domains",
     {
       description:
-        "The project's domains: per domain where DNS points, days until the SSL certificate and the registration expire, and whether SPF, DKIM and DMARC are set; then the exact DNS records to add. Only reads; Rigora never changes DNS. Results are at most a day old unless fresh is set.",
+        "The project's domains: per domain where DNS points, days until the SSL certificate and the registration expire, and whether SPF, DKIM and DMARC are set; then the exact DNS records to add. Only reads; Nightdog never changes DNS. Results are at most a day old unless fresh is set.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         fresh: z.boolean().optional().describe("Check again now instead of using today's result"),
@@ -711,10 +711,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_workflow",
+    "nightdog_workflow",
     {
       description:
-        "The workflow (Design, Build, Check, Test, Ship) per running feature: without a feature, one line per feature with its branch, step and failing checks; with a feature (branch, plan path or title), its steps and the checklist of the current step, with the last lines of a failing check. Features come from the plans in .rigora/plans/.",
+        "The workflow (Design, Build, Check, Test, Ship) per running feature: without a feature, one line per feature with its branch, step and failing checks; with a feature (branch, plan path or title), its steps and the checklist of the current step, with the last lines of a failing check. Features come from the plans in .nightdog/plans/.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         feature: z.string().optional().describe('Branch, plan path or part of the title, for example "feat/blog"'),
@@ -735,15 +735,15 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_task",
+    "nightdog_task",
     {
       description:
-        'Tasks in Rigora, where the user follows your work. open: start a task of your own for what the user asked, with issues and steps; the answer gives its id. Without task: the open tasks, one line each. With task only: its full prompt. Report progress on the task you work on: step with the number of finished steps, done (with pr URL or number, branch and changed) or failed with the reason. Call rigora_check before done. If the answer says the task was stopped, stop working on it.',
+        'Tasks in Nightdog, where the user follows your work. open: start a task of your own for what the user asked, with issues and steps; the answer gives its id. Without task: the open tasks, one line each. With task only: its full prompt. Report progress on the task you work on: step with the number of finished steps, done (with pr URL or number, branch and changed) or failed with the reason. Call nightdog_check before done. If the answer says the task was stopped, stop working on it.',
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         task: z.string().optional().describe('Task id, for example "t3k9x"'),
         open: z.string().max(200).optional().describe("Open a new task with this short title, for the work the user asked you to do"),
-        issues: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("With open: the issue keys from rigora_list_issues this task solves"),
+        issues: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("With open: the issue keys from nightdog_list_issues this task solves"),
         start: z.boolean().optional().describe("You start the task"),
         steps: z.array(z.string().max(80)).max(8).optional().describe("Your steps, a few words each"),
         step: z.number().int().min(0).optional().describe("How many steps are finished"),
@@ -757,7 +757,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     },
     async ({ path, task, open, issues, ...report }) => {
       try {
-        // From a worktree too: tasks belong to the project's main folder, as for rigora_check.
+        // From a worktree too: tasks belong to the project's main folder, as for nightdog_check.
         const folder = resolve(cwd, path ?? ".");
         const project = await readProject(await mainFolder(folder).catch(() => folder));
         const client = server.server.getClientVersion()?.name || "MCP client";
@@ -771,13 +771,13 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
           const keys = findingsOf(given, now);
           const made = await addTask(project.path, open, keys.length ? `${open}\n\nIssues: ${given.join(", ")}` : open, keys, undefined, about.map(aboutOf));
           const { task: t } = await reportTask(project.path, made.id, { ...report, start: true }, client);
-          return text(`${formatTask(t)}\nUse task "${t.id}" for steps, rigora_check and done.`);
+          return text(`${formatTask(t)}\nUse task "${t.id}" for steps, nightdog_check and done.`);
         }
         if (!task) return text(formatTasks(await readTasks(project.path)));
         const updates = Object.values(report).some((v) => v !== undefined);
         if (!updates) {
           const found = (await readTasks(project.path)).find((t) => t.id === task);
-          if (!found) throw new Error(`No task ${task}. Without task, rigora_task lists the open tasks.`);
+          if (!found) throw new Error(`No task ${task}. Without task, nightdog_task lists the open tasks.`);
           return text(`${formatTask(found)}${found.deploy?.length ? `\nBefore the deploy: ${found.deploy.join("; ")}` : ""}\n\n${taskPrompt(found)}`);
         }
         const { task: t, closed } = await reportTask(project.path, task, report, client);
@@ -791,14 +791,14 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_check",
+    "nightdog_check",
     {
       description:
-        "Rigora checks your work before you call it done: install, lint, typecheck, tests and build on your last commit, compared with the branch your pull request goes into, whether the issues you fixed are gone, and whether the documentation still names what you took away. Commit first. It stops instead of passing when the work cannot be judged, for example a branch that did not start from its base. Takes minutes. With task, the result shows on that task in Rigora.",
+        "Nightdog checks your work before you call it done: install, lint, typecheck, tests and build on your last commit, compared with the branch your pull request goes into, whether the issues you fixed are gone, and whether the documentation still names what you took away. Commit first. It stops instead of passing when the work cannot be judged, for example a branch that did not start from its base. Takes minutes. With task, the result shows on that task in Nightdog.",
       inputSchema: {
         path: z.string().optional().describe("The folder you work in; defaults to the current folder"),
-        task: z.string().optional().describe("Task id from rigora_task, to show the result there"),
-        issues: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("Issue keys from rigora_list_issues that this work fixes; defaults to the task's"),
+        task: z.string().optional().describe("Task id from nightdog_task, to show the result there"),
+        issues: z.array(z.string().max(KEY_MAX)).max(50).optional().describe("Issue keys from nightdog_list_issues that this work fixes; defaults to the task's"),
         large: z.boolean().optional().describe("The user wants a change of more than 300 files"),
       },
     },
@@ -807,7 +807,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
         const folder = resolve(cwd, path ?? ".");
         const root = await mainFolder(folder);
         const known = task ? (await readTasks(root)).find((t) => t.id === task) : undefined;
-        if (task && !known) throw new Error(`No task ${task}. Without task, rigora_task lists the open tasks.`);
+        if (task && !known) throw new Error(`No task ${task}. Without task, nightdog_task lists the open tasks.`);
         const since = Date.now();
         if (known) await setChecking(root, known.id, since);
         try {
@@ -825,7 +825,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_list_security_issues",
+    "nightdog_list_security_issues",
     {
       description:
         "Security findings of the project: leaked secrets in the Git history (Gitleaks), vulnerable dependencies (OSV-Scanner), code issues (Semgrep CE) and what AI audits reported. Counts per severity, then one line per open finding, worst first. scan runs the installed scanners again first (can take minutes). branch: what is new and what is fixed on that branch compared with the base branch, from clean copies of both (scans when the branch has a newer commit, or with scan).",
@@ -853,10 +853,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_report_security_findings",
+    "nightdog_report_security_findings",
     {
       description:
-        "Report what a security audit found, so it shows on Rigora's Security screen and Issues page: after Claude Code's /security-review, the Cloudflare security-audit skill, or issues fetched from Aikido. Each report replaces that source's previous one; report an empty list when nothing was found. Never include secret values.",
+        "Report what a security audit found, so it shows on Nightdog's Security screen and Issues page: after Claude Code's /security-review, the Cloudflare security-audit skill, or issues fetched from Aikido. Each report replaces that source's previous one; report an empty list when nothing was found. Never include secret values.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         source: z.enum(["security-review", "cloudflare-audit", "aikido"]),
@@ -887,7 +887,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_hosting",
+    "nightdog_hosting",
     {
       description:
         "Where the project's environments run (production, staging, previews): host, branch and the last deploy from GitHub Deployments, plus readiness (build, Node version, env variables in .env.example, health route, tunnel). Without environment, one line each and one for a running move between hosts; with one, its readiness list and last deploy log.",
@@ -908,10 +908,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_findability",
+    "nightdog_findability",
     {
       description:
-        "How findable the live site is for search engines and AI answers: health and GEO score, then one line per problem (title length, meta description, H1, canonical, sitemap, robots.txt, structured data, AI crawlers, speed) with the pages it hits and the file to change. With page, that page's rules. With several sites (set in Rigora, at most 5), one line per site first; site picks one, default the first. Reads the live site; results are at most a day old unless fresh is set (a crawl takes up to a minute). When the site's AI test questions were tested in Rigora, one line with how often AI answers mentioned it; this tool never runs those tests.",
+        "How findable the live site is for search engines and AI answers: health and GEO score, then one line per problem (title length, meta description, H1, canonical, sitemap, robots.txt, structured data, AI crawlers, speed) with the pages it hits and the file to change. With page, that page's rules. With several sites (set in Nightdog, at most 5), one line per site first; site picks one, default the first. Reads the live site; results are at most a day old unless fresh is set (a crawl takes up to a minute). When the site's AI test questions were tested in Nightdog, one line with how often AI answers mentioned it; this tool never runs those tests.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         site: z.string().optional().describe('One of the configured sites, as URL or host, for example "docs.example.com"'),
@@ -935,7 +935,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_visitors",
+    "nightdog_visitors",
     {
       description:
         "Visitor numbers of the project's site from the user's own GoatCounter (visits) or Rybbit (visitors, pageviews, sessions, bounce rate and visit duration), then the top pages and sources; from GoatCounter also the change against the period before, countries, devices, browsers, systems and languages. When neither is connected, which analytics script the code has.",
@@ -959,10 +959,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   );
 
   register(
-    "rigora_packages",
+    "nightdog_packages",
     {
       description:
-        "Recipes of the quick installer (sitemap and robots.txt, llms.txt, Playwright, GoatCounter, Rybbit, plus the project's own from .rigora/recipes/, marked project) and which ones the project already has. Without id, one line each; with an id, exactly what installing it would change. Read-only: installing is a click in Rigora.",
+        "Recipes of the quick installer (sitemap and robots.txt, llms.txt, Playwright, GoatCounter, Rybbit, plus the project's own from .nightdog/recipes/, marked project) and which ones the project already has. Without id, one line each; with an id, exactly what installing it would change. Read-only: installing is a click in Nightdog.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         id: z.string().optional().describe('Recipe id, for example "playwright"'),
@@ -980,10 +980,10 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
   return server;
 }
 
-// `rigora mcp [folder]`: the folder comes from the client's launch config; without it, where the client started us.
+// `nightdog mcp [folder]`: the folder comes from the client's launch config; without it, where the client started us.
 export async function startMcpServer(folder = process.argv[3]): Promise<void> {
   // A folder that is not there (or Cursor's ${workspaceFolder} left as is) must not quietly become another project.
-  if (folder && !existsSync(folder)) throw new Error(`rigora mcp: folder not found: ${folder}`);
+  if (folder && !existsSync(folder)) throw new Error(`nightdog mcp: folder not found: ${folder}`);
   const started = folder ?? process.env.INIT_CWD ?? process.cwd();
   // The same folder as the app opens (decision 0078), so tasks, memory and settings match. Several apps: the tools take a path.
   const apps = await findApps(started).catch(() => []);

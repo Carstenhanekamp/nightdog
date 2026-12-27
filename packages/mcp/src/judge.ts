@@ -1,6 +1,6 @@
-import { baseRef, GhMissing, ghRun, readGit, runPackage, type Run } from "@rigora/adapters";
-import { cacheDir } from "@rigora/index";
-import type { Issue, TaskCheck, TaskIssue, TaskProblem } from "@rigora/protocol";
+import { baseRef, GhMissing, ghRun, readGit, runPackage, type Run } from "@nightdog/adapters";
+import { cacheDir } from "@nightdog/index";
+import type { Issue, TaskCheck, TaskIssue, TaskProblem } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { mkdir, open as openFile, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -10,7 +10,7 @@ import { diffOf, outcomesOf } from "./picks.ts";
 import { oneLine, promptData } from "./taskPrompt.ts";
 import { git, leftOf, verifyTask, type Pkg } from "./verifyTask.ts";
 
-// rigora_check (plan 0070): Rigora judges the work of an agent in the agent's own folder. It runs the project's checks on the
+// nightdog_check (plan 0070): Nightdog judges the work of an agent in the agent's own folder. It runs the project's checks on the
 // last commit, against the branch its pull request goes into, and stops first when the work cannot be judged fairly.
 
 export const MAX_FILES = 300; // more than any one task needs; the source of plan 0070 changed 892
@@ -19,7 +19,7 @@ export const MAX_FILES = 300; // more than any one task needs; the source of pla
 export type Judged = { stop?: string; busy?: boolean; branch?: string; base?: string; pr?: string; commit?: string; checks: TaskCheck[]; open: string[]; problems: TaskProblem[]; deploy: string[]; docs?: Issue[] | null };
 const out = (cwd: string, args: string[]) => git(cwd, args).then((r) => r.stdout.trim(), () => undefined);
 
-// The folder Rigora knows the project by: the main folder of the repository, also when the agent works in a worktree of it.
+// The folder Nightdog knows the project by: the main folder of the repository, also when the agent works in a worktree of it.
 export async function mainFolder(folder: string): Promise<string> {
   const common = await out(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   if (!common) throw new Error("This folder is not in a Git repository");
@@ -103,7 +103,7 @@ const OUTCOME = { gone: "gone", open: "still there", later: "cannot be checked h
 const OUTCOMES_SHOWN = 10;
 export function formatJudged(j: Judged, about?: TaskIssue[]): string {
   const where = j.branch && j.base ? ` ${j.branch}${j.commit ? ` at ${j.commit.slice(0, 7)}` : ""}, compared with ${j.base}` : "";
-  if (j.stop) return `Rigora stopped${where}: ${j.stop}. Nothing was checked. Tell the user if you cannot solve this yourself.`;
+  if (j.stop) return `Nightdog stopped${where}: ${j.stop}. Nothing was checked. Tell the user if you cannot solve this yourself.`;
   const checks = j.checks.map((c) => `${c.name} ${c.ok ? "passes" : c.before ? "fails, also before this branch" : "fails"}${c.place ? ` (${c.place})` : ""}`);
   // Never more than was seen: only "gone" is gone (plan 0077).
   const all = outcomesOf(j.problems, about).sort((a, b) => Number(b.state === "open") - Number(a.state === "open"));
@@ -114,9 +114,9 @@ export function formatJudged(j: Judged, about?: TaskIssue[]): string {
   if (docs.length > DOCS_SHOWN) wrong.push(`and ${docs.length - DOCS_SHOWN} more in the documentation`);
   if (j.docs === null) wrong.push("the documentation could not be checked");
   return [
-    `Rigora checked${where}: ${j.open.length ? "not ready" : "ready"}.`,
+    `Nightdog checked${where}: ${j.open.length ? "not ready" : "ready"}.`,
     ...[...checks, ...problems, ...wrong].map((l) => `- ${l}`),
     ...(docs.length ? ["Correct the documentation on this branch too; it does not hold the work back."] : []),
-    ...(j.open.length ? [`Still open: ${j.open.join("; ")}. Solve this, commit, and call rigora_check again.`] : [j.pr ? "Tell the user it is ready for review." : "Open a draft pull request into " + j.base + "."]),
+    ...(j.open.length ? [`Still open: ${j.open.join("; ")}. Solve this, commit, and call nightdog_check again.`] : [j.pr ? "Tell the user it is ready for review." : "Open a draft pull request into " + j.base + "."]),
   ].join("\n");
 }

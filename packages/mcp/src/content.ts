@@ -1,5 +1,5 @@
-import { fromMarkdown, payloadApi, PayloadError, toMarkdown, type Http, type PayloadDoc, type PayloadSecret } from "@rigora/adapters";
-import type { BlogChoice, BlogMedia, Collection, Content, ContentCollection, ContentDoc, ContentPage, ContentVersion, Field } from "@rigora/protocol";
+import { fromMarkdown, payloadApi, PayloadError, toMarkdown, type Http, type PayloadDoc, type PayloadSecret } from "@nightdog/adapters";
+import type { BlogChoice, BlogMedia, Collection, Content, ContentCollection, ContentDoc, ContentPage, ContentVersion, Field } from "@nightdog/protocol";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { altEditable, headingsOf, line, mappingOf, mediaChoices, mediaDoc, postsCollection, schedules } from "./blog.ts";
@@ -103,7 +103,7 @@ async function collectionOf(root: string, collections: Collection[], where: Cont
     drafts: async () => "_status" in (await get()),
     page: async () => Promise.reject(new Error(`${slug} is a global: it has no list`)),
     versions: (_id: string | undefined, limit: number) => g.versions(undefined, limit),
-    // Payload's restore of a global also overwrites the live document, even as a draft: with drafts, Rigora saves the
+    // Payload's restore of a global also overwrites the live document, even as a draft: with drafts, Nightdog saves the
     // old version as a new draft instead, so the site changes only on Publiceren.
     restore: async (version: string, draft: boolean): Promise<PayloadDoc> => {
       if (!draft) return { ...(await g.restore(version, false)), id: slug };
@@ -328,7 +328,7 @@ const refused = (fields: Field[]) => (error: unknown): never => {
 // started; when it changed since (someone saved in Payload's admin), nothing is written. A record that is a draft
 // stays a draft; a published one is saved live, as Payload's admin does. Without id: a new record (a draft when the
 // collection has drafts). publish (plan 0059, a click on Publiceren or Offline halen): the record becomes the
-// published version, or a draft that is no longer live. Rigora never deletes records.
+// published version, or a draft that is no longer live. Nightdog never deletes records.
 export async function saveRecord(
   root: string,
   collections: Collection[],
@@ -343,7 +343,7 @@ export async function saveRecord(
   const values = Object.entries(change.values ?? {});
   for (const [k] of values) if (!fields.has(k)) throw new Error(`${fieldLabel(c.fields.find((f) => f.name === k) ?? { name: k })} cannot be edited here; open the record in Payload`);
   // A global that was never saved answers with its defaults and no updatedAt; Payload creates it on the first save.
-  if (doc && !doc.updatedAt && !(c.global && change.base === undefined)) throw new Error("This record has no change time (timestamps is off), so Rigora cannot see whether someone else changed it. Edit it in Payload.");
+  if (doc && !doc.updatedAt && !(c.global && change.base === undefined)) throw new Error("This record has no change time (timestamps is off), so Nightdog cannot see whether someone else changed it. Edit it in Payload.");
   if (doc && doc.updatedAt !== change.base) throw new Error("This record has changed in the meantime. Copy your change, choose Revert and add it again.");
   const headings = await headingsOf(root, c);
   const data: Record<string, unknown> = {};
@@ -362,7 +362,7 @@ export async function saveRecord(
     return pick(await api.update(change.id, { ...data, _status: "published" }, false).catch(fail), c.fields);
   }
   if (!Object.keys(data).length) return pick(doc, c.fields);
-  // Save as draft in the writing view, and rigora_content_draft (plan 0061): always a new draft version; the live version stays as it is.
+  // Save as draft in the writing view, and nightdog_content_draft (plan 0061): always a new draft version; the live version stays as it is.
   if (change.asDraft) {
     if (!("_status" in doc)) throw new Error(`${c.singular} has no drafts: saving puts it live at once.`);
     const saved = await api.update(change.id, { ...data, _status: "draft" }, true).catch(fail);
@@ -440,7 +440,7 @@ export async function readChoicesOf(
 export function formatContent(c: Content): string {
   if (c.state === "none") return "No Payload collections in the index.";
   if (c.state === "offline") return `No dev server answers on ${c.url}; start the project's dev server to read its content.`;
-  if (c.state === "login") return `Payload on ${c.url} shows nothing without a login; sign in once on Rigora's Content screen.`;
+  if (c.state === "login") return `Payload on ${c.url} shows nothing without a login; sign in once on Nightdog's Content screen.`;
   const width = Math.max(0, ...c.collections.map((x) => x.slug.length)) + 2;
   return [
     `${c.collections.filter((x) => !x.global).length} collections${c.collections.some((x) => x.global) ? ` and ${c.collections.filter((x) => x.global).length} globals` : ""} in Payload on ${c.url}${c.signedIn ? "" : " (without a login: only what Payload shows anyone)"}. Pass collection for its records.`,
@@ -450,7 +450,7 @@ export function formatContent(c: Content): string {
 
 const short = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? (Array.isArray(v) ? `[${v.length}]` : "{…}") : line(v, 80));
 
-// One record or a global with all its fields; updatedAt in full, as rigora_content_draft wants it for base. Text in
+// One record or a global with all its fields; updatedAt in full, as nightdog_content_draft wants it for base. Text in
 // full (as JSON) up to TEXT_MAX, so an AI that edits it never saves a shortened text back; longer text it may not edit.
 const TEXT_MAX = 4000;
 export function formatDoc(c: ContentCollection, d: ContentDoc): string {
@@ -470,7 +470,7 @@ export function formatRecords(c: ContentCollection, p: ContentPage, search?: str
   ].join("\n");
 }
 
-// rigora_content_draft (plan 0061): an AI's edit of a stored record or global, saved only as a draft version after the
+// nightdog_content_draft (plan 0061): an AI's edit of a stored record or global, saved only as a draft version after the
 // same checks as the screen's save. One short line for every branch.
 export async function contentDraftAnswer(
   root: string,
@@ -479,32 +479,32 @@ export async function contentDraftAnswer(
   secret?: PayloadSecret,
   http?: Http,
 ): Promise<string> {
-  if (!secret) return "No Payload login for MCP: sign in once on Rigora's Content screen (on Windows MCP cannot read the keychain yet).";
+  if (!secret) return "No Payload login for MCP: sign in once on Nightdog's Content screen (on Windows MCP cannot read the keychain yet).";
   const own = collections.find((c) => c.slug === input.collection);
-  if (!own) return `No collection ${line(input.collection, 64)}. Call rigora_content for the list.`;
+  if (!own) return `No collection ${line(input.collection, 64)}. Call nightdog_content for the list.`;
   if (own.auth || own.slug === "users") return `${own.slug} holds accounts; edit them in Payload.`;
   // Only plain fields and rich text: rows (arrays, blocks, groups) and links are rebuilt from what is sent, and an AI
   // never sees their ids, so a draft could drop rows that Publiceren then makes live.
   const plain = ["text", "textarea", "number", "checkbox", "select", "date", "email", "richText"];
   const rows = Object.keys(input.values ?? {}).filter((k) => ((f) => !plain.includes(f?.type ?? "") || !!f?.list)(own.fields.find((f) => f.name === k)));
-  if (rows.length) return `${rows.join(", ")}: only text, number, select, date and rich text fields can be set here; edit the rest on Rigora's Content screen.`;
-  if (!own.global && !input.id) return "id is required: rigora_content_draft edits a stored record; new records need a click on Rigora's Content screen.";
-  if (!input.base) return "base is required: pass the record's updatedAt from rigora_content.";
+  if (rows.length) return `${rows.join(", ")}: only text, number, select, date and rich text fields can be set here; edit the rest on Nightdog's Content screen.`;
+  if (!own.global && !input.id) return "id is required: nightdog_content_draft edits a stored record; new records need a click on Nightdog's Content screen.";
+  if (!input.base) return "base is required: pass the record's updatedAt from nightdog_content.";
   if (!input.values || !Object.keys(input.values).length) return "values is empty: nothing to save.";
-  if (await schedules(root, own)) return `${own.slug} uses scheduled publishing, so a draft could go live without a click; edit it on Rigora's Content screen.`;
+  if (await schedules(root, own)) return `${own.slug} uses scheduled publishing, so a draft could go live without a click; edit it on Nightdog's Content screen.`;
   const id = own.global ? own.slug : String(input.id);
   const doc = await readRecord(root, collections, "local", { collection: own.slug, id }, secret, http);
-  if (!("_status" in doc)) return `${own.slug} has no drafts, so a save would go live; that needs a click on Rigora's Content screen.`;
+  if (!("_status" in doc)) return `${own.slug} has no drafts, so a save would go live; that needs a click on Nightdog's Content screen.`;
   // Rich text holds photos and blocks the AI never sees, so it may only fill an empty one (readRecord gives Markdown);
   // text longer than formatDoc shows is never edited from a cut copy.
   const blank = (v: unknown) => v == null || (typeof v === "string" ? !v.trim() : isLexical(v) && !toMarkdown(v).markdown.trim());
   const full = Object.keys(input.values).filter((k) => own.fields.find((f) => f.name === k)?.type === "richText" && !blank(doc[k]));
-  if (full.length) return `${full.join(", ")}: rich text can only be filled here while it is empty; edit it on Rigora's Content screen.`;
+  if (full.length) return `${full.join(", ")}: rich text can only be filled here while it is empty; edit it on Nightdog's Content screen.`;
   const long = Object.keys(input.values).filter((k) => typeof doc[k] === "string" && (doc[k] as string).length > TEXT_MAX);
-  if (long.length) return `${long.join(", ")}: longer than ${TEXT_MAX} characters; edit it on Rigora's Content screen.`;
+  if (long.length) return `${long.join(", ")}: longer than ${TEXT_MAX} characters; edit it on Nightdog's Content screen.`;
   const saved = await saveRecord(root, collections, "local", { collection: own.slug, id, base: input.base, values: input.values, asDraft: true }, secret, http);
   const changed = Object.keys(input.values).filter((k) => JSON.stringify(saved[k]) !== JSON.stringify(doc[k]));
   return changed.length
-    ? `Saved a draft of ${own.slug} ${line(id, 64)} (${changed.join(", ")}), updatedAt ${String(saved.updatedAt ?? "")}. Going live needs Publish on Rigora's Content screen.`
+    ? `Saved a draft of ${own.slug} ${line(id, 64)} (${changed.join(", ")}), updatedAt ${String(saved.updatedAt ?? "")}. Going live needs Publish on Nightdog's Content screen.`
     : `Nothing changed in ${own.slug} ${line(id, 64)}.`;
 }

@@ -1,5 +1,5 @@
-import type { ContentTarget } from "@rigora/protocol";
-import { Button, PanelState, Segmented } from "@rigora/ui";
+import type { ContentTarget } from "@nightdog/protocol";
+import { Button, PanelState, Segmented } from "@nightdog/ui";
 import { useEffect, useState } from "react";
 import { type Target, targetLabel, trust } from "./payloadPlace.ts";
 import { call } from "./sidecar.ts";
@@ -43,7 +43,7 @@ export function PlaceSwitch({ targets, value, onChoose, onTargets }: { targets?:
 // A hosted address comes from a file in the repo: confirmed once on this computer before a login is asked or sent.
 export function TrustPlace({ target, url, onTrust }: { target: ContentTarget; url: string; onTrust: () => void }) {
   return (
-    <PanelState title={`${targetLabel[target]} at ${url}`} text="This address comes from the project's Hosting settings. If you trust it, Rigora asks for your Payload login for this address.">
+    <PanelState title={`${targetLabel[target]} at ${url}`} text="This address comes from the project's Hosting settings. If you trust it, Nightdog asks for your Payload login for this address.">
       <Button variant="primary" onPress={() => (trust(url), onTrust())}>
         Trust address
       </Button>

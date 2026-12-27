@@ -1,8 +1,8 @@
-import { ghRun, readDeployments, readFolder, type Run } from "@rigora/adapters";
-import type { ClaudeTask, GitOverview, GitPlaces } from "@rigora/protocol";
+import { ghRun, readDeployments, readFolder, type Run } from "@nightdog/adapters";
+import type { ClaudeTask, GitOverview, GitPlaces } from "@nightdog/protocol";
 import { git } from "./verifyTask.ts";
 
-// Where the newest work is (plan 0068). Live comes only from GitHub's deployments; without them Rigora does not guess.
+// Where the newest work is (plan 0068). Live comes only from GitHub's deployments; without them Nightdog does not guess.
 export async function readPlaces(root: string, o: GitOverview, gh: Run = ghRun): Promise<GitPlaces | undefined> {
   const base = o.defaultBranch;
   const folder = await readFolder(root, base);
@@ -19,7 +19,7 @@ export async function readPlaces(root: string, o: GitOverview, gh: Run = ghRun):
   };
 }
 
-// Which merged tasks are in the version that is live now. Not in the answer: Rigora cannot tell.
+// Which merged tasks are in the version that is live now. Not in the answer: Nightdog cannot tell.
 export async function readLive(root: string, tasks: ClaudeTask[], gh: Run = ghRun): Promise<Record<string, boolean>> {
   const live = await readDeployments(root, gh).then((d) => d.latest.get("production"), () => undefined);
   if (live?.state !== "success") return {};

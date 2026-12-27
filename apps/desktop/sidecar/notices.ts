@@ -1,4 +1,4 @@
-import type { ClaudeTask, DomainCheck, GitOverview, SecurityOverview } from "@rigora/protocol";
+import type { ClaudeTask, DomainCheck, GitOverview, SecurityOverview } from "@nightdog/protocol";
 
 // Meldingen (plan 0036): what the sidecar tells the UI. The UI decides from the user's switches whether the OS shows it.
 export type NoticeKind = "build" | "claude" | "security" | "domain";
@@ -13,7 +13,7 @@ export const taskNotice = (t: ClaudeTask): Notice => ({
   body: t.state === "pr" ? `${t.title} · ready for review` : t.state === "draft" && t.note ? `${t.title} · ${t.note}` : t.title,
 });
 
-// Tasks that just came to the user (plan 0070): the agent reports through rigora_task in another process, so the app's poll of the
+// Tasks that just came to the user (plan 0070): the agent reports through nightdog_task in another process, so the app's poll of the
 // list is where a change is seen. The first look per project is only the baseline.
 const ENDS = new Set<ClaudeTask["state"]>(["pr", "done", "draft", "failed"]);
 const seen = new Map<string, ClaudeTask["state"]>();

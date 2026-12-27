@@ -1,4 +1,4 @@
-import type { Issue } from "@rigora/protocol";
+import type { Issue } from "@nightdog/protocol";
 import { expect, it } from "vitest";
 import { explain } from "../issueText.ts";
 import type { IssuePanel, PanelIssue, PanelRow, PanelTask } from "./data.ts";
@@ -115,7 +115,7 @@ it("says what went wrong when there is nothing to show yet", () => {
 });
 
 it("keeps what was last known when the server does not answer", () => {
-  expect(screen(task({ done: 1 }), ui({ lost: "gone away" }))).toMatchObject({ note: "Rigora does not answer: gone away", buttons: [{ act: "retry" }], rows: [{}, {}, {}] });
+  expect(screen(task({ done: 1 }), ui({ lost: "gone away" }))).toMatchObject({ note: "Nightdog does not answer: gone away", buttons: [{ act: "retry" }], rows: [{}, {}, {}] });
 });
 
 it("sends keys and titles as quoted data, below the limit of the chat", () => {

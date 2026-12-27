@@ -1,5 +1,5 @@
-import type { ComponentInfo, Project, SimilarComponent } from "@rigora/protocol";
-import { Button, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
+import type { ComponentInfo, Project, SimilarComponent } from "@nightdog/protocol";
+import { Button, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@nightdog/ui";
 import { useState } from "react";
 import { openFile } from "./editor.ts";
 import { LivePreview, PreviewDetails, usePreviewProgress } from "./Preview.tsx";
@@ -19,7 +19,7 @@ const promptFor = (project: string, c: ComponentInfo, all: ComponentInfo[]) =>
     `Props: ${c.propTypes.join(", ") || "none"}. Used in: ${c.usedIn.join(", ") || "no page"}.`,
     ...(c.duplicate ? ["This looks like a copy of a component that is used more often; see if they can be merged."] : []),
     ...(c.similar.length ? [`Looks like: ${c.similar.map((s) => `${all.find((x) => keyOf(x) === s.key)?.name ?? s.key} (${reasons[s.reason]})`).join(", ")}.`] : []),
-    `Use rigora_list_components (name: "${c.name}") for the details and reuse what is already there. What I want to change:`,
+    `Use nightdog_list_components (name: "${c.name}") for the details and reuse what is already there. What I want to change:`,
   ].join("\n");
 
 // Componenten board: every component and screen as a card, near-duplicates marked, details on the right.
@@ -75,7 +75,7 @@ export function ComponentsPage({
 
       {!current && all.length > 0 ? (
         <Panel title="Components">
-          <PanelState title={kind === "screens" ? "No screens found" : "Only screens found"} text="Rigora reads the pages of the Next.js app router in app/ or src/app/." />
+          <PanelState title={kind === "screens" ? "No screens found" : "Only screens found"} text="Nightdog reads the pages of the Next.js app router in app/ or src/app/." />
         </Panel>
       ) : !current ? (
         <Panel title="Components">
@@ -85,7 +85,7 @@ export function ComponentsPage({
               <Button onPress={onRetry}>Try again</Button>
             </PanelState>
           )}
-          {load.state === "ready" && <PanelState title="No components found" text="Rigora looks for React components: functions with a capital letter that return JSX." />}
+          {load.state === "ready" && <PanelState title="No components found" text="Nightdog looks for React components: functions with a capital letter that return JSX." />}
         </Panel>
       ) : (
         <div className="flex min-h-0 flex-1 gap-3">

@@ -1,7 +1,7 @@
-import { baseRef, GhMissing, ghRun, readGit, type Run } from "@rigora/adapters";
-import { isInside, slugOf } from "@rigora/core";
-import { cacheDir } from "@rigora/index";
-import type { ContentFile, ContentFileCollection, ContentFileRow, ContentFiles, ContentPull } from "@rigora/protocol";
+import { baseRef, GhMissing, ghRun, readGit, type Run } from "@nightdog/adapters";
+import { isInside, slugOf } from "@nightdog/core";
+import { cacheDir } from "@nightdog/index";
+import type { ContentFile, ContentFileCollection, ContentFileRow, ContentFiles, ContentPull } from "@nightdog/protocol";
 import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -15,7 +15,7 @@ import { readBlobs } from "./docs.ts";
 import { oneLine } from "./taskPrompt.ts";
 import { git } from "./verifyTask.ts";
 
-// Content in files (plan 0080, part 2; decision 0123): the Markdown and MDX under content/, read from the base branch or from Rigora's
+// Content in files (plan 0080, part 2; decision 0123): the Markdown and MDX under content/, read from the base branch or from Nightdog's
 // open pull request for a file, and saved as a commit on that pull request. The user's folder is only read, and only when GitHub is
 // not possible. File names come from the repository, so a path is used only when it is in the list of files.
 
@@ -33,7 +33,7 @@ const hash = (s: string, n: number) => createHash("sha256").update(s).digest("he
 const folderOf = (path: string) => /^(?:src\/)?content(?:\/[^/]+(?=\/))?/.exec(path)![0];
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 // A branch belongs to one file: a readable part, the file by its hash, and something new for each pull request.
-const stemOf = (full: string) => `rigora/content-${slugOf(nameOf(full).replace(/\.mdx?$/, "")) || "file"}-${hash(full, 10)}-`;
+const stemOf = (full: string) => `nightdog/content-${slugOf(nameOf(full).replace(/\.mdx?$/, "")) || "file"}-${hash(full, 10)}-`;
 
 type Entry = { path: string; id: string; size: number; mode: string };
 type Pull = ContentPull & { branch: string; commit: string };
@@ -51,29 +51,29 @@ const say = (e: Error & { stderr?: string }) => `${String(e.stderr ?? "").trim()
 
 const fetched = new Map<string, number>();
 
-// The base branch and Rigora's open pull requests, as fetched. fresh: ask GitHub now, for a save.
+// The base branch and Nightdog's open pull requests, as fetched. fresh: ask GitHub now, for a save.
 async function online(root: string, gh: Run, fresh: boolean): Promise<Online | Locked> {
   const prefix = await git(root, ["rev-parse", "--show-prefix"]).then((r) => r.stdout.replace(/\r?\n$/, ""), () => undefined);
-  if (prefix === undefined) return { locked: "This project is not a Git repository, so Rigora cannot make a pull request." };
-  if (!(await git(root, ["remote", "get-url", "origin"]).catch(() => undefined))) return { locked: "This project is not on GitHub yet, so Rigora cannot make a pull request." };
+  if (prefix === undefined) return { locked: "This project is not a Git repository, so Nightdog cannot make a pull request." };
+  if (!(await git(root, ["remote", "get-url", "origin"]).catch(() => undefined))) return { locked: "This project is not on GitHub yet, so Nightdog cannot make a pull request." };
   const base = (await readGit(root, 1))?.defaultBranch;
-  if (!base) return { locked: "This project has no commits yet, so Rigora cannot make a pull request." };
+  if (!base) return { locked: "This project has no commits yet, so Nightdog cannot make a pull request." };
   type Row = { number: number; url: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
   let open: Row[];
   try {
     open = JSON.parse(await gh(["pr", "list", "--state", "open", "--limit", "500", "--json", "number,url,headRefName,headRefOid,isCrossRepository"], root));
   } catch (e) {
-    return { locked: e instanceof GhMissing ? "GitHub CLI (gh) is not installed, so Rigora cannot make a pull request." : /auth|login/i.test(say(e as Error)) ? "You are not signed in to GitHub CLI (gh), so Rigora cannot make a pull request." : "GitHub did not answer, so Rigora cannot make a pull request." };
+    return { locked: e instanceof GhMissing ? "GitHub CLI (gh) is not installed, so Nightdog cannot make a pull request." : /auth|login/i.test(say(e as Error)) ? "You are not signed in to GitHub CLI (gh), so Nightdog cannot make a pull request." : "GitHub did not answer, so Nightdog cannot make a pull request." };
   }
   // Never a branch from a fork: anyone can give one this name.
-  const mine = open.filter((p) => p.isCrossRepository === false && /^rigora\/content-[a-z0-9-]+$/.test(p.headRefName));
+  const mine = open.filter((p) => p.isCrossRepository === false && /^nightdog\/content-[a-z0-9-]+$/.test(p.headRefName));
   const commitOf = (ref: string) => git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).then((r) => r.stdout.trim(), () => undefined);
   const known = await Promise.all(mine.map(async (p) => /^[0-9a-f]{40,64}$/.test(p.headRefOid) && !!(await commitOf(p.headRefOid)) && !!(await commitOf(`refs/remotes/origin/${p.headRefName}`))));
   const must = fresh || known.includes(false);
   if (must || Date.now() - (fetched.get(root) ?? 0) > 60_000) {
     const refs = [base, ...mine.map((p) => p.headRefName)].map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`);
     const done = await git(root, ["fetch", "-q", "--no-tags", "origin", ...refs], 30_000).then(() => true, () => false);
-    if (!done && must) return { locked: "Git on this computer cannot fetch from GitHub, so Rigora cannot make a pull request." };
+    if (!done && must) return { locked: "Git on this computer cannot fetch from GitHub, so Nightdog cannot make a pull request." };
     fetched.set(root, Date.now()); // also when it failed: offline, the next look does not wait again
   }
   const commit = await commitOf(await baseRef(root, base));
@@ -294,7 +294,7 @@ async function commit(root: string, on: Online, file: { path: string; mode: stri
     await git(at, ["read-tree", "HEAD"]);
     const id = (await bytes(at, ["hash-object", "-w", "--stdin"], file.text)).toString().trim();
     await git(at, ["update-index", "--add", "--cacheinfo", `${file.mode},${id},${full}`]);
-    await git(at, [...own, "commit", "-q", "-m", title, "-m", "Made on Rigora's Content screen."], 60_000).catch((e) => {
+    await git(at, [...own, "commit", "-q", "-m", title, "-m", "Made on Nightdog's Content screen."], 60_000).catch((e) => {
       throw new Error(`Git could not make the commit: ${say(e)}`);
     });
     await git(at, [...own, "push", "-q", "--no-follow-tags", "origin", `HEAD:refs/heads/${branch}`], 60_000).catch((e) => {
@@ -315,13 +315,13 @@ async function open(at: string, base: string, branch: string, title: string, ful
     return { number: Number(number), url };
   };
   try {
-    const body = `Changes \`${oneLine(full).replace(/`/g, "'")}\`. Made on Rigora's Content screen.`;
+    const body = `Changes \`${oneLine(full).replace(/`/g, "'")}\`. Made on Nightdog's Content screen.`;
     return pullOf((await gh(["pr", "create", "--draft", "--base", base, "--head", branch, "--title", title, "--body", body], at)).trim().split("\n").at(-1)!);
   } catch (e) {
     // The answer can be lost after GitHub made it.
     const made = await gh(["pr", "list", "--state", "open", "--head", branch, "--json", "url", "--jq", ".[0].url"], at).then((u) => pullOf(u.trim())).catch(() => undefined);
     if (made) return made;
-    // Without a pull request nobody would find the branch, and the next save would not use it. It is a second old and only Rigora's.
+    // Without a pull request nobody would find the branch, and the next save would not use it. It is a second old and only Nightdog's.
     await git(at, ["push", "-q", "--no-verify", "origin", "--delete", `refs/heads/${branch}`], 60_000).catch(() => {});
     throw new Error(`GitHub did not make the pull request: ${say(e as Error)}. Nothing was saved.`);
   }

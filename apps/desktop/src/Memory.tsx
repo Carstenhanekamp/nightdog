@@ -1,5 +1,5 @@
-import type { GitOverview, Memory, MemoryItem, Project } from "@rigora/protocol";
-import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
+import type { GitOverview, Memory, MemoryItem, Project } from "@nightdog/protocol";
+import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@nightdog/ui";
 import { useEffect, useRef, useState } from "react";
 import type { GitLoad } from "./Git.tsx";
 import { openUrl } from "./editor.ts";
@@ -25,13 +25,13 @@ const done = (i: MemoryItem) => i.status === "done";
 type Mode = "read" | "split" | "edit";
 type Tab = "memory" | "docs" | "plans";
 const tabOf = (kind: MemoryItem["kind"]): Tab => (kind === "plan" ? "plans" : kind === "doc" ? "docs" : "memory");
-const tabOfId = (id: string): Tab => (id.startsWith(".rigora/plans/") ? "plans" : id === "AGENTS.md" || id.startsWith(".rigora/") ? "memory" : "docs");
+const tabOfId = (id: string): Tab => (id.startsWith(".nightdog/plans/") ? "plans" : id === "AGENTS.md" || id.startsWith(".nightdog/") ? "memory" : "docs");
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const LABEL: Record<Tab, string> = { memory: "Memory", docs: "Documentation", plans: "Plans" };
 const NONE: Record<Tab, [string, string]> = {
-  memory: ["No memory yet", "Put rules in AGENTS.md and decisions in .rigora/memory."],
+  memory: ["No memory yet", "Put rules in AGENTS.md and decisions in .nightdog/memory."],
   docs: ["No documentation yet", "A README.md, a CLAUDE.md and the pages in docs show here."],
-  plans: ["No plans yet", "Plans live in .rigora/plans."],
+  plans: ["No plans yet", "Plans live in .nightdog/plans."],
 };
 // A file to open side by side: a decision to fill in, or a page with an issue at a line.
 export type MemoryFocus = { id: string; line?: number };
@@ -56,7 +56,7 @@ export function MemoryPage({
   onRetry: () => void;
   onChange: (m: Memory) => void;
 }) {
-  const [tab, setTab] = useState<Tab>(focus && focus.id !== "AGENTS.md" && !focus.id.startsWith(".rigora/") ? "docs" : "memory");
+  const [tab, setTab] = useState<Tab>(focus && focus.id !== "AGENTS.md" && !focus.id.startsWith(".nightdog/") ? "docs" : "memory");
   const [selected, setSelected] = useState<Record<string, string>>(focus ? { [tab]: focus.id } : {});
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [mode, setMode] = useState<Mode>(focus ? "split" : "read");
@@ -216,7 +216,7 @@ export function MemoryPage({
                 {title === "Inbox" && list.length === 0 && <div className="px-2.5 pt-1 pb-2.5 text-(length:--text-sm) text-fg-2">No new notes. What Claude Code remembers locally about this project comes in here, so you can share it with the team.</div>}
               </div>
             ))}
-            {tab === "plans" && plans === 0 && items.every((i) => i.kind !== "plan") && <div className="px-2.5 py-2 text-(length:--text-sm) text-fg-2">No plans yet. A plan lives in .rigora/plans and starts at Design.</div>}
+            {tab === "plans" && plans === 0 && items.every((i) => i.kind !== "plan") && <div className="px-2.5 py-2 text-(length:--text-sm) text-fg-2">No plans yet. A plan lives in .nightdog/plans and starts at Design.</div>}
           </nav>
 
           <section aria-label="Document" className={`${card} @container flex min-w-0 flex-1 flex-col overflow-hidden`}>

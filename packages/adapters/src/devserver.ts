@@ -94,7 +94,7 @@ export async function pagePath(base: string, route: string, get: GetText): Promi
 const TEMPLATE_FILES = /^(next|vercel|file|globe|window)\.svg$|^favicon\.(ico|svg|png)$|^(apple-touch-icon|icon)\.png$|^robots\.txt$|^website-template-OG\.webp$/i;
 
 // Up to three files from public/ that this project serves and a template does not, to recognise its dev server.
-// None (only template files): the project is never matched, and Rigora starts its own server.
+// None (only template files): the project is never matched, and Nightdog starts its own server.
 export async function projectProbe(root: string): Promise<{ path: string; body: Buffer }[]> {
   const files = await readdir(join(root, "public"), { withFileTypes: true }).catch(() => []);
   const probe: { path: string; body: Buffer }[] = [];
