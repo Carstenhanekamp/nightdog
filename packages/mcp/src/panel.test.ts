@@ -50,7 +50,13 @@ it("gives the panel only to a client that can show it", async () => {
 
 it("sends the page without addresses outside", async () => {
   const c = await connect(project(), true);
-  const [page] = (await c.readResource({ uri: "ui://rigora/issues.html" })).contents as { mimeType: string; text: string }[];
+  // The address the tools name is the one in the list, and it is new for each version of the page.
+  const [{ uri }] = (await c.listResources()).resources;
+  expect(uri).toMatch(/^ui:\/\/rigora\/issues-\w+\.html$/);
+  for (const t of (await c.listTools()).tools.filter((t) => t._meta?.ui)) expect(t._meta!.ui).toMatchObject({ resourceUri: uri });
+  const read = async (uri: string) => (await c.readResource({ uri })).contents as { uri: string; mimeType: string; text: string }[];
+  const [page] = await read(uri);
+  expect(await read("ui://rigora/issues.html")).toMatchObject([{ uri: "ui://rigora/issues.html", text: page.text }]); // from an older chat
   expect(page.mimeType).toBe(RESOURCE_MIME_TYPE);
   expect(page.text).toContain("Rigora reads your project");
   expect(page.text).not.toMatch(/(?:src|href)\s*=\s*["']?https?:|@import|url\(\s*["']?https?:/i);

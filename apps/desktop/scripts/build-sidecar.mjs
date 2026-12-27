@@ -4,6 +4,7 @@
 // Homebrew libraries, so that build only runs on this Mac. CI uses the official node build.
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -22,7 +23,10 @@ mkdirSync(dist, { recursive: true });
 mkdirSync(join(root, "src-tauri", "binaries"), { recursive: true });
 
 // The panel in the chat (plan 0077) goes in as finished text: the sidecar has no source files to build it from.
-const panel = { name: "panel", setup: (b) => b.onLoad({ filter: /[\\/]mcp[\\/]src[\\/]panel[\\/]build\.ts$/ }, async () => ({ contents: `export const buildPanel = async () => ${JSON.stringify(await buildPanel())};` })) };
+const panel = { name: "panel", setup: (b) => b.onLoad({ filter: /[\\/]mcp[\\/]src[\\/]panel[\\/]build\.ts$/ }, async () => {
+  const page = await buildPanel();
+  return { contents: `export const PAGE_ID = "${createHash("sha256").update(page).digest("hex").slice(0, 12)}";\nexport const buildPanel = async () => ${JSON.stringify(page)};` };
+}) };
 
 // Node 22 SEA needs one CommonJS file.
 const bundle = join(dist, "rigora.cjs");

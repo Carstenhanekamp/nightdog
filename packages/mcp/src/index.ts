@@ -1,5 +1,5 @@
 import { getUiCapability, registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { resolve } from "node:path";
 import { API_KEYS, baseRef, keyName, liveWeb, readCiLog, readGitOverview, readKeychain } from "@rigora/adapters";
@@ -26,6 +26,7 @@ import { formatUnchecked, projectChecks } from "./projectChecks.ts";
 import { formatJudged, judge, mainFolder } from "./judge.ts";
 import { isIssueKey, keysOf, oneLine, promptData } from "./taskPrompt.ts";
 import { type PanelAsk, readPanel } from "./panel.ts";
+import { buildPanel, PAGE_ID } from "./panel/build.ts";
 import { KEY_MAX, type IssuePanel } from "./panel/data.ts";
 import { aboutOf, blockOf, findingsOf, formatPlain, formatPlan, placeOf } from "./picks.ts";
 import { addTask, formatTask, formatTasks, readTasks, recordCheck, reportTask, setChecking, taskPrompt } from "./tasks.ts";
@@ -294,14 +295,18 @@ export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored
 }
 
 // The panel in the chat (plan 0077), only for a client that can show it: another one keeps the tools of its profile and nothing more.
-const PANEL = "ui://rigora/issues.html";
+const PANEL = `ui://rigora/issues-${PAGE_ID}.html`;
 function registerPanel(server: McpServer, cwd: string, readGit: (path: string) => Promise<GitOverview | undefined>, active?: Set<string>): void {
   if (active && !active.has("rigora_list_issues")) return;
   // Before the client connects: the SDK takes no new kind of thing after that.
-  registerAppResource(server, "Rigora issues", PANEL, { description: "Pick what to fix, follow the work and see the proof" }, async () => ({
+  const about = { description: "Pick what to fix, follow the work and see the proof" };
+  const page = async (uri: URL) => ({
     // Its own border, and no address outside: scripts, styles and icons are in the page.
-    contents: [{ uri: PANEL, mimeType: RESOURCE_MIME_TYPE, text: await (await import("./panel/build.ts")).buildPanel(), _meta: { ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [] } } } }],
-  }));
+    contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: await buildPanel(), _meta: { ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [] } } } }],
+  });
+  registerAppResource(server, "Rigora issues", PANEL, about, page);
+  // An older chat asks for the address of an older version: it gets the page of now.
+  server.registerResource("Rigora issues, older address", new ResourceTemplate("ui://rigora/{page}", { list: undefined }), { ...about, mimeType: RESOURCE_MIME_TYPE }, page);
   const panel = (ask: PanelAsk) => readPanel(cwd, ask, () => readIssues(cwd, ask.path, readGit));
   const answer = (data: IssuePanel, body: string) => ({ ...text(body), structuredContent: { ...data } });
   server.server.oninitialized = () => {
