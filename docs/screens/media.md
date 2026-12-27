@@ -27,4 +27,4 @@ For every collection and global it reads the records at depth 0: the published v
 
 ## MCP
 
-- `rigora_content` with `media: true` gives the photos of an upload collection (`collection`, else the first): one line with the number of files, how many are not used, without alt text and large, then 50 files per page (`page`) as short lines (id, file name, size in pixels and bytes, how often used, no alt, large). It reads the whole collection up to 2,000 files. Read only, dev server only, with the login of the Content or Blog screen. The usage check also reads the `users` collection (an avatar is a use), but MCP answers only counts.
+- `rigora_content` with `media: true` gives the photos of an upload collection (`collection`, else the first): one line with the number of files, how many are not used, without alt text and large, then 50 files per page (`page`) as short lines (id, file name, size in pixels and bytes, how often used, no alt, large). It reads the whole collection up to 2,000 files. Read only, dev server only, with the login of the Content screen. The usage check also reads the `users` collection (an avatar is a use), but MCP answers only counts.
