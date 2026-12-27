@@ -60,7 +60,7 @@ export const stemOf = (key: string) => key.replace(/^(git:ci-failed:.+):[0-9a-f]
 // A task can also be about a blog post or a hosting step; those are no issue Rigora can look for again.
 export const isIssueKey = (key: string) => /^(index|payload|memory|docs|scanner|git:ci-failed|domain|findability):/.test(key);
 
-// New feature on Workflows: a task like the others, that builds instead of solves (decision 0105).
+// A feature: a task like the others, that builds instead of solves (decision 0105).
 export const isFeature = (t: Pick<ClaudeTask, "issues">) => t.issues.some((k) => k.startsWith("feature:"));
 
 // The checks of a project by name (plan 0068).

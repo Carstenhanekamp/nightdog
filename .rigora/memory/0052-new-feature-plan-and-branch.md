@@ -1,5 +1,7 @@
 # 0052 Nieuwe feature makes the branch, then the plan
 
+Replaced for the app by decision 0119: Rigora does not ask for features.
+
 Date: 2026-12-15
 
 ## Choice

@@ -285,7 +285,7 @@ it("gives a Payload issue its fix on the line below", () => {
 
 it("answers rigora_packages with one line per recipe and the changes of one", async () => {
   const list = await call({ path: "example-shop" }, "rigora_packages");
-  expect(list.content[0].text.split("\n")[0]).toMatch(/^4 recipes · \d installed · npm$/);
+  expect(list.content[0].text.split("\n")[0]).toMatch(/^5 recipes · \d installed · npm$/);
   const one = await call({ path: "example-shop", id: "llms-txt" }, "rigora_packages");
   expect(one.content[0].text).toContain("- create public/llms.txt");
   expect((await call({ path: "example-shop", id: "nope" }, "rigora_packages")).isError).toBe(true);

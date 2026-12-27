@@ -5,6 +5,8 @@ date: 2026-12-21
 
 # 0105 A new feature is a Claude task that starts with a plan
 
+Replaced for the app by decision 0119: Rigora does not ask for features.
+
 **Decision.** *New feature* on Workflows asks what it should do and sends it as a task with *Show me the plan first* on. It has the same page, checks and merge as a fix. Only making a branch and an empty plan stays possible in the same window (decision 0052).
 
 **Why.** The button made a branch and an empty file, and then nothing happened. A feature needs the same steps as a fix, and those exist.

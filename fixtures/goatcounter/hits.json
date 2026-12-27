@@ -1,0 +1,33 @@
+{
+  "more": false,
+  "total": 412,
+  "hits": [
+    {
+      "count": 210,
+      "event": false,
+      "max": 20,
+      "path": "/",
+      "path_id": 1,
+      "title": "Home",
+      "stats": []
+    },
+    {
+      "count": 12,
+      "event": true,
+      "max": 3,
+      "path": "signup-click",
+      "path_id": 2,
+      "title": "",
+      "stats": []
+    },
+    {
+      "count": 96,
+      "event": false,
+      "max": 9,
+      "path": "/pricing",
+      "path_id": 3,
+      "title": "Pricing",
+      "stats": []
+    }
+  ]
+}

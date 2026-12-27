@@ -568,7 +568,6 @@ export interface CheckItem {
   label: string;
   state: CheckItemState;
   detail?: string; // file:line, a count, "door jou"
-  output?: string; // last lines of a failing script
 }
 
 export interface Feature {
@@ -578,7 +577,6 @@ export interface Feature {
   step: StepId;
   steps: { id: StepId; state: "done" | "current" | "todo"; note?: string }[];
   checks: CheckItem[]; // of the current step
-  checkedOut: boolean; // the branch is the one in the working tree, so local checks can run
 }
 
 export interface WorkflowOverview {
@@ -978,39 +976,59 @@ export type BingStats =
 
 // Visitors (5.3): numbers from the user's own Rybbit; the API key stays in the OS keychain (decision 0022).
 export interface VisitorsConfig {
-  url: string; // the Rybbit instance, https://app.rybbit.io or self-hosted
-  site: string; // Rybbit site ID
+  provider?: "goatcounter" | "rybbit"; // none: Rybbit, from before GoatCounter could be connected
+  url: string; // https://<code>.goatcounter.com, https://app.rybbit.io, or self-hosted
+  site?: string; // Rybbit site ID; a GoatCounter address is one site
 }
 
 export interface AnalyticsScript {
-  provider: "rybbit" | "plausible" | "umami" | "google" | "vercel" | "posthog" | "fathom" | "matomo";
+  provider: "goatcounter" | "rybbit" | "plausible" | "umami" | "google" | "vercel" | "posthog" | "fathom" | "matomo";
   file: string; // where it was found, relative
-  url?: string; // Rybbit: the instance the script loads from
+  url?: string; // GoatCounter and Rybbit: the instance the script reports to
   site?: string; // Rybbit: data-site-id
 }
 
 export interface VisitorCount {
-  value: string; // a path or a referrer
+  value: string; // a path, a referrer, a country …
   count: number;
+  title?: string; // GoatCounter: the page's title
 }
 
 export interface VisitorStats {
   days: number;
-  visitors: number;
-  pageviews: number;
-  sessions: number;
-  bounceRate: number; // percent
-  duration: number; // average session, seconds
-  perDay: { day: string; visitors: number; pageviews: number }[]; // YYYY-MM-DD, oldest first
+  visitors: number; // GoatCounter: visits, one per person per page
+  change?: number; // GoatCounter: percent against the same days before; none when those had no visits
+  // Rybbit only: GoatCounter does not measure these.
+  pageviews?: number;
+  sessions?: number;
+  bounceRate?: number; // percent
+  duration?: number; // average session, seconds
+  perDay: { day: string; visitors: number; pageviews?: number }[]; // YYYY-MM-DD, oldest first
   pages: VisitorCount[];
   sources: VisitorCount[];
+}
+
+// GoatCounter: who visits. A list is empty when GoatCounter has nothing or does not collect it.
+export interface VisitorDetails {
+  countries: VisitorCount[];
+  devices: VisitorCount[];
+  browsers: VisitorCount[];
+  systems: VisitorCount[];
+  languages: VisitorCount[];
+}
+
+// The last steps of Set up GoatCounter: is the script on the production site?
+export interface VisitorsSite {
+  site?: string; // the production address; none when Rigora does not know it
+  script: boolean;
+  error?: string; // the site could not be read
 }
 
 export interface VisitorsOverview {
   config?: VisitorsConfig;
   scripts: AnalyticsScript[];
   stats?: VisitorStats; // only when a key was given
-  error?: string; // Rybbit refused or could not be reached
+  error?: string; // the service refused or could not be reached
 }
 
 // Pakketten (plan 0022): recipes from recipes/, what the project has and what installing one changes.

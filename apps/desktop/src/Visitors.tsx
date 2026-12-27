@@ -1,12 +1,16 @@
-import type { AnalyticsScript, Project, VisitorCount, VisitorsOverview, VisitorStats } from "@rigora/protocol";
+import type { AnalyticsScript, Project, VisitorCount, VisitorDetails, VisitorsConfig, VisitorsOverview, VisitorStats } from "@rigora/protocol";
 import { Badge, Button, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { openUrl } from "./editor.ts";
+import { InstallDialog } from "./Recipes.tsx";
 import { call } from "./sidecar.ts";
 import { isOffline, staleText } from "./states.ts";
+import { VisitorsSetup } from "./VisitorsSetup.tsx";
 
 type Load = { state: "loading" } | { state: "ready"; data: VisitorsOverview; keyMissing: boolean } | { state: "error"; message: string };
+type Details = { state: "loading" } | { state: "ready"; data: VisitorDetails } | { state: "error"; message: string };
+type Service = "goatcounter" | "rybbit";
 type Period = "7" | "30" | "90";
 
 const card = "rounded-(--radius-md) border border-line bg-bg";
@@ -17,8 +21,9 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: "30", label: "30 days" },
   { id: "90", label: "90 days" },
 ];
-const providerLabel: Record<AnalyticsScript["provider"], string> = { rybbit: "Rybbit", plausible: "Plausible", umami: "Umami", google: "Google Analytics", vercel: "Vercel Analytics", posthog: "PostHog", fathom: "Fathom", matomo: "Matomo" };
-const keyName = (url: string) => `rybbit:${url}`; // the same name as keyName in @rigora/adapters
+const providerLabel: Record<AnalyticsScript["provider"], string> = { goatcounter: "GoatCounter", rybbit: "Rybbit", plausible: "Plausible", umami: "Umami", google: "Google Analytics", vercel: "Vercel Analytics", posthog: "PostHog", fathom: "Fathom", matomo: "Matomo" };
+const serviceOf = (c?: VisitorsConfig): Service => c?.provider ?? "rybbit"; // no provider: from before GoatCounter
+const keyName = (c: VisitorsConfig) => `${serviceOf(c)}:${c.url}`; // the same name as keyName in @rigora/adapters
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)); // invoke rejects with a string
 const n = (v: number) => Math.round(v).toLocaleString("en-GB");
 const hostOf = (url: string) => {
@@ -29,42 +34,47 @@ const hostOf = (url: string) => {
   }
 };
 
-// Verouderd: the last numbers per Rybbit site and period in this session, shown with their time when Rybbit fails.
+// Verouderd: the last numbers per site and period in this session, shown with their time when the service fails.
 const lastStats = new Map<string, { stats: VisitorStats; at: number }>();
-const statsKey = (c: NonNullable<VisitorsOverview["config"]>, days: number) => `${c.url}|${c.site}|${days}`;
+const statsKey = (c: NonNullable<VisitorsOverview["config"]>, days: number) => `${keyName(c)}|${c.site}|${days}`;
+const lastDetails = new Map<string, VisitorDetails>(); // the same for who visits
 const remember = (o: VisitorsOverview) => (o.stats && o.config && lastStats.set(statsKey(o.config, o.stats.days), { stats: o.stats, at: Date.now() }), o);
 
+const readable = (s: AnalyticsScript): s is AnalyticsScript & { provider: Service } => s.provider === "goatcounter" || s.provider === "rybbit";
+
 function emptyText(scripts: AnalyticsScript[]): string {
-  const rybbit = scripts.find((s) => s.provider === "rybbit");
-  if (rybbit) return `Rybbit is in ${rybbit.file}. Connect your own Rybbit with an API key to see the numbers here.`;
-  if (scripts[0]) return `Your project uses ${providerLabel[scripts[0].provider]} (${scripts[0].file}). Rigora only reads Rybbit for now: open source and also on your own server.`;
-  return "No analytics script found in the code. Rigora reads Rybbit: open source and also on your own server.";
+  const known = scripts.find(readable);
+  if (known) return `${providerLabel[known.provider]} is in ${known.file}. Connect it with an API key to see the numbers here.`;
+  const free = "GoatCounter is free for personal sites and small businesses, and needs no server.";
+  if (scripts[0]) return `Your project uses ${providerLabel[scripts[0].provider]} (${scripts[0].file}). Rigora reads GoatCounter and Rybbit. ${free}`;
+  return `No analytics script found in the code. ${free}`;
 }
 
-// Visitors per day as bars; the numbers are in a hidden table for screen readers.
-function DayChart({ stats }: { stats: VisitorStats }) {
+// Visitors (GoatCounter: visits) per day as bars; the numbers are in a hidden table for screen readers.
+function DayChart({ stats, visits }: { stats: VisitorStats; visits: boolean }) {
   const W = 640;
   const H = 150;
   const max = Math.max(4, ...stats.perDay.map((d) => d.visitors));
   const step = W / stats.perDay.length;
+  const bar = Math.min(step * 0.7, 44);
   const fmt = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   const mid = stats.perDay[Math.floor(stats.perDay.length / 2)];
   return (
     <div className="mt-3">
       <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-36 w-full">
         {stats.perDay.map((d, i) => (
-          <rect key={d.day} x={i * step + step * 0.15} width={step * 0.7} y={H - (d.visitors / max) * H} height={(d.visitors / max) * H} rx={2} fill="var(--color-fg)">
-            <title>{`${fmt(d.day)}: ${n(d.visitors)} ${d.visitors === 1 ? "visitor" : "visitors"}, ${n(d.pageviews)} ${d.pageviews === 1 ? "pageview" : "pageviews"}`}</title>
+          <rect key={d.day} x={i * step + (step - bar) / 2} width={bar} y={H - (d.visitors / max) * H} height={(d.visitors / max) * H} rx={2} fill="var(--chart)">
+            <title>{`${fmt(d.day)}: ${n(d.visitors)} ${visits ? "visit" : "visitor"}${d.visitors === 1 ? "" : "s"}${d.pageviews === undefined ? "" : `, ${n(d.pageviews)} ${d.pageviews === 1 ? "pageview" : "pageviews"}`}`}</title>
           </rect>
         ))}
       </svg>
       <table className="sr-only">
-        <caption>Visitors per day</caption>
+        <caption>{visits ? "Visits" : "Visitors"} per day</caption>
         <thead>
           <tr>
             <th scope="col">Day</th>
-            <th scope="col">Visitors</th>
-            <th scope="col">Pageviews</th>
+            <th scope="col">{visits ? "Visits" : "Visitors"}</th>
+            {!visits && <th scope="col">Pageviews</th>}
           </tr>
         </thead>
         <tbody>
@@ -72,7 +82,7 @@ function DayChart({ stats }: { stats: VisitorStats }) {
             <tr key={d.day}>
               <th scope="row">{fmt(d.day)}</th>
               <td>{d.visitors}</td>
-              <td>{d.pageviews}</td>
+              {!visits && <td>{d.pageviews}</td>}
             </tr>
           ))}
         </tbody>
@@ -86,7 +96,10 @@ function DayChart({ stats }: { stats: VisitorStats }) {
   );
 }
 
-function CountTable({ title, head, rows, isPath, days }: { title: string; head: string; rows: VisitorCount[]; isPath?: boolean; days: number }) {
+// share: percent of the whole list instead of counts. none: the name of a row without one.
+function CountTable({ title, head, rows, none, share, days, empty = "No visits in this period yet." }: { title: string; head: string; rows: VisitorCount[]; none: string; share?: boolean; days: number; empty?: string }) {
+  const all = rows.reduce((sum, r) => sum + r.count, 0);
+  const percent = (v: number) => (v / all < 0.005 ? "<1%" : `${Math.round((v / all) * 100)}%`);
   return (
     <section className={`${card} overflow-hidden`}>
       <h2 className="m-0 px-3.5 pt-3.5 pb-1 text-(length:--text-ui) font-semibold">{title}</h2>
@@ -97,82 +110,135 @@ function CountTable({ title, head, rows, isPath, days }: { title: string; head: 
               <th scope="col" className="px-3.5 py-2 text-left font-medium">
                 {head}
               </th>
-              <th scope="col" className="px-3.5 py-2 text-right font-medium">
-                {days} days
+              <th scope="col" className="px-3.5 py-2 text-right font-medium whitespace-nowrap">
+                {share ? "Share" : `${days} days`}
               </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {rows.slice(0, 10).map((r) => (
               <tr key={r.value} className="border-t border-line">
-                <th scope="row" className={`max-w-0 truncate px-3.5 py-2 text-left font-medium ${r.value ? `${mono} text-(length:--text-sm)` : ""}`} title={r.value}>
-                  {r.value || (isPath ? "/" : "Direct")}
+                <th scope="row" className={`w-full max-w-0 truncate px-3.5 py-2 text-left font-medium ${r.value.startsWith("/") ? `${mono} text-(length:--text-sm)` : ""}`} title={r.value}>
+                  {r.value || none}
+                  {r.title && <span className="block truncate font-(family-name:--font-sans) font-normal text-fg-2">{r.title}</span>}
                 </th>
-                <td className="px-3.5 py-2 text-right tabular-nums">{n(r.count)}</td>
+                <td className="px-3.5 py-2 text-right whitespace-nowrap tabular-nums" title={share ? n(r.count) : undefined}>
+                  {share ? percent(r.count) : n(r.count)}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : (
-        <p className="m-0 px-3.5 pb-3.5 text-(length:--text-sm) text-fg-2">No visits in this period yet.</p>
+        <p className="m-0 px-3.5 pb-3.5 text-(length:--text-sm) text-fg-2">{empty}</p>
       )}
     </section>
   );
 }
 
-// Board Bezoekers (5.3), view Kerncijfers: numbers from the user's own Rybbit, the key from the OS keychain.
+const DETAILS: [keyof VisitorDetails, string, string][] = [
+  ["countries", "Countries", "Country"],
+  ["devices", "Devices", "Device"],
+  ["browsers", "Browsers", "Browser"],
+  ["systems", "Systems", "System"],
+  ["languages", "Languages", "Language"],
+];
+// Who visits (GoatCounter): after the key figures, because it takes five more requests.
+function DetailTables({ details, stats, onRetry }: { details: Details; stats: VisitorStats; onRetry: () => void }) {
+  if (details.state === "error")
+    return (
+      <section className={`${card} col-span-full`}>
+        <PanelState error title="Countries, devices and more could not be read" text={details.message}>
+          <Button onPress={onRetry}>Try again</Button>
+        </PanelState>
+      </section>
+    );
+  return DETAILS.map(([id, title, head]) =>
+    details.state === "loading" ? (
+      <section key={id} className={`${card} overflow-hidden`}>
+        <h2 className="m-0 px-3.5 pt-3.5 pb-1 text-(length:--text-ui) font-semibold">{title}</h2>
+        <PanelSkeleton rows={3} slow="Waiting for GoatCounter…" />
+      </section>
+    ) : (
+      <CountTable key={id} title={title} head={head} rows={details.data[id]} none="Unknown" share days={stats.days} empty="GoatCounter does not collect this. You can turn it on in its settings." />
+    ),
+  );
+}
+
+// Board Bezoekers (5.3), view Kerncijfers: numbers from the user's own GoatCounter or Rybbit, the key from the OS keychain.
 export function VisitorsPage({ project }: { project: Project }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [period, setPeriod] = useState<Period>("7");
   const [form, setForm] = useState({ url: "", site: "", key: "" });
+  const [chosen, setService] = useState<Service>(); // the service in the form, once picked
+  const [installing, setInstalling] = useState(false);
+  const [setup, setSetup] = useState(false);
+  const [address, setAddress] = useState<string>(); // the account from step 1 of the setup, also after closing it
+  const [details, setDetails] = useState<Details>({ state: "loading" });
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [retrying, setRetrying] = useState(false);
 
   const request = useRef(0); // a period switch while a slower answer is on its way: only the newest counts
+  const readDetails = async (o: VisitorsOverview, key: string) => {
+    if (!o.stats?.visitors || serviceOf(o.config) !== "goatcounter") return;
+    const mine = request.current;
+    const id = statsKey(o.config!, o.stats.days);
+    const old = lastDetails.get(id);
+    setDetails(old ? { state: "ready", data: old } : { state: "loading" });
+    const next = await call<VisitorDetails>("visitors.details", { key, days: o.stats.days }).then((data): Details => (lastDetails.set(id, data), { state: "ready", data }), (e): Details => ({ state: "error", message: message(e) }));
+    if (mine === request.current) setDetails(next);
+  };
   const refresh = async (days = period) => {
     const mine = ++request.current;
     const show = (next: Load) => mine === request.current && setLoad(next);
     try {
       const base = await call<VisitorsOverview | null>("visitors.get");
       if (!base) return show({ state: "error", message: "No project open." });
-      const rybbit = base.scripts.find((s) => s.provider === "rybbit");
-      setForm((f) => ({ url: f.url || base.config?.url || rybbit?.url || "", site: f.site || base.config?.site || rybbit?.site || "", key: "" }));
+      const known = base.config ?? base.scripts.find(readable);
+      setForm((f) => ({ url: f.url || known?.url || "", site: f.site || known?.site || "", key: "" }));
       // A keychain that cannot be read counts as a missing key: the form and Ontkoppelen stay reachable.
-      const key = base.config ? await invoke<string | null>("secret_get", { name: keyName(base.config.url) }).catch((e) => (mine === request.current && setProblem(message(e)), null)) : null;
-      show({ state: "ready", data: key ? remember(await call<VisitorsOverview>("visitors.get", { key, days: Number(days) })) : base, keyMissing: !!base.config && !key });
+      const key = base.config ? await invoke<string | null>("secret_get", { name: keyName(base.config) }).catch((e) => (mine === request.current && setProblem(message(e)), null)) : null;
+      const data = key ? remember(await call<VisitorsOverview>("visitors.get", { key, days: Number(days) })) : base;
+      show({ state: "ready", data, keyMissing: !!base.config && !key });
+      if (key && mine === request.current) void readDetails(data, key);
     } catch (e) {
       show({ state: "error", message: message(e) });
     }
   };
   useEffect(() => void refresh(), []);
 
+  // The sidecar checks the key with the service first; only an accepted key goes in the keychain.
+  const save = async (input: { provider: Service; url: string; site?: string; key: string }) => {
+    const data = await call<VisitorsOverview>("visitors.connect", { ...input, days: Number(period) });
+    await invoke("secret_set", { name: keyName(data.config!), value: input.key.trim() });
+    const old = load.state === "ready" ? load.data.config : undefined;
+    if (old && keyName(old) !== keyName(data.config!)) await invoke("secret_delete", { name: keyName(old) }).catch(() => {}); // the new key is saved; a leftover is harmless
+    request.current++; // an older answer on its way does not count any more
+    setForm((f) => ({ ...f, key: "" }));
+    setEditing(false);
+    setLoad({ state: "ready", data: remember(data), keyMissing: false });
+    void readDetails(data, input.key.trim());
+  };
   const connect = async (ev: FormEvent) => {
     ev.preventDefault();
     setBusy(true);
     setProblem(undefined);
     try {
-      // The sidecar checks the key with Rybbit first; only an accepted key goes in the keychain.
-      const data = await call<VisitorsOverview>("visitors.connect", { url: form.url, site: form.site, key: form.key, days: Number(period) });
-      await invoke("secret_set", { name: keyName(data.config!.url), value: form.key.trim() });
-      const old = load.state === "ready" ? load.data.config?.url : undefined;
-      if (old && old !== data.config!.url) await invoke("secret_delete", { name: keyName(old) }).catch(() => {}); // the new key is saved; a leftover is harmless
-      setForm((f) => ({ ...f, key: "" }));
-      setEditing(false);
-      setLoad({ state: "ready", data: remember(data), keyMissing: false });
+      await save({ provider: service, ...form });
     } catch (e) {
       setProblem(message(e));
     } finally {
       setBusy(false);
     }
   };
-  const disconnect = async (url: string) => {
+  const disconnect = async (config: VisitorsConfig) => {
     setBusy(true);
     setProblem(undefined);
     try {
       setLoad({ state: "ready", data: await call<VisitorsOverview>("visitors.disconnect"), keyMissing: false });
-      await invoke("secret_delete", { name: keyName(url) }).catch((e) => setProblem(`Disconnected, but the key could not be removed from the keychain: ${message(e)}`));
+      await invoke("secret_delete", { name: keyName(config) }).catch((e) => setProblem(`Disconnected, but the key could not be removed from the keychain: ${message(e)}`));
     } catch (e) {
       setProblem(message(e));
     } finally {
@@ -181,29 +247,34 @@ export function VisitorsPage({ project }: { project: Project }) {
   };
 
   const d = load.state === "ready" ? load.data : undefined;
-  const rybbitScript = d?.scripts.find((s) => s.provider === "rybbit");
-  // Rybbit failed: the last numbers of this period stay, with their time in the top bar (Verouderd).
+  const connected = d?.config && serviceOf(d.config);
+  const service = chosen ?? connected ?? d?.scripts.find(readable)?.provider ?? "goatcounter";
+  const visits = connected === "goatcounter";
+  const placed = d?.scripts.some((s) => s.provider === connected);
+  // The service failed: the last numbers of this period stay, with their time in the top bar (Verouderd).
   const kept = d?.error && d.config && !d.stats ? lastStats.get(statsKey(d.config, Number(period))) : undefined;
   const s = d?.stats ?? kept?.stats;
+  const oldDetails = kept && lastDetails.get(statsKey(d!.config!, Number(period)));
+  const shownDetails: Details = kept ? (oldDetails ? { state: "ready", data: oldDetails } : { state: "loading" }) : details;
   const retry = () => (setRetrying(true), void refresh().finally(() => setRetrying(false)));
   const formShown = !d?.config || (load.state === "ready" && load.keyMissing) || editing;
 
   const connectForm = (
     <form onSubmit={connect} className={`${card} flex flex-col gap-2.5 px-4 py-3.5`}>
-      <h2 className="m-0 text-(length:--text-ui) font-semibold">Connect Rybbit</h2>
+      <h2 className="m-0 text-(length:--text-ui) font-semibold">{!d?.config && service === "goatcounter" ? "Already have a GoatCounter account" : `Connect ${providerLabel[service]}`}</h2>
       {(
         [
-          ["url", "Address", "https://app.rybbit.io", "url"],
-          ["site", "Site ID", "1", "text"],
+          ["url", "Address", service === "rybbit" ? "https://app.rybbit.io" : "https://mycode.goatcounter.com", "url"],
+          ...(service === "rybbit" ? ([["site", "Site ID", "1", "text"]] as const) : []),
           ["key", "API key", "", "password"],
         ] as const
       ).map(([id, label, placeholder, type]) => (
         <div key={id} className="flex flex-wrap items-center gap-2">
-          <label htmlFor={`rybbit-${id}`} className="w-24 font-medium">
+          <label htmlFor={`visitors-${id}`} className="w-24 font-medium">
             {label}
           </label>
           <input
-            id={`rybbit-${id}`}
+            id={`visitors-${id}`}
             type={type}
             required
             value={form[id]}
@@ -217,11 +288,15 @@ export function VisitorsPage({ project }: { project: Project }) {
         </div>
       ))}
       {problem && <ErrorLine>{problem}</ErrorLine>}
-      <div className="flex gap-2">
-        <Button type="submit" variant="primary" isDisabled={busy}>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" variant={d?.config || service === "rybbit" ? "primary" : undefined} isDisabled={busy}>
           {busy ? "Connecting…" : "Connect"}
         </Button>
-        {editing && <Button onPress={() => (setEditing(false), setProblem(undefined))}>Cancel</Button>}
+        {editing ? (
+          <Button onPress={() => (setEditing(false), setProblem(undefined))}>Cancel</Button>
+        ) : (
+          <Button onPress={() => (setService(service === "rybbit" ? "goatcounter" : "rybbit"), setForm({ url: "", site: "", key: "" }), setProblem(undefined))}>{service === "rybbit" ? "Use GoatCounter" : "I already use Rybbit"}</Button>
+        )}
       </div>
     </form>
   );
@@ -231,19 +306,28 @@ export function VisitorsPage({ project }: { project: Project }) {
       <h2 className="m-0 text-(length:--text-ui) font-semibold">Connection</h2>
       <div className="flex items-center justify-between gap-2 border-b border-line py-2">
         <span>Tracking script</span>
-        {rybbitScript ? <Badge tone="live">Placed</Badge> : <Badge tone="warning">Not found</Badge>}
+        {placed ? (
+          <Badge tone="live">Placed</Badge>
+        ) : (
+          <span className="flex items-center gap-2">
+            <Badge tone="warning">Not found</Badge>
+            {!visits && <Button onPress={() => setInstalling(true)}>Install</Button>}
+          </span>
+        )}
       </div>
       <div className="flex items-center justify-between gap-2 py-2">
-        <span>Rybbit</span>
+        <span>{providerLabel[connected!]}</span>
         <span className={`truncate text-(length:--text-sm) text-fg-2 ${mono}`} title={d.config.url}>
-          {hostOf(d.config.url)} · {d.config.site}
+          {hostOf(d.config.url)}
+          {d.config.site && ` · ${d.config.site}`}
         </span>
       </div>
       {problem && !formShown && <ErrorLine className="pb-2">{problem}</ErrorLine>}
       <div className="mt-1 flex flex-wrap gap-2">
-        <Button onPress={() => void openUrl(`${d.config!.url}/${encodeURIComponent(d.config!.site)}`).catch((e) => setProblem(message(e)))}>Open in Rybbit</Button>
+        {visits && !formShown && d.stats && (!placed || !d.stats.visitors) && <Button onPress={() => setSetup(true)}>Continue setup</Button>}
+        <Button onPress={() => void openUrl(d.config!.site ? `${d.config!.url}/${encodeURIComponent(d.config!.site)}` : d.config!.url).catch((e) => setProblem(message(e)))}>Open in {providerLabel[connected!]}</Button>
         {!formShown && <Button onPress={() => (setEditing(true), setProblem(undefined))}>Change key</Button>}
-        <Button isDisabled={busy} onPress={() => void disconnect(d.config!.url)}>
+        <Button isDisabled={busy} onPress={() => void disconnect(d.config!)}>
           Disconnect
         </Button>
       </div>
@@ -252,7 +336,7 @@ export function VisitorsPage({ project }: { project: Project }) {
 
   return (
     <>
-      <TopBar crumbs={[project.name, "Visitors"]} detail={s && `Rybbit · ${kept ? staleText(d?.error, kept.at) : `last ${s.days} days`}`}>
+      <TopBar crumbs={[project.name, "Visitors"]} detail={s && connected && `${providerLabel[connected]} · ${kept ? staleText(d?.error, kept.at) : `last ${s.days} days`}`}>
         {(s || (load.state === "loading" && request.current > 1)) && <Segmented label="Period" options={PERIODS} value={period} onChange={(p) => (setPeriod(p), setLoad({ state: "loading" }), void refresh(p))} />}
         {kept && (
           <Button isDisabled={retrying} onPress={retry}>
@@ -262,7 +346,7 @@ export function VisitorsPage({ project }: { project: Project }) {
       </TopBar>
       {load.state === "loading" ? (
         <Panel title="Visitors">
-          <PanelSkeleton slow="Waiting for Rybbit…" />
+          <PanelSkeleton slow="Waiting for the numbers…" />
         </Panel>
       ) : load.state === "error" || !d ? (
         <Panel title="Visitors">
@@ -276,7 +360,13 @@ export function VisitorsPage({ project }: { project: Project }) {
             {!d.config || load.keyMissing ? (
               <>
                 <Panel title="Visitors">
-                  <PanelState title={d.config ? "API key missing" : "Not connected yet"} text={d.config ? "The key is not in the keychain of this computer. Enter it again." : emptyText(d.scripts)} />
+                  <PanelState title={d.config ? "API key missing" : "Not connected yet"} text={d.config ? "The key is not in the keychain of this computer. Enter it again." : emptyText(d.scripts)}>
+                    {!d.config && service === "goatcounter" && (
+                      <Button variant="primary" onPress={() => setSetup(true)}>
+                        Set up GoatCounter
+                      </Button>
+                    )}
+                  </PanelState>
                 </Panel>
                 {connectForm}
               </>
@@ -284,7 +374,7 @@ export function VisitorsPage({ project }: { project: Project }) {
               connectForm
             ) : !s ? (
               <Panel title="Visitors">
-                <PanelState error title="Rybbit could not be read" text={d.error}>
+                <PanelState error title={`${providerLabel[service]} could not be read`} text={d.error}>
                   <Button onPress={() => (setLoad({ state: "loading" }), void refresh())}>Try again</Button>
                 </PanelState>
               </Panel>
@@ -295,31 +385,54 @@ export function VisitorsPage({ project }: { project: Project }) {
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-3">
                     {(
                       [
-                        ["Visitors", n(s.visitors)],
-                        ["Pageviews", n(s.pageviews)],
-                        ["Sessions", n(s.sessions)],
-                        ["Bounce rate", `${Math.round(s.bounceRate)}%`],
-                        ["Visit duration", `${Math.floor(s.duration / 60)}m ${Math.round(s.duration % 60)}s`],
+                        [visits ? "Visits" : "Visitors", n(s.visitors)],
+                        ["Pageviews", s.pageviews !== undefined && n(s.pageviews)],
+                        ["Sessions", s.sessions !== undefined && n(s.sessions)],
+                        ["Bounce rate", s.bounceRate !== undefined && `${Math.round(s.bounceRate)}%`],
+                        ["Visit duration", s.duration !== undefined && `${Math.floor(s.duration / 60)}m ${Math.round(s.duration % 60)}s`],
                       ] as const
-                    ).map(([label, value]) => (
+                    ).filter(([, value]) => value !== false).map(([label, value]) => (
                       <div key={label}>
                         <div className="text-(length:--text-sm) text-fg-2">{label}</div>
-                        <div className="text-2xl font-semibold tabular-nums">{value}</div>
+                        <div className="flex flex-wrap items-baseline gap-x-2 text-2xl font-semibold tabular-nums">
+                          {value}
+                          {label === "Visits" && s.change !== undefined && (
+                            <span className={`text-(length:--text-sm) font-normal ${s.change > 0 ? "text-live-fg" : "text-fg-2"}`}>
+                              {s.change > 0 ? "+" : s.change < 0 ? "−" : ""}
+                              {n(Math.abs(s.change))}% from the {s.days} days before
+                            </span>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
-                  <DayChart stats={s} />
+                  <DayChart stats={s} visits={visits} />
                 </section>
-                <CountTable title="Sources" head="Source" rows={s.sources} days={s.days} />
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] items-start gap-3">
+                  <CountTable title="Pages" head="Page" rows={s.pages} none="/" days={s.days} />
+                  <CountTable title="Sources" head="Source" rows={s.sources} none="Direct" days={s.days} />
+                  {visits && s.visitors > 0 && (!kept || shownDetails.state === "ready") && <DetailTables details={shownDetails} stats={s} onRetry={() => void refresh()} />}
+                </div>
               </>
             )}
           </div>
           <aside className="flex max-w-[320px] min-w-0 flex-[1_1_280px] flex-col gap-3">
-            {s && !editing && !load.keyMissing && <CountTable title="Pages" head="Page" rows={s.pages} isPath days={s.days} />}
             {connection}
           </aside>
         </div>
       )}
+      {setup && d && load.state === "ready" && (
+        <VisitorsSetup
+          data={d}
+          keyMissing={load.keyMissing}
+          address={address}
+          onAddress={setAddress}
+          onConnect={(url, key) => save({ provider: "goatcounter", url, key })}
+          onRefresh={async () => void (await refresh())}
+          onClose={() => setSetup(false)}
+        />
+      )}
+      {installing && connected && <InstallDialog id={connected} onClose={(changed) => (setInstalling(false), changed && void refresh())} />}
     </>
   );
 }

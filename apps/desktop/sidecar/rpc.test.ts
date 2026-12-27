@@ -177,3 +177,14 @@ it("opening a project writes nothing into it", async () => {
   expect(existsSync(join(root, ".rigora"))).toBe(false);
   closeIndex();
 });
+
+it("waits for the index before it says which recipes the project has", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rigora-llms-"));
+  mkdirSync(join(dir, "app", "llms.txt"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), '{"name":"llms","dependencies":{"next":"16.0.0"}}');
+  writeFileSync(join(dir, "app", "llms.txt", "route.ts"), 'export const GET = () => new Response("# Site");');
+  const rpc = async (method: string, params: object = {}) => JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })))!).result;
+  await rpc("project.open", { path: dir });
+  const { recipes } = await rpc("packages.get"); // right after opening: the index is still reading
+  expect(recipes.find((r: any) => r.id === "llms-txt")).toMatchObject({ installed: true, found: "/llms.txt", changes: [] });
+});
