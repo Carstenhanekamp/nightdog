@@ -4,6 +4,7 @@ import { cacheDir, ProjectIndex } from "@rigora/index";
 import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@rigora/mcp";
 import { createDraft, listMedia, readBlog, readChoices, readMedia, readPost, readTemplates, saveAlt, savePost } from "@rigora/mcp";
 import { contentTargets, deleteRecord, duplicateRecord, findLive, linkLive, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "@rigora/mcp";
+import { createContentFile, readContentFile, readContentFiles, saveContentFile } from "@rigora/mcp";
 import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "@rigora/mcp";
 import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports, refreshFindability, setKeyword, setQuestions, setSites, testAi } from "@rigora/mcp";
 import { connectVisitors, disconnectVisitors, readVisitors } from "@rigora/mcp";
@@ -509,6 +510,23 @@ const methods: Record<string, Handler> = {
   // Records to link in a relationship field (plan 0058), by search or by id.
   "content.choices": async (params) =>
     readChoicesOf(projectRoot(), blogCollections(), targetOf(params), { collection: String(params?.collection ?? ""), search: typeof params?.search === "string" ? params.search : undefined, ids: params?.ids }, secretOf(params?.secret)),
+  // Content in files (plan 0080, part 2): Markdown and MDX in the repository, without an index or a login. A save and a new file only
+  // from a click; both end in a draft pull request.
+  "content.files": async (params) => {
+    if (!root) return null;
+    if (params?.fresh === true) gh.clear();
+    return readContentFiles(root, gh, params?.fresh === true);
+  },
+  "content.file": async (params) => readContentFile(projectRoot(), String(params?.path ?? ""), gh),
+  "content.fileSave": async (params) =>
+    saveContentFile(projectRoot(), {
+      path: String(params?.path ?? ""),
+      base: String(params?.base ?? ""),
+      values: params?.values && typeof params.values === "object" ? params.values : undefined,
+      body: typeof params?.body === "string" ? params.body : undefined,
+      text: typeof params?.text === "string" ? params.text : undefined,
+    }).finally(() => gh.clear()),
+  "content.fileNew": async (params) => createContentFile(projectRoot(), { folder: String(params?.folder ?? ""), title: String(params?.title ?? "") }).finally(() => gh.clear()),
   // Media (plan 0062): the files of the upload collections with their usage; uploads go through content.upload.
   "media.list": async (params) =>
     readLibrary(

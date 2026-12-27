@@ -19,7 +19,7 @@ export type Review = (dir: string, commit: string, checks: TaskCheck[]) => Promi
 export type Detect = (project: string) => Promise<TaskProblem[]>;
 export type Proof = { checks: TaskCheck[]; open: string[]; deploy: string[]; commit: string; problems: TaskProblem[] }; // open: why the PR stays a draft, in the user's words
 
-export const git = (cwd: string, args: string[]) => promisify(execFile)("git", args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+export const git = (cwd: string, args: string[], timeout = 0) => promisify(execFile)("git", args, { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
 // Commits on the task's branch that the merged pull request did not have, such as a change asked for just before the merge. Only when
 // Git is sure: a commit it does not know gives another code.
 export const leftOut = (cwd: string, tip: string, merged: string) =>

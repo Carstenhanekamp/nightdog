@@ -831,6 +831,57 @@ export interface ContentPage {
   drafts?: boolean; // the collection has drafts: rows carry _status (plan 0059)
 }
 
+// Content in files (plan 0080, part 2): Markdown and MDX in the repository. A save is a commit on a draft pull request.
+export interface ContentPull {
+  number: number;
+  url: string;
+}
+
+// other: YAML that Rigora only shows, as written.
+export type ContentFileField = { name: string } & (
+  | { type: "text" | "date" | "other"; value: string }
+  | { type: "number"; value: number }
+  | { type: "boolean"; value: boolean }
+  | { type: "list"; value: string[] }
+);
+
+export interface ContentFileRow {
+  path: string; // from the project folder: "content/blog/hello.mdx"
+  title: string; // title in the frontmatter, else the first heading, else the file name
+  date?: string; // as written in the frontmatter
+  updatedAt?: string; // the last commit that changed it (ISO), or the file's own time when read from the folder
+  pull?: ContentPull; // Rigora's open pull request for this file
+}
+
+export interface ContentFileCollection {
+  path: string; // the folder: "content/blog"
+  label: string;
+  total: number; // more than files.length in a large folder: only the newest are listed
+  files: ContentFileRow[]; // newest first
+}
+
+export interface ContentFiles {
+  from: "base" | "folder"; // folder: the working folder, because a pull request is not possible now
+  branch?: string; // the base branch, with from: "base"
+  locked?: string; // why saving is not possible
+  collections: ContentFileCollection[];
+}
+
+export interface ContentFile {
+  path: string;
+  title: string;
+  from: "base" | "pull" | "folder"; // pull: Rigora's open pull request for this file
+  branch?: string; // the branch it was read from
+  pull?: ContentPull;
+  locked?: string; // why saving is not possible
+  base: string; // the version that was read; a save must bring it back
+  fields: ContentFileField[]; // in the order of the file
+  body: string; // Markdown, with each piece of MDX or HTML as a line `<!-- mdx n -->`
+  kept: string[]; // those pieces as written; kept[0] is `<!-- mdx 1 -->`
+  plain?: boolean; // Rigora cannot take this file apart: edit `text`, fields and body are empty
+  text: string; // the whole file as written
+}
+
 // Media library (plan 0062): a record or global that refers to a photo.
 export interface MediaUse {
   collection: string; // a collection's or global's slug

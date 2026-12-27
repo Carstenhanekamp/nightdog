@@ -97,7 +97,7 @@ async function fromCommit(root: string, commit: string): Promise<Source> {
 }
 
 // By their id, so a file name never reaches Git here.
-async function readBlobs(top: string, ids: string[]): Promise<Map<string, string>> {
+export async function readBlobs(top: string, ids: string[]): Promise<Map<string, string>> {
   const texts = new Map<string, string>();
   if (!ids.length) return texts;
   const all = await new Promise<Buffer>((done, fail) => {
