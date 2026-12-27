@@ -130,7 +130,7 @@ The board shows examples; these follow from what Rigora really knows.
 4. `rigora_task open` keeps title, file and line of each issue, because a solved issue is no longer in the list. `rigora_check` keeps the lines before and after, and the first line of an error.
 5. New command `pick`, as on the board: the list, "1 and 2", the plan, "go", the work, the proof. Also "more", and "I did these steps" for a leaked key.
 
-### Part 2: the panel (second pull request)
+### Part 2: the panel (second pull request, built)
 
 6. `rigora_show_issues` (input: `task`, optional) and `rigora_panel`, registered in `oninitialized` when `getUiCapability` has the MCP Apps type. The agent gets one or two lines, the panel gets `structuredContent`.
 7. The view in plain TypeScript and CSS: no React, no Tailwind, no network. One function builds the HTML with esbuild. `build-sidecar.mjs` puts the result in the sidecar; `pnpm rigora mcp` builds it at the first request.
@@ -139,11 +139,11 @@ The board shows examples; these follow from what Rigora really knows.
 
 ## Data model
 
-- `@rigora/protocol`: `IssuePanel`, what the panel gets.
+- `packages/mcp/src/panel/data.ts`: `IssuePanel`, what the panel gets. Not in `@rigora/protocol`: nothing outside `packages/mcp` uses it.
 - `ClaudeTask`, all optional: `about` (title, file and line per issue) and `checking` (when `rigora_check` started; removed when it ends, ignored when old).
 - `TaskProblem`: `diff`, the lines before and after. Only for a problem that is gone, only a few lines, never with a secret.
 - `TaskCheck`: `why`, the first line of the error.
-- New dependency: `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), exact version. `esbuild`, which the app already uses, also becomes one of `packages/mcp`, for development only. The view adds 340 to 520 KB to the sidecar.
+- New dependency: `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), exact version. `esbuild`, which the app already uses, also becomes one of `packages/mcp`, for development only. The view adds 550 KB to the sidecar.
 
 ## Safety
 
