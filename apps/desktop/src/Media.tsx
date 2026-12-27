@@ -3,7 +3,7 @@ import type { BlogMedia, Content, ContentTarget, IndexStatus, MediaFile, MediaPa
 import { Badge, Button, Dialog, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
-import { Login, type Secret } from "./Blog.tsx";
+import { Login, type Secret } from "./PayloadLogin.tsx";
 import { keyName, placeOf, remember, storedLogin, type Target, targetLabel, trusted } from "./payloadPlace.ts";
 import { PlaceSwitch, TrustPlace } from "./PlaceSwitch.tsx";
 import { call } from "./sidecar.ts";

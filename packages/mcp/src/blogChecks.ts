@@ -1,7 +1,7 @@
 import type { BlogCheck, BlogFields } from "@rigora/protocol";
 
 // Page checks of a post (board Blog, "Zoekmachines en AI"), on its fields and Markdown body. No Node imports:
-// the Blog screen runs these while the user types.
+// the writing view of Content runs these while the user types.
 
 export function blogChecks(f: BlogFields): BlogCheck[] {
   const lines = f.body.split("\n");

@@ -1,17 +1,20 @@
-import { blockOf, cellText, dateInput, editable, fieldLabel, fromDateInput, gallery, humanize, pathLabel, problems, UPLOAD_MAX } from "@rigora/mcp/content-fields";
-import type { BlockType, BlogChoice, BlogMedia, BlogRef, Content, ContentCollection, ContentDoc, ContentPage, ContentTarget, ContentVersion, Field, IndexStatus, Project, Structure, StructureRoute } from "@rigora/protocol";
-import { Badge, Button, Dialog, ErrorLine, MenuButton, Panel, PanelSkeleton, PanelState, Switch, TopBar } from "@rigora/ui";
+import { cellText, editable, fieldLabel, pathLabel, problems } from "@rigora/mcp/content-fields";
+import type { BlogPostDetail, Content, ContentCollection, ContentDoc, ContentPage, ContentTarget, ContentVersion, Field, IndexStatus, Project, Structure, StructureRoute } from "@rigora/protocol";
+import { Badge, Button, Dialog, ErrorLine, MenuButton, Panel, PanelSkeleton, PanelState, TopBar } from "@rigora/ui";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Login, MediaPicker, postPath, type Secret } from "./Blog.tsx";
+import { useEffect, useRef, useState } from "react";
+import { FieldInput, lower } from "./ContentFields.tsx";
+import { Login, type Secret } from "./PayloadLogin.tsx";
 import { keyName, placeOf, remember, storedLogin, type Target, targetLabel, trusted } from "./payloadPlace.ts";
 import { PlaceSwitch, TrustPlace } from "./PlaceSwitch.tsx";
 import { promptData } from "@rigora/mcp/task-prompt";
 import { call } from "./sidecar.ts";
+import { renumber } from "./richText.ts";
 import { StartDevServer } from "./StartDevServer.tsx";
-import { TaskChip, taskOf, useTasks } from "./Tasks.tsx";
+import { SendButton, TaskChip, taskOf, useTasks } from "./Tasks.tsx";
+import { CreateBlog, draftPrompt, NewPost, postPath, Writing } from "./Writing.tsx";
 
-// Laat Claude aanvullen (plan 0061): the empty text fields of one record, named by id and field name only; what is in
+// Fill in with the user's agent (plan 0061): the empty text fields of one record, named by id and field name only; what is in
 // Payload stays out of the prompt. Claude saves a draft with rigora_content_draft when that tool is on, else proposes.
 export const contentFillPrompt = (project: string, collection: string, id: string, fields: string[]) =>
   [
@@ -28,11 +31,9 @@ type Load<T> = { state: "loading" } | { state: "ready"; value: T } | { state: "e
 const edits = new Map<string, { values: Record<string, unknown>; base?: string }>();
 
 const card = "rounded-(--radius-md) border border-line bg-bg";
-const input = "h-(--size-input) w-full rounded-(--radius-sm) border border-line bg-bg px-2.5 text-(length:--text-ui) outline-none focus:ring-2 focus:ring-accent-4";
-const label = "mb-1 flex justify-between text-(length:--text-sm) text-fg-2";
 const count = (n?: number) => (n === undefined ? "–" : n.toLocaleString("en-GB"));
 const day = (iso: unknown) => (typeof iso === "string" && iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
-const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+const time = (iso: unknown) => (typeof iso === "string" && iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
 const wide = ["textarea", "richText", "group", "array"]; // the full width of the large form
 
 // Board Content: the records of the project's own Payload, on the dev server, production or staging (plan 0034).
@@ -58,6 +59,7 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
   const [failed, setFailed] = useState<string>();
   const [checked, setChecked] = useState(""); // the record whose problems show at the fields, after a click on Opslaan
   const [routes, setRoutes] = useState<StructureRoute[]>([]);
+  const [creating, setCreating] = useState(false); // the New post dialog
   const [, rerender] = useState(0);
   const tasks = useTasks(project);
   const tickets = useRef({ content: 0, list: 0, record: 0, versions: 0 });
@@ -121,7 +123,9 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
   useEffect(fetchList, [col?.slug, page, search, login, target, sort, JSON.stringify(equals)]);
 
   const rows = list.state === "ready" ? list.value.docs : [];
-  const shown = col?.global ? col.slug : (selected ?? (rows[0] ? String(rows[0].id) : undefined)); // a global is its own one record
+  // A global is its own one record; a post opens only in the writing view, so none is shown beside the list.
+  const shown = col?.global ? col.slug : (selected ?? (rows[0] && !col?.blog ? String(rows[0].id) : undefined));
+  const writing = !!col?.blog && !!shown;
   const key = col && shown ? [project.path, target, col.slug, shown].join("\0") : "";
   const draft = edits.get(key);
   const changes = draft?.values ?? {};
@@ -144,7 +148,8 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
   const value = (f: Field) => (f.name in changes ? changes[f.name] : doc?.[f.name]);
   const edit = (name: string, v: unknown) => {
     const next = { ...changes, [name]: v };
-    if (JSON.stringify(v ?? null) === JSON.stringify(doc?.[name] ?? null)) delete next[name];
+    // Emptied again when Payload has nothing there: no change.
+    if (JSON.stringify(v ?? null) === JSON.stringify(doc?.[name] ?? null) || (v === "" && doc?.[name] == null)) delete next[name];
     if (Object.keys(next).length) edits.set(key, { values: next, base: draft ? draft.base : doc?.updatedAt });
     else edits.delete(key);
     rerender((n) => n + 1);
@@ -155,20 +160,27 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
   const issues = col && doc ? problems(col.fields, merged) : [];
   // Only on a click; a draft record stays a draft, a published one is saved live. publish (plan 0059): Publiceren
   // makes the record live with what is typed; Offline halen only takes it off the site.
-  const save = async (publish?: "publish" | "unpublish") => {
-    if (!col || !doc || busy || (!dirty && !publish)) return;
+  // draft (the writing view): a new draft version, also of a published post, whose live version stays as it is.
+  const save = async (publish?: "publish" | "unpublish" | "draft") => {
+    if (!col || !doc || busy || (!dirty && (!publish || publish === "draft"))) return;
     // A draft is not validated by Payload (unless drafts.validate), so only a save that goes live is checked here.
-    const asDraft = !publish && drafts && doc._status !== "published";
+    const asDraft = publish === "draft" || (!publish && drafts && doc._status !== "published");
     if (!asDraft && publish !== "unpublish" && issues.length) return (setChecked(key), setFailed(`Not saved yet: ${issues.length === 1 ? "1 field is" : `${issues.length} fields are`} not valid.`));
     setBusy(true);
     setFailed(undefined);
     const mine = tickets.current.record; // another record or place on screen when the answer comes: only the stored edit changes
     try {
       const isNew = shown === "new"; // base: nothing typed (a publish only) is checked against the version on screen
-      const saved = await call<ContentDoc>("content.save", { ...where(), collection: col.slug, ...(isNew ? {} : { id: shown, base: draft ? draft.base : doc.updatedAt }), values: publish === "unpublish" ? {} : changes, ...(publish ? { publish } : {}) });
+      const saved = await call<ContentDoc>("content.save", { ...where(), collection: col.slug, ...(isNew ? {} : { id: shown, base: draft ? draft.base : doc.updatedAt }), values: publish === "unpublish" ? {} : changes, ...(publish === "draft" ? { asDraft: true } : publish ? { publish } : {}) });
       // What was typed during the save stays, from the saved version on.
       const now = edits.get(key)?.values ?? {};
-      const typed = Object.fromEntries(Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(changes[k])));
+      // shortcut: fixed blocks are renumbered in a record's own rich text, not in groups and rows; walk those when someone types there during a save.
+      const isRich = (k: string) => col.fields.some((f) => f.name === k && f.type === "richText");
+      const typed = Object.fromEntries(
+        Object.entries(now)
+          .filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(changes[k]))
+          .map(([k, v]) => [k, typeof v === "string" && typeof changes[k] === "string" && isRich(k) ? renumber(v, changes[k]) : v]),
+      );
       edits.delete(key);
       if (Object.keys(typed).length) edits.set(isNew ? [project.path, target, col.slug, String(saved.id)].join("\0") : key, { values: typed, base: saved.updatedAt });
       if (mine !== tickets.current.record) return;
@@ -201,16 +213,14 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
       setBusy(false);
     }
   };
-  const duplicate = () =>
-    act(async () => {
-      const copy = await call<ContentDoc>("content.duplicate", { ...where(), collection: col!.slug, id: shown });
-      counted(1);
-      setSelected(String(copy.id));
-      setLarge(true);
-      // The copy is a draft and the newest: back to the unfiltered list so it is in it.
-      if (page === 1 && !search && !Object.keys(equals).length && sort === "-updatedAt") fetchList();
-      else (setPage(1), setQuery(""), setEquals({}), setSort("-updatedAt"));
-    });
+  // A copy or a new post is a draft and the newest: open it, and back to the unfiltered list so it is in it.
+  const opened = (id: string) => {
+    counted(1);
+    openLarge(id);
+    if (page === 1 && !search && !Object.keys(equals).length && sort === "-updatedAt") fetchList();
+    else (setPage(1), setQuery(""), setEquals({}), setSort("-updatedAt"));
+  };
+  const duplicate = () => act(async () => opened(String((await call<ContentDoc>("content.duplicate", { ...where(), collection: col!.slug, id: shown })).id)));
   const remove = () =>
     act(async () => {
       if (!removing) return;
@@ -259,6 +269,7 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
     setEquals({});
     setSelected(undefined);
     setLarge(false);
+    setCreating(false);
     setPage(1);
     setQuery("");
     setSearch("");
@@ -274,6 +285,9 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
     invoke("open_url", { url: `${current.url}/admin/${col.global ? `globals/${encodeURIComponent(col.slug)}` : `collections/${encodeURIComponent(col.slug)}/${id ? encodeURIComponent(id) : "create"}`}` }).catch((e) => setFailed(String(e)));
 
   const openLarge = (id: string) => (setSelected(id), setLarge(true));
+  // A new post is a draft first; without drafts it would be live at once, so that one starts as any other record.
+  const listed = list.state === "ready" && list.value.drafts;
+  const add = () => (col?.blog && (col.drafts || listed) ? setCreating(true) : openLarge("new"));
 
   const signedIn = content?.state === "ready" && content.signedIn;
   const on = target === "local" ? "" : ` on ${targetLabel[target].toLowerCase()}`; // a save on a hosted Payload says where
@@ -295,13 +309,26 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
   const fillTask = fillKey ? taskOf(tasks.load, fillKey) : undefined;
   const fill = () =>
     tasks.send(`Fill in ${lower(col!.singular)}`, contentFillPrompt(project.name, col!.slug, shown!, fillable), [fillKey]).then(() => setFailed(undefined), (e: Error) => setFailed(e.message));
+  const canFill = fillable.length > 0 && !dirty && tasks.load.state === "ready" && !fillTask && !tasks.sending;
+  const draftTask = col?.blog ? taskOf(tasks.load, "blog:new") : undefined;
   const actions = (
     <>
-      <Button variant="primary" isDisabled={!dirty || busy} onPress={() => save()}>
-        {drafts && doc?._status !== "published" ? "Save draft" : "Save"}
-        {on}
-      </Button>
-      {drafts && doc?._status !== "published" && (
+      {writing && drafts ? (
+        <>
+          <Button isDisabled={!dirty || busy} onPress={() => save("draft")}>
+            Save as draft
+          </Button>
+          <Button variant="primary" isDisabled={busy || (!dirty && doc?._status === "published")} onPress={() => save("publish")}>
+            Publish{on}
+          </Button>
+        </>
+      ) : (
+        <Button variant="primary" isDisabled={!dirty || busy} onPress={() => save()}>
+          {drafts && doc?._status !== "published" ? "Save draft" : "Save"}
+          {on}
+        </Button>
+      )}
+      {!writing && drafts && doc?._status !== "published" && (
         <Button isDisabled={busy} onPress={() => save("publish")}>
           Publish{on}
         </Button>
@@ -324,7 +351,7 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
           items={[
             ...(!col?.global && !col?.auth ? [{ id: "duplicate", text: "Duplicate" }] : []),
             ...(!col?.auth ? [{ id: "versions", text: "Versions" }] : []),
-            ...(fillable.length && !dirty && tasks.load.state === "ready" && !fillTask && !tasks.sending ? [{ id: "fill", text: "Copy a fill-in line for your agent" }] : []),
+            ...(canFill ? [{ id: "fill", text: "Copy a fill-in line for your agent" }] : []),
             ...(!col?.global && !col?.auth ? [{ id: "delete", text: "Delete…", separated: true }] : []),
           ]}
           onAction={(id) => (busy ? undefined : id === "duplicate" ? duplicate() : id === "versions" ? openVersions() : id === "fill" ? fill() : askRemove())}
@@ -337,7 +364,8 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
   );
   return (
     <>
-      <TopBar crumbs={[project.name, "Content"]} detail={`Payload · ${targetLabel[target].toLowerCase()}`}>
+      <TopBar crumbs={[project.name, "Content"]} detail={writing && doc ? (dirty ? "Not saved" : doc.updatedAt ? `Saved ${time(doc.updatedAt)}` : undefined) : `Payload · ${targetLabel[target].toLowerCase()}`}>
+        {draftTask && <TaskChip task={draftTask} />}
         {content?.state !== "none" && <PlaceSwitch targets={targets} value={target} onChoose={choose} onTargets={setTargets} />}
         {signedIn && (
           <Button variant="ghost" onPress={signOut}>
@@ -345,11 +373,30 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
           </Button>
         )}
         {signedIn && col && !col.global && (
-          <Button variant="primary" onPress={() => openLarge("new")}>
+          <Button variant={writing ? "secondary" : "primary"} onPress={add}>
             Add {lower(col.singular)}{on}
           </Button>
         )}
       </TopBar>
+      {creating && col?.blog && (
+        <NewPost
+          on={on}
+          onClose={() => setCreating(false)}
+          onCreate={async (input) => {
+            const mine = tickets.current.content;
+            const made = await call<BlogPostDetail>("blog.create", { ...where(), ...input });
+            if (mine !== tickets.current.content) return; // another place is on screen now
+            setCreating(false);
+            opened(made.id);
+          }}
+        >
+          {target === "local" && !draftTask && (
+            <SendButton tasks={tasks} title="New blog draft" prompt={() => draftPrompt(project.name, col.slug, col.count ?? 0)} issues={["blog:new"]} onFail={setFailed}>
+              Draft with your agent
+            </SendButton>
+          )}
+        </NewPost>
+      )}
 
       {load.state === "loading" ? (
         <Panel title="Content">
@@ -401,8 +448,8 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
           />
         </Panel>
       ) : (
-        <div className="flex min-h-0 flex-1 items-start gap-3">
-          <nav aria-label="Collections" className="flex w-[200px] shrink-0 flex-col gap-0.5">
+        <div className="@container flex min-h-0 flex-1 items-start gap-3">
+          <nav aria-label="Collections" className={`w-[200px] shrink-0 flex-col gap-0.5 ${writing ? "hidden @min-[1100px]:flex" : "flex"}`}>
             {(["Collections", "Globals"] as const).map((group) => {
               const items = collections.filter((c) => !!c.global === (group === "Globals"));
               return (
@@ -425,9 +472,10 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
                 )
               );
             })}
+            {!collections.some((c) => c.blog) && target === "local" && <CreateBlog project={project} tasks={tasks} collections={collections.filter((c) => !c.global).map((c) => c.slug)} />}
           </nav>
 
-          {col && !col.global && !(large && shown) && (
+          {col && !col.global && !(large && shown) && !writing && (
             <section aria-label={col.label} className={`${card} flex min-w-0 flex-1 flex-col overflow-hidden`}>
               <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 pt-3 pb-1.5">
                 <h2 className="m-0 text-(length:--text-ui) font-semibold">{col.label}</h2>
@@ -461,6 +509,7 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
                 )}
                 </div>
               </div>
+              {col.blog && problem && !creating && <ErrorLine className="px-3.5 pb-2">{problem}</ErrorLine>}
               {list.state === "loading" ? (
                 <PanelSkeleton />
               ) : list.state === "error" ? (
@@ -474,7 +523,7 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
                   </PanelState>
                 ) : (
                   <PanelState title={`No ${lower(col.label)} yet`} text="A new record shows here after Save.">
-                    <Button variant="primary" onPress={() => openLarge("new")}>
+                    <Button variant="primary" onPress={add}>
                       Add {lower(col.singular)}{on}
                     </Button>
                   </PanelState>
@@ -500,9 +549,9 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
                           const id = String(d.id);
                           const on = id === shown;
                           return (
-                            <tr key={id} onClick={() => setSelected(id)} onDoubleClick={() => openLarge(id)} className={`cursor-default border-t border-line ${on ? "bg-surface-hover" : "hover:bg-surface"}`}>
+                            <tr key={id} onClick={() => (col.blog ? openLarge(id) : setSelected(id))} onDoubleClick={() => openLarge(id)} className={`cursor-default border-t border-line ${on ? "bg-surface-hover" : "hover:bg-surface"}`}>
                               <th scope="row" className="max-w-0 px-3.5 py-2 text-left">
-                                <button type="button" aria-current={on ? "true" : undefined} onClick={() => setSelected(id)} className={`block w-full truncate text-left outline-none focus-visible:underline ${on ? "font-semibold" : "font-medium"}`}>
+                                <button type="button" aria-current={on ? "true" : undefined} className={`block w-full truncate text-left outline-none focus-visible:underline ${on ? "font-semibold" : "font-medium"}`}>
                                   {(col.title === "id" ? id : cellText(undefined, d[col.title])) || "Untitled"}
                                   {edits.has([project.path, target, col.slug, id].join("\0")) && <span role="img" aria-label="Not saved" className="ml-2 inline-block size-[7px] rounded-full bg-warning-fg align-middle" />}
                                 </button>
@@ -541,11 +590,11 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
           )}
 
           {col && shown && (large || col.global || shown === "new" || rows.length > 0) && (
-            <section aria-label={`Edit ${lower(col.singular)}`} className={`${card} flex flex-col ${large || col.global ? "min-w-0 flex-1" : "w-[300px] shrink-0 gap-3 p-4"}`}>
-              {large || col.global ? (
+            <section aria-label={`Edit ${lower(col.singular)}`} className={`${card} flex flex-col ${writing ? "@container min-h-0 min-w-0 flex-1 self-stretch overflow-hidden" : large || col.global ? "min-w-0 flex-1" : "w-[300px] shrink-0 gap-3 p-4"}`}>
+              {large || col.global || writing ? (
                 <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-t-(--radius-md) border-b border-line bg-bg px-3.5 py-2.5">
                   {!col.global && (
-                    <Button autoFocus variant="ghost" onPress={() => (setLarge(false), shown === "new" && !dirty && setSelected(undefined))}>
+                    <Button autoFocus variant="ghost" onPress={() => (setLarge(false), (col.blog || (shown === "new" && !dirty)) && setSelected(undefined))}>
                       ‹ {col.label}
                     </Button>
                   )}
@@ -582,6 +631,25 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
                 <PanelState error title="This record could not be read" text={record.message}>
                   <Button onPress={fetchRecord}>Try again</Button>
                 </PanelState>
+              ) : col.blog && doc ? (
+                <Writing
+                  key={key} // the editor and its undo belong to one post
+                  project={project}
+                  tasks={tasks}
+                  collection={col.slug}
+                  fields={col.fields}
+                  map={col.blog}
+                  doc={doc}
+                  value={(name) => (name in changes ? changes[name] : doc[name])}
+                  issues={checked === key ? issues : []}
+                  page={sitePage}
+                  local={target === "local"}
+                  media={{ access: where(), on }}
+                  onEdit={edit}
+                  onSave={() => dirty && (drafts ? save("draft") : target === "local" && save())}
+                  onFail={setFailed}
+                  onAsk={canFill ? fill : undefined}
+                />
               ) : (
                 <>
                   <div className={large || col.global ? "@container p-5" : undefined}>
@@ -590,7 +658,7 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
                         const own = checked === key ? issues.filter((p) => p.path === f.name || p.path.startsWith(`${f.name}.`)) : [];
                         return (
                           <div key={f.name} className={(large || col.global) && (wide.includes(f.type) || (f.type === "upload" && f.list) || f.name === col.title) ? "@2xl:col-span-2" : undefined}>
-                            <FieldInput field={f} value={value(f)} old={doc?.[f.name]} rows={large || col.global ? 6 : 3} media={{ access: where(), on }} onChange={(v) => edit(f.name, v)} />
+                            <FieldInput key={key} field={f} value={value(f)} old={doc?.[f.name]} rows={large || col.global ? 6 : 3} media={{ access: where(), on }} onChange={(v) => edit(f.name, v)} ask={canFill ? fill : undefined} />
                             {own.map((p) => (
                               <p key={p.path} className="m-0 mt-1 text-(length:--text-sm) text-error-fg">
                                 {p.path === f.name ? p.message : `${pathLabel(col.fields, p.path)}: ${p.message}`}
@@ -655,355 +723,5 @@ export function ContentPage({ project, index }: { project: Project; index?: Inde
         </div>
       </Dialog>
     </>
-  );
-}
-
-// Photos per place, collection and id, so a gallery that is reordered or reopened does not fetch them again.
-const photos = new Map<string, Promise<BlogMedia>>();
-type Media = { access: object & { url?: string }; on: string }; // the place and login of the record, for its photos
-
-// One field of the form (plan 0057): simple types, rich text as Markdown, photos, galleries, groups and lists.
-// Relationships, blocks, json and uploads to more than one collection are shown read only and edited in Payload.
-// shortcut: no localized values or conditions here; problems() checks the simple limits, Payload the rest on Opslaan.
-function FieldInput({ field: f, value, old, rows, media, onChange }: { field: Field; value: unknown; old: unknown; rows: number; media: Media; onChange: (v: unknown) => void }) {
-  const name = fieldLabel(f);
-  const text = typeof value === "string" || typeof value === "number" ? String(value) : "";
-  if (!editable(f) || (f.type === "richText" && value != null && typeof value !== "string"))
-    return (
-      <div>
-        <div className={label}>
-          <span>{name}</span>
-          <span className="text-fg-3">{f.readOnly ? "read only" : "in Payload"}</span>
-        </div>
-        <div className="min-h-(--size-input) truncate rounded-(--radius-sm) bg-surface px-2.5 py-1 text-(length:--text-ui) text-fg-2">{cellText(f, value) || "Empty"}</div>
-      </div>
-    );
-  if (f.type === "checkbox")
-    return (
-      <div className="flex items-center justify-between text-(length:--text-sm) text-fg-2">
-        <span>{name}</span>
-        <Switch label={name} isSelected={value === true} onChange={onChange} />
-      </div>
-    );
-  if (f.type === "group") {
-    const obj = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
-    const before = (old && typeof old === "object" ? old : {}) as Record<string, unknown>;
-    return (
-      <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className="mb-1.5 p-0 text-(length:--text-sm) font-medium text-fg-1">{name}</legend>
-        <div className="flex flex-col gap-3 rounded-(--radius-sm) border border-line p-3">
-          {f.fields!.map((s) => (
-            <FieldInput key={s.name} field={s} value={obj[s.name]} old={before[s.name]} rows={rows} media={media} onChange={(v) => onChange({ ...obj, [s.name]: v })} />
-          ))}
-        </div>
-      </fieldset>
-    );
-  }
-  if (f.type === "relationship") return <Relation name={name} collection={f.relationTo![0]} many={!!f.list} value={value} media={media} onChange={onChange} />;
-  if (f.type === "array" || f.type === "blocks") return <Rows field={f} value={Array.isArray(value) ? value : []} old={Array.isArray(old) ? old : []} rows={rows} media={media} onChange={onChange} />;
-  if (f.type === "upload") {
-    const slug = f.relationTo![0];
-    if (!f.list) return <Photo name={name} collection={slug} id={value as BlogRef | null} media={media} onChange={onChange} />;
-    const ids = (Array.isArray(value) ? value : []) as (BlogRef | null)[];
-    return (
-      <PhotoGrid name={name} count={ids.length} onAdd={() => onChange([...ids, null])}>
-        {ids.map((id, i) => (
-          <Photo key={`${String(id)}:${i}`} collection={slug} id={id} media={media} onChange={(v) => onChange(v === null ? ids.filter((_, k) => k !== i) : ids.map((x, k) => (k === i ? v : x)))} />
-        ))}
-      </PhotoGrid>
-    );
-  }
-  return (
-    <label className="block">
-      <span className={label}>
-        {name}
-        {f.required && <span className="sr-only"> (required)</span>}
-        {f.type === "richText" && /<!-- \S+ \d+ -->/.test(text) && <span title="Images, blocks and tables appear as <!-- … --> in the text and stay as they are; edit them in Payload.">Fixed blocks from Payload</span>}
-      </span>
-      {f.type === "textarea" || f.type === "richText" ? (
-        <textarea value={text} rows={f.type === "richText" ? rows * 3 : rows} onChange={(e) => onChange(e.target.value)} className="block w-full resize-y rounded-(--radius-sm) border border-line bg-bg px-2.5 py-1.5 text-(length:--text-ui) leading-relaxed outline-none focus:ring-2 focus:ring-accent-4" />
-      ) : f.type === "select" ? (
-        <select value={text} onChange={(e) => onChange(e.target.value || null)} className={input}>
-          <option value="">–</option>
-          {/* the record's own value is always there, also when the index does not know it as an option */}
-          {[...new Set([...(f.options ?? []), ...[old, text].filter((v): v is string => typeof v === "string" && v !== "")])].map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
-      ) : f.type === "date" ? (
-        <input type="date" value={dateInput(value)} onChange={(e) => onChange(fromDateInput(e.target.value, old))} className={input} />
-      ) : (
-        <input type={f.type === "email" ? "email" : "text"} inputMode={f.type === "number" ? "decimal" : undefined} value={text} onChange={(e) => onChange(f.type === "number" && e.target.value === "" ? null : e.target.value)} className={input} />
-      )}
-    </label>
-  );
-}
-
-// Names of linked records per place, collection and id, as Payload's title field gives them.
-const names = new Map<string, string>();
-
-// A relationship to one collection (plan 0058): the linked records by name, another one from a search, Weghalen.
-function Relation({ name, collection, many, value, media, onChange }: { name: string; collection: string; many: boolean; value: unknown; media: Media; onChange: (v: unknown) => void }) {
-  const ids = (many ? (Array.isArray(value) ? value : []) : value == null ? [] : [value]).filter((x): x is BlogRef => typeof x === "string" || typeof x === "number");
-  const [picking, setPicking] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const [, rerender] = useState(0);
-  const keyOf = (id: BlogRef) => [media.access.url, collection, String(id)].join("\0");
-  useEffect(() => {
-    const missing = ids.filter((id) => !names.has(keyOf(id)));
-    if (!missing.length) return;
-    let live = true;
-    call<BlogChoice[]>("content.choices", { ...media.access, collection, ids: missing }).then(
-      (list) => {
-        for (const c of list) names.set(keyOf(c.value), c.label);
-        if (live) rerender((n) => n + 1);
-      },
-      (e) => live && setProblem((e as Error).message),
-    );
-    return () => void (live = false);
-  }, [ids.map(String).join(","), collection, media.access.url]);
-  const pick = (v: BlogRef, label: string) => {
-    names.set(keyOf(v), label);
-    setPicking(false);
-    onChange(many ? (ids.some((x) => String(x) === String(v)) ? ids : [...ids, v]) : v);
-  };
-  const remove = (id: BlogRef) => onChange(many ? ids.filter((x) => x !== id) : null);
-  return (
-    <div className="min-w-0">
-      <span className={label}>{name}</span>
-      {ids.length > 0 && (
-        <ul className="m-0 mb-1.5 flex list-none flex-col gap-1 p-0">
-          {ids.map((id) => (
-            <li key={String(id)} className="flex min-h-(--size-input) items-center justify-between gap-2 rounded-(--radius-sm) border border-line pl-2.5 text-(length:--text-ui)">
-              <span className="min-w-0 truncate">{names.get(keyOf(id)) ?? `#${id}`}</span>
-              <Button variant="ghost" onPress={() => remove(id)}>
-                Remove
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Button onPress={() => setPicking((p) => !p)}>{many ? "Add" : ids.length ? "Change" : "Choose"}</Button>
-      {picking && <MediaPicker noun="record" list={(search) => call<BlogChoice[]>("content.choices", { ...media.access, collection, search })} onPick={pick} />}
-      {problem && <ErrorLine>{problem}</ErrorLine>}
-    </div>
-  );
-}
-
-// A list (Payload array): rows with their own fields, moved and removed here; a row keeps its id, so Payload keeps
-// what the form does not show. A list of only a photo is a gallery.
-function Rows({ field: f, value, old, rows, media, onChange }: { field: Field; value: unknown[]; old: unknown[]; rows: number; media: Media; onChange: (v: unknown[]) => void }) {
-  const name = fieldLabel(f);
-  const obj = (r: unknown) => (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
-  const set = (i: number, row: unknown) => onChange(value.map((r, k) => (k === i ? row : r)));
-  const move = (i: number, by: number) => {
-    const next = [...value];
-    next.splice(i + by, 0, ...next.splice(i, 1));
-    onChange(next);
-  };
-  const remove = (i: number) => onChange(value.filter((_, k) => k !== i));
-  const oldOf = (r: unknown) => obj(old.find((o) => obj(r).id != null && obj(o).id === obj(r).id));
-  if (gallery(f)) {
-    const image = f.fields![0];
-    return (
-      <PhotoGrid name={name} count={value.length} onAdd={() => onChange([...value, { _key: crypto.randomUUID(), [image.name]: null }])}>
-        {value.map((r, i) => (
-          <Photo key={rowKey(r, i)} collection={image.relationTo![0]} id={(obj(r)[image.name] ?? null) as BlogRef | null} media={media} onChange={(v) => (v === null ? remove(i) : set(i, { ...obj(r), [image.name]: v }))}>
-            <RowMoves index={i} count={value.length} onMove={move} />
-          </Photo>
-        ))}
-      </PhotoGrid>
-    );
-  }
-  return (
-    <fieldset className="m-0 min-w-0 border-0 p-0">
-      <legend className="mb-1.5 p-0 text-(length:--text-sm) font-medium text-fg-1">{name}</legend>
-      <div className="flex flex-col gap-2">
-        {value.map((r, i) => (
-          <div key={rowKey(r, i)} className="rounded-(--radius-sm) border border-line p-3">
-            <div className="mb-2 flex items-center justify-between gap-2 text-(length:--text-sm) text-fg-2">
-              <span className="tabular-nums">{f.type === "blocks" ? `${i + 1}. ${blockName(f, r)}` : `${i + 1}.`}</span>
-              <div className="flex gap-1">
-                <RowMoves index={i} count={value.length} onMove={move} />
-                <Button variant="ghost" onPress={() => remove(i)}>
-                  Remove
-                </Button>
-              </div>
-            </div>
-            {f.type === "blocks" && !blockOf(f, r) ? (
-              <div className="text-fg-2">In Payload</div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {(f.type === "blocks" ? (blockOf(f, r)?.fields ?? []) : f.fields!).map((s) => (
-                  <FieldInput key={s.name} field={s} value={obj(r)[s.name]} old={oldOf(r)[s.name]} rows={rows} media={media} onChange={(v) => set(i, { ...obj(r), [s.name]: v })} />
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-        <div>
-          {f.type !== "blocks" ? (
-            <Button onPress={() => onChange([...value, { _key: crypto.randomUUID() }])}>Add row</Button>
-          ) : f.blocks!.length === 1 ? (
-            <Button onPress={() => onChange([...value, { _key: crypto.randomUUID(), blockType: f.blocks![0].slug }])}>Add {lower(blockLabel(f.blocks![0]))}</Button>
-          ) : (
-            <MenuButton label="Add block" items={f.blocks!.map((b) => ({ id: b.slug, text: blockLabel(b) }))} onAction={(slug) => onChange([...value, { _key: crypto.randomUUID(), blockType: slug }])}>
-              Add block
-            </MenuButton>
-          )}
-        </div>
-      </div>
-    </fieldset>
-  );
-}
-
-// A block type's label, else its slug as words; a row of a type the index does not know shows its blockType.
-const blockLabel = (b: BlockType) => b.label ?? humanize(b.slug);
-const blockName = (f: Field, r: unknown) => {
-  const b = blockOf(f, r);
-  return b ? blockLabel(b) : humanize(String((r as { blockType?: unknown } | null)?.blockType ?? "block"));
-};
-
-// A new row has no id until Payload saves it: a key of the screen's own, which the save leaves out (only known fields go).
-const rowKey = (r: unknown, i: number) => {
-  const o = (r && typeof r === "object" ? r : {}) as { id?: unknown; _key?: unknown };
-  return String(o.id ?? o._key ?? `new-${i}`);
-};
-
-const RowMoves = ({ index, count, onMove }: { index: number; count: number; onMove: (i: number, by: number) => void }) => (
-  <>
-    <Button variant="ghost" isDisabled={index === 0} onPress={() => onMove(index, -1)}>
-      Move up
-    </Button>
-    <Button variant="ghost" isDisabled={index === count - 1} onPress={() => onMove(index, 1)}>
-      Move down
-    </Button>
-  </>
-);
-
-function PhotoGrid({ name, count, onAdd, children }: { name: string; count: number; onAdd: () => void; children: ReactNode }) {
-  return (
-    <fieldset className="m-0 min-w-0 border-0 p-0">
-      <legend className="mb-1.5 p-0 text-(length:--text-sm) font-medium text-fg-1">{name}</legend>
-      <div className="@container">
-        <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3">{children}</div>
-      </div>
-      <Button className={count ? "mt-2" : undefined} onPress={onAdd}>
-        Add photo
-      </Button>
-    </fieldset>
-  );
-}
-
-// One photo of an upload field: its thumbnail through the record's login, another existing one, or a new upload.
-function Photo({ name, collection, id, media, onChange, children }: { name?: string; collection: string; id: BlogRef | null; media: Media; onChange: (v: BlogRef | null) => void; children?: ReactNode }) {
-  const [doc, setDoc] = useState<{ id: BlogRef; value?: BlogMedia; error?: string }>();
-  const [picking, setPicking] = useState(false);
-  const [file, setFile] = useState<File>();
-  const [alt, setAlt] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const chooser = useRef<HTMLInputElement>(null);
-  // An upload ends later: it goes into the form as it is then, not as it was when the upload started.
-  const latest = useRef(onChange);
-  latest.current = onChange;
-  const mounted = useRef(true);
-  useEffect(() => () => void (mounted.current = false), []);
-  useEffect(() => {
-    if (id === null) return setDoc(undefined);
-    setDoc({ id });
-    const key = [media.access.url, collection, id].join("\0");
-    if (photos.size > 300) photos.clear(); // thumbnails are data: URLs; keep memory bounded
-    if (!photos.has(key)) photos.set(key, call<BlogMedia>("content.media", { ...media.access, collection, id: String(id) }).catch((e) => (photos.delete(key), Promise.reject(e))));
-    photos.get(key)!.then(
-      (value) => setDoc((d) => (d?.id === id ? { id, value } : d)),
-      (e) => setDoc((d) => (d?.id === id ? { id, error: (e as Error).message } : d)),
-    );
-  }, [id, collection, media.access.url]);
-  const pick = (f?: File) => {
-    setProblem(undefined);
-    if (f && f.size > UPLOAD_MAX) return setProblem("This photo is larger than 10 MB");
-    setFile(f);
-    setAlt("");
-    setPicking(false);
-  };
-  const upload = async () => {
-    if (!file) return;
-    setBusy(true);
-    setProblem(undefined);
-    try {
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-        reader.onerror = () => reject(new Error("This file could not be read"));
-        reader.readAsDataURL(file);
-      });
-      const made = await call<BlogMedia>("content.upload", { ...media.access, collection, name: file.name, type: file.type, data, alt });
-      photos.set([media.access.url, collection, made.id].join("\0"), Promise.resolve(made));
-      if (!mounted.current) return; // the tile was removed meanwhile; the photo stays in Payload's media
-      setFile(undefined);
-      latest.current(made.id);
-    } catch (e) {
-      setProblem((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const shown = doc?.value;
-  return (
-    <div className={name ? "min-w-0 max-w-80" : "min-w-0"}>
-      {name && <span className={label}>{name}</span>}
-      {id === null ? (
-        <div className="flex aspect-[4/3] items-center justify-center rounded-(--radius-sm) border border-dashed border-line text-(length:--text-sm) text-fg-2">No photo</div>
-      ) : doc?.error ? (
-        <div role="alert" className="flex aspect-[4/3] items-center justify-center rounded-(--radius-sm) border border-line p-3 text-center text-(length:--text-sm) text-error-fg">
-          {doc.error}
-        </div>
-      ) : !shown ? (
-        <div className="aspect-[4/3] animate-pulse rounded-(--radius-sm) bg-surface" />
-      ) : shown.thumb ? (
-        <img src={shown.thumb} alt={shown.alt ?? ""} className="block aspect-[4/3] w-full rounded-(--radius-sm) border border-line object-cover" />
-      ) : (
-        <div className="flex aspect-[4/3] items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-(length:--text-sm) text-fg-2">No preview</div>
-      )}
-      {shown && (
-        <div className="mt-1.5 flex items-baseline justify-between gap-2 text-(length:--text-sm)">
-          <span className="min-w-0 truncate">{shown.filename ?? `#${shown.id}`}</span>
-          {shown.width && shown.height && <span className="shrink-0 text-fg-2 tabular-nums">{`${shown.width} × ${shown.height}`}</span>}
-        </div>
-      )}
-      <div className="mt-1.5 flex flex-wrap gap-1">
-        <Button onPress={() => setPicking((p) => !p)}>{id === null ? "Choose" : "Replace"}</Button>
-        <Button onPress={() => chooser.current?.click()}>Upload</Button>
-        {children}
-        {(id !== null || children) && (
-          <Button variant="ghost" onPress={() => onChange(null)}>
-            Remove
-          </Button>
-        )}
-      </div>
-      <input ref={chooser} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" className="hidden" onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ""))} />
-      {picking && <MediaPicker list={(search) => call<BlogChoice[]>("content.mediaList", { ...media.access, collection, search })} onPick={(v) => (setPicking(false), onChange(v))} />}
-      {file && (
-        <div className="mt-1.5 flex flex-col gap-1.5 rounded-(--radius-sm) border border-line p-2">
-          <span className="truncate text-(length:--text-sm)">{file.name}</span>
-          <label className="block">
-            <span className={label}>Alt text</span>
-            <input value={alt} maxLength={1000} disabled={busy} onChange={(e) => setAlt(e.target.value)} className={input} />
-          </label>
-          <div className="flex gap-1">
-            <Button variant="primary" isDisabled={busy} onPress={upload}>
-              Upload{media.on}
-            </Button>
-            <Button variant="ghost" isDisabled={busy} onPress={() => setFile(undefined)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-      {problem && <ErrorLine>{problem}</ErrorLine>}
-    </div>
   );
 }

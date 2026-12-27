@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { blogChecks, blogScore } from "./blogChecks.ts";
 import { payloadKeyName } from "./blogKey.ts";
 import { BUILT_IN, needsTitle, parseTemplate, PLACEHOLDER, slugOf } from "./blogTemplates.ts";
-import { humanize, titleField } from "./contentFields.ts";
+import { humanize } from "./contentFields.ts";
 
 // Blog (plan 0023): the posts collection from the index, its posts from the project's own running Payload.
 
@@ -193,44 +193,14 @@ export async function savePost(root: string, collections: Collection[], id: stri
   return detailOf(m, await payload.update(id, data, drafts && !change.publish));
 }
 
-// The choices of the relationship and select extras: the first 50 records of each related collection, by their
-// title field (as the Content screen picks it). A collection the login cannot read gives no choices.
-const CHOICES = 50;
-export async function readChoices(root: string, collections: Collection[], secret?: PayloadSecret, http?: Http, where?: ContentWhere): Promise<Record<string, BlogChoice[]>> {
-  const p = await api(root, collections, secret, http, where);
-  const out: Record<string, BlogChoice[]> = {};
-  for (const e of p.mapping.extras ?? []) {
-    if (e.type === "select") out[e.name] = (e.options ?? []).map((o) => ({ value: o, label: o }));
-    if (e.type !== "relationship" || !e.relationTo) continue;
-    const related = collections.find((c) => c.slug === e.relationTo);
-    const title = related ? titleField(related.fields.filter((f) => !f.hidden)) : "id";
-    const r = await p.api
-      .of(e.relationTo)
-      .page({ page: 1, limit: CHOICES, select: title === "id" ? [] : [title] })
-      .catch((error) => (error instanceof PayloadError && error.kind !== "offline" ? undefined : Promise.reject(error)));
-    out[e.name] = (r?.docs ?? []).map((d) => ({ value: d.id, label: line(title !== "id" && d[title] ? d[title] : `#${d.id}`, 80) }));
-  }
-  return out;
-}
-
 // Whether the media collection's alt text may be edited here.
 export const altEditable = (collections: Collection[], slug: string) =>
   !!collections.find((c) => c.slug === slug)?.fields.some((f) => f.name === "alt" && (f.type === "text" || f.type === "textarea") && !f.readOnly && !f.hidden);
 
-// A media collection through a post's or record's login (the Blog's featured image, the Content screen's photos).
+// A media collection through a record's login (the photos of Content and Media).
 export type MediaApi = { image: (url: string) => Promise<string | undefined>; docs: ReturnType<ReturnType<typeof payloadApi>["of"]>; alt: boolean };
 
-// The featured image's media collection.
-async function media(root: string, collections: Collection[], secret?: PayloadSecret, http?: Http, where?: ContentWhere): Promise<MediaApi> {
-  const p = await api(root, collections, secret, http, where);
-  const e = p.mapping.extras?.find((x) => x.role === "image");
-  if (!e?.relationTo) throw new Error(`${p.c.slug} has no featured image`);
-  return { image: p.api.image, docs: p.api.of(e.relationTo), alt: altEditable(collections, e.relationTo) };
-}
 const num = (v: unknown) => (typeof v === "number" ? v : undefined);
-
-export const readMedia = async (root: string, collections: Collection[], id: string, secret?: PayloadSecret, http?: Http, where?: ContentWhere): Promise<BlogMedia> =>
-  mediaDoc(await media(root, collections, secret, http, where), id);
 
 export const mediaDoc = async (m: MediaApi, id: string, big = false): Promise<BlogMedia> => mediaFrom(m, await m.docs.get(id), big);
 
@@ -244,33 +214,25 @@ export async function mediaFrom(m: MediaApi, d: PayloadDoc, big = false): Promis
   return { id: d.id, filename: str(d.filename), width: num(d.width), height: num(d.height), filesize: num(d.filesize), updatedAt: str(d.updatedAt), ...(m.alt ? { alt: str(d.alt) ?? "" } : {}), thumb };
 }
 
-// Vervangen: 20 media docs, newest first, or those whose file name contains the words. No uploads (plan 0042).
-export const listMedia = async (root: string, collections: Collection[], search: string | undefined, secret?: PayloadSecret, http?: Http, where?: ContentWhere): Promise<BlogChoice[]> =>
-  mediaChoices(await media(root, collections, secret, http, where), search);
-
+// Replace: 20 media docs, newest first, or those whose file name contains the words. No uploads (plan 0042).
 export async function mediaChoices(m: MediaApi, search: string | undefined): Promise<BlogChoice[]> {
   const text = search?.trim().slice(0, 100);
   const r = await m.docs.page({ page: 1, limit: 20, select: ["filename"], search: text ? { field: "filename", text } : undefined });
   return (r.docs ?? []).map((d) => ({ value: d.id, label: line(str(d.filename) ?? `#${d.id}`, 80) }));
 }
 
-// The alt text, saved on the media doc on a click, with that doc's own updatedAt check (as the post's).
-export const saveAlt = async (root: string, collections: Collection[], id: string, change: { alt: unknown; base: unknown }, secret?: PayloadSecret, http?: Http, where?: ContentWhere): Promise<BlogMedia> =>
-  saveAltOn(await media(root, collections, secret, http, where), id, change);
-
-// The alt text on any media collection (the Blog's featured image, the media library).
-// reopen: what to open again after someone else's change ("de post" on Blog, "de foto" on Media).
-export async function saveAltOn(m: MediaApi, id: string, change: { alt: unknown; base: unknown }, big = false, reopen = "the post"): Promise<BlogMedia> {
+// The alt text on a media collection, saved on the media doc on a click, with that doc's own updatedAt check.
+export async function saveAltOn(m: MediaApi, id: string, change: { alt: unknown; base: unknown }, big = false): Promise<BlogMedia> {
   if (!m.alt) throw new Error("The media collection has no editable alt field; edit it in Payload");
   if (typeof change.alt !== "string" || change.alt.length > 1000) throw new Error("Alt text: not a valid value");
   const d = await m.docs.get(id);
   if (!d.updatedAt) throw new Error("This photo has no change time, so Rigora cannot see whether someone else changed it. Edit it in Payload.");
-  if (d.updatedAt !== change.base) throw new Error(`This photo has changed in the meantime. Copy your alt text and open ${reopen} again.`);
+  if (d.updatedAt !== change.base) throw new Error(`This photo has changed in the meantime. Copy your alt text and open the photo again.`);
   if (d.alt !== change.alt) await m.docs.update(id, { alt: change.alt }, false);
   return mediaDoc(m, id, big);
 }
 
-// For `rigora mcp`: the login the Blog screen put in the OS keychain (decision 0025). None on Windows (no reader).
+// For `rigora mcp`: the login the Content screen put in the OS keychain (decision 0025). None on Windows (no reader).
 export async function blogSecret(projectPath: string, read: (name: string) => Promise<string | undefined> = readKeychain): Promise<PayloadSecret | undefined> {
   const stored = await read(await payloadKeyName(projectPath));
   try {
@@ -291,18 +253,18 @@ export async function readTemplates(root: string): Promise<BlogTemplate[]> {
 }
 
 // A new post from a template, always as a draft; given values win over the template's. A collection without
-// drafts gets no new post from Rigora: it would be live at once.
+// drafts gets no new post here: it would be live at once. empty: only the title, to start typing.
 export async function createDraft(
   root: string,
   collections: Collection[],
-  input: { template: string; title?: string; slug?: string; excerpt?: string; description?: string; body?: string },
+  input: { template: string; empty?: boolean; title?: string; slug?: string; excerpt?: string; description?: string; body?: string },
   secret?: PayloadSecret,
   http?: Http,
   today = new Date(),
   where?: ContentWhere,
 ): Promise<BlogPostDetail> {
   const { c, mapping: m, api: payload } = await api(root, collections, secret, http, where);
-  const t = (await readTemplates(root)).find((x) => x.name === input.template);
+  const t: Omit<BlogTemplate, "name" | "label" | "source"> | undefined = input.empty ? { title: "", slug: "{title}", body: "" } : (await readTemplates(root)).find((x) => x.name === input.template);
   if (!t) throw new Error(`No template ${input.template}`);
   if (!(await payload.drafts())) throw new Error(`${c.slug} has no drafts: a new post would go live at once. Make it in Payload.`);
   const docs = await payload.list();
@@ -310,7 +272,8 @@ export async function createDraft(
   if (!title || PLACEHOLDER.test(title)) throw new Error(`Give the post a title of its own; "${t.title}" from the template is an example.`);
   const pattern = input.slug ?? t.slug;
   if (/\{(?!title\}|date\})[^}]*\}/.test(pattern)) throw new Error(`Unknown field in the slug pattern ${pattern}; use {title} and {date}.`);
-  const data: Record<string, unknown> = { [m.title]: title, [m.body]: fromMarkdown(input.body ?? t.body, undefined, await headingsOf(root, c)) };
+  const data: Record<string, unknown> = { [m.title]: title };
+  if (!input.empty) data[m.body] = fromMarkdown(input.body ?? t.body, undefined, await headingsOf(root, c)); // an editor may refuse a text without a single paragraph
   if (m.slug) {
     const taken = new Set(docs.map((d) => d[m.slug!]));
     const slug = slugOf(pattern, title, today) || "post";
@@ -340,9 +303,9 @@ export async function saveDraft(
   const now = await readPost(root, collections, id, secret, http);
   const fields: BlogFields = { ...now.fields };
   for (const k of ["title", "slug", "excerpt", "description", "body"] as const) if (typeof given[k] === "string" && now.fields[k] !== undefined) fields[k] = given[k]!;
-  // Category, tags and author by field name, checked by savePost; the featured image only on the Blog screen.
+  // Category, tags and author by field name, checked by savePost; the featured image only on the Content screen.
   const image = postsCollection(collections) && mappingOf(postsCollection(collections)!).extras?.find((e) => e.role === "image")?.name;
-  if (extra && image && image in extra) throw new Error(`${image} is the featured image; pick it on Rigora's Blog screen.`);
+  if (extra && image && image in extra) throw new Error(`${image} is the featured image; pick it on Rigora's Content screen.`);
   if (extra) fields.extra = { ...now.fields.extra, ...extra };
   const changed = [
     ...(["title", "slug", "excerpt", "description", "body"] as const).filter((k) => fields[k] !== now.fields[k]),
@@ -360,10 +323,10 @@ export async function blogDraftAnswer(
   secret?: PayloadSecret,
   http?: Http,
 ): Promise<string> {
-  if (!secret) return "No Payload login for MCP: sign in once on Rigora's Blog screen (on Windows MCP cannot read the keychain yet).";
+  if (!secret) return "No Payload login for MCP: sign in once on Rigora's Content screen (on Windows MCP cannot read the keychain yet).";
   const c = postsCollection(collections);
   if (!c) return formatBlog({ state: "none" });
-  if (await schedules(root, c)) return `${c.slug} uses scheduled publishing, so a draft could go live without a click; edit it on Rigora's Blog screen.`;
+  if (await schedules(root, c)) return `${c.slug} uses scheduled publishing, so a draft could go live without a click; edit it on Rigora's Content screen.`;
   const { post, base, template, ...fields } = input;
   if (!post && fields.extra) return "extra is for editing: create the draft first, then pass post, base and extra.";
   if (!post) {
@@ -376,7 +339,7 @@ export async function blogDraftAnswer(
   if (blog.state !== "ready") return formatBlog(blog);
   const found = blog.posts.find((p) => p.slug === post || p.id === post);
   if (!found) return `No post ${line(post, 80)}. Call rigora_blog for the list.`;
-  if (!blog.drafts) return `${c.slug} has no drafts, so a save would go live; that needs a click on Rigora's Blog screen.`;
+  if (!blog.drafts) return `${c.slug} has no drafts, so a save would go live; that needs a click on Rigora's Content screen.`;
   const { post: saved, changed } = await saveDraft(root, collections, found.id, { base, ...fields }, secret, http);
   return formatDraftSaved(saved, changed);
 }
@@ -389,7 +352,7 @@ const text = (v: string) => v.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\
 export function formatBlog(b: Blog): string {
   if (b.state === "none") return "No blog found: no Payload collection with a rich text field and a name like posts, blog or articles.";
   if (b.state === "offline") return `Blog: collection ${b.collection}. No dev server answers on ${b.url}; start the project's dev server to read posts.`;
-  if (b.state === "login") return `Blog: collection ${b.collection} on ${b.url}. Payload only shows posts after a login; sign in once on Rigora's Blog screen.`;
+  if (b.state === "login") return `Blog: collection ${b.collection} on ${b.url}. Payload only shows posts after a login; sign in once on Rigora's Content screen.`;
   const drafts = b.posts.filter((p) => p.status === "draft").length;
   const MAX = 50;
   const width = Math.max(0, ...b.posts.map((p) => line(p.slug ?? p.id, 80).length)) + 2;
@@ -421,4 +384,4 @@ export const formatTemplates = (list: BlogTemplate[]) =>
 
 // One line on what changed, and the updatedAt to send as base next time.
 export const formatDraftSaved = (p: BlogPostDetail, changed: string[], created = false) =>
-  `${created ? "Created draft" : changed.length ? `Saved draft (${changed.join(", ")})` : "Nothing changed"}: ${line(p.slug ?? p.id, 80)} · id ${p.id} · updatedAt ${p.updatedAt} (pass as base next time). Publishing needs a click on Rigora's Blog screen.`;
+  `${created ? "Created draft" : changed.length ? `Saved draft (${changed.join(", ")})` : "Nothing changed"}: ${line(p.slug ?? p.id, 80)} · id ${p.id} · updatedAt ${p.updatedAt} (pass as base next time). Publishing needs a click on Rigora's Content screen.`;

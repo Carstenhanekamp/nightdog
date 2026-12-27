@@ -2,7 +2,7 @@ import { fromMarkdown, payloadApi, PayloadError, toMarkdown, type Http, type Pay
 import type { BlogChoice, BlogMedia, Collection, Content, ContentCollection, ContentDoc, ContentPage, ContentVersion, Field } from "@rigora/protocol";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { altEditable, headingsOf, line, mediaChoices, mediaDoc, schedules } from "./blog.ts";
+import { altEditable, headingsOf, line, mappingOf, mediaChoices, mediaDoc, postsCollection, schedules } from "./blog.ts";
 import { blockOf, columnsOf, editable, fieldLabel, humanize, pathLabel, titleField, UPLOAD_MAX } from "./contentFields.ts";
 import { payloadCollections, placeOf, type ContentWhere } from "./payloadPlaces.ts";
 
@@ -49,10 +49,20 @@ function screenValue(f: Field, v: unknown): unknown {
   return v;
 }
 
-// Only the fields the index knows, so nothing else Payload returns (auth fields, plugin data) leaves the sidecar.
+// The SEO plugin adds `meta`, or its description, without a field in the collection file: the document decides then.
+const DESCRIPTION: Field = { name: "description", type: "textarea" };
+function withSeo(fields: Field[], doc?: PayloadDoc): Field[] {
+  const own = fields.find((f) => (f.name === "meta" || f.name === "seo") && f.type === "group");
+  if (!own) return isObject(doc?.meta) && !fields.some((f) => f.name === "meta") ? [...fields, { name: "meta", type: "group", fields: [DESCRIPTION] }] : fields;
+  return own.fields?.some((f) => f.name === "description") ? fields : fields.map((f) => (f === own ? { ...f, fields: [...(f.fields ?? []), DESCRIPTION] } : f));
+}
+
+// Only the fields the index knows, and that description, so nothing else Payload returns (auth fields, plugin data)
+// leaves the sidecar.
 const pick = (doc: PayloadDoc, fields: Field[]): ContentDoc => {
   const out: ContentDoc = { id: doc.id };
   for (const k of ["updatedAt", "_status"]) if (k in doc) out[k] = doc[k];
+  if (isObject(doc.meta) && !fields.some((f) => f.name === "meta")) out.meta = { description: doc.meta.description };
   for (const f of fields) if (f.name in doc) out[f.name] = screenValue(f, doc[f.name]);
   return out;
 };
@@ -68,8 +78,9 @@ export async function readContent(root: string, collections: Collection[], where
     const counts = await Promise.all(p.list.map((c) => p.api.of(c.slug).count().catch((e) => (e instanceof PayloadError && e.kind !== "offline" ? undefined : Promise.reject(e)))));
     if (!secret && counts.every((n) => n === undefined)) return { state: "login", url: p.url };
     const described = await Promise.all(p.list.map((c) => describe(root, c)));
+    const posts = postsCollection(collections); // its records open in the writing view
     const globals = await Promise.all(collections.filter((c) => c.global).map((c) => describe(root, c))); // one document each: no count
-    return { state: "ready", url: p.url, signedIn: !!secret, collections: [...described.map((c, i) => ({ ...c, count: counts[i] })), ...globals] };
+    return { state: "ready", url: p.url, signedIn: !!secret, collections: [...described.map((c, i) => ({ ...c, count: counts[i], ...(p.list[i] === posts ? { blog: mappingOf(posts) } : {}) })), ...globals] };
   } catch (error) {
     if (!(error instanceof PayloadError) || error.kind === "api") throw error;
     if (error.kind === "offline") return { state: "offline", url: p.url };
@@ -170,6 +181,11 @@ function merge(fields: Field[], v: Record<string, unknown>, before: Record<strin
 export function cleanValue(f: Field, v: unknown, original?: unknown, headings?: string[]): unknown {
   if (v === null || v === undefined || (v === "" && f.type !== "text" && f.type !== "textarea")) return null;
   const bad = () => new Error(`${fieldLabel(f)}: not a valid value`);
+  if (f.list && (f.type === "select" || f.type === "text")) {
+    if (JSON.stringify(v) === JSON.stringify(original)) return original; // unchanged, also with an option that is gone
+    if (!Array.isArray(v) || v.length > 50 || !v.every((x) => typeof x === "string" && x.trim() && x.length <= 100 && (f.type === "text" || !f.options?.length || f.options.includes(x)))) throw bad();
+    return v.map((x: string) => x.trim());
+  }
   switch (f.type) {
     case "richText": {
       if (original != null && !isLexical(original)) {
@@ -322,10 +338,10 @@ export async function saveRecord(
   http?: Http,
 ): Promise<ContentDoc> {
   const { c, api } = await collectionOf(root, collections, where, change.collection, secret, http);
-  const fields = new Map(c.fields.filter(editable).map((f) => [f.name, f]));
+  const doc = change.id ? await api.get(change.id) : undefined;
+  const fields = new Map(withSeo(c.fields, doc).filter(editable).map((f) => [f.name, f]));
   const values = Object.entries(change.values ?? {});
   for (const [k] of values) if (!fields.has(k)) throw new Error(`${fieldLabel(c.fields.find((f) => f.name === k) ?? { name: k })} cannot be edited here; open the record in Payload`);
-  const doc = change.id ? await api.get(change.id) : undefined;
   // A global that was never saved answers with its defaults and no updatedAt; Payload creates it on the first save.
   if (doc && !doc.updatedAt && !(c.global && change.base === undefined)) throw new Error("This record has no change time (timestamps is off), so Rigora cannot see whether someone else changed it. Edit it in Payload.");
   if (doc && doc.updatedAt !== change.base) throw new Error("This record has changed in the meantime. Copy your change, choose Revert and add it again.");
@@ -346,7 +362,7 @@ export async function saveRecord(
     return pick(await api.update(change.id, { ...data, _status: "published" }, false).catch(fail), c.fields);
   }
   if (!Object.keys(data).length) return pick(doc, c.fields);
-  // rigora_content_draft (plan 0061): always a new draft version; the live version stays as it is.
+  // Save as draft in the writing view, and rigora_content_draft (plan 0061): always a new draft version; the live version stays as it is.
   if (change.asDraft) {
     if (!("_status" in doc)) throw new Error(`${c.singular} has no drafts: saving puts it live at once.`);
     const saved = await api.update(change.id, { ...data, _status: "draft" }, true).catch(fail);
@@ -424,7 +440,7 @@ export async function readChoicesOf(
 export function formatContent(c: Content): string {
   if (c.state === "none") return "No Payload collections in the index.";
   if (c.state === "offline") return `No dev server answers on ${c.url}; start the project's dev server to read its content.`;
-  if (c.state === "login") return `Payload on ${c.url} shows nothing without a login; sign in once on Rigora's Content or Blog screen.`;
+  if (c.state === "login") return `Payload on ${c.url} shows nothing without a login; sign in once on Rigora's Content screen.`;
   const width = Math.max(0, ...c.collections.map((x) => x.slug.length)) + 2;
   return [
     `${c.collections.filter((x) => !x.global).length} collections${c.collections.some((x) => x.global) ? ` and ${c.collections.filter((x) => x.global).length} globals` : ""} in Payload on ${c.url}${c.signedIn ? "" : " (without a login: only what Payload shows anyone)"}. Pass collection for its records.`,
@@ -470,7 +486,7 @@ export async function contentDraftAnswer(
   // Only plain fields and rich text: rows (arrays, blocks, groups) and links are rebuilt from what is sent, and an AI
   // never sees their ids, so a draft could drop rows that Publiceren then makes live.
   const plain = ["text", "textarea", "number", "checkbox", "select", "date", "email", "richText"];
-  const rows = Object.keys(input.values ?? {}).filter((k) => !plain.includes(own.fields.find((f) => f.name === k)?.type ?? ""));
+  const rows = Object.keys(input.values ?? {}).filter((k) => ((f) => !plain.includes(f?.type ?? "") || !!f?.list)(own.fields.find((f) => f.name === k)));
   if (rows.length) return `${rows.join(", ")}: only text, number, select, date and rich text fields can be set here; edit the rest on Rigora's Content screen.`;
   if (!own.global && !input.id) return "id is required: rigora_content_draft edits a stored record; new records need a click on Rigora's Content screen.";
   if (!input.base) return "base is required: pass the record's updatedAt from rigora_content.";

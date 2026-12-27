@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { type Target, targetLabel, trust } from "./payloadPlace.ts";
 import { call } from "./sidecar.ts";
 
-// The top bar of Content and Blog: Lokaal, Productie, Staging. Without a production address in Hosting, a button for
+// The top bar of Content: Lokaal, Productie, Staging. Without a production address in Hosting, a button for
 // the live site when one of the project's domains runs this Payload (decision 0081).
 export function PlaceSwitch({ targets, value, onChoose, onTargets }: { targets?: Target[]; value: ContentTarget; onChoose: (t: Target) => void; onTargets: (list: Target[]) => void }) {
   const [live, setLive] = useState<string>();

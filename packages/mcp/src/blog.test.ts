@@ -181,7 +181,7 @@ it("creates a new post only as a draft, from a template, with a real title and a
   expect(post.url).toBe("http://localhost:3005/api/posts?depth=0&draft=true");
   expect(post.body).toMatchObject({ _status: "draft", title: "Hoe verstuur je facturen?", slug: "hoe-verstuur-je-facturen-2", excerpt: expect.any(String), meta: { description: expect.any(String) } });
   expect(post.body.content.root.children.map((n: { type: string }) => n.type)).toContain("list");
-  expect(formatDraftSaved(made, [], true)).toBe("Created draft: hoe-verstuur-je-facturen-2 · id 13 · updatedAt 2026-12-14T09:00:00.000Z (pass as base next time). Publishing needs a click on Rigora's Blog screen.");
+  expect(formatDraftSaved(made, [], true)).toBe("Created draft: hoe-verstuur-je-facturen-2 · id 13 · updatedAt 2026-12-14T09:00:00.000Z (pass as base next time). Publishing needs a click on Rigora's Content screen.");
   await expect(createDraft(root, collections, { template: "nope" }, secret, http)).rejects.toThrow("No template nope");
   await expect(createDraft(root, collections, { template: "how-to" }, secret, http)).rejects.toThrow("title of its own"); // "How do you …?" is an example
   await expect(createDraft(root, collections, { template: "how-to", title: "Wat is {onderwerp}" }, secret, http)).rejects.toThrow("title of its own");
@@ -240,11 +240,11 @@ it("lets an AI save a draft version, never publish, and only with the current ba
   await expect(saveDraft(root, collections, "12", { base: post.updatedAt, body: "tekst <!-- upload 1 -->" }, secret, http)).rejects.toThrow("on a line of its own");
 });
 
-it("reads the Blog screen's login from the keychain for MCP", async () => {
+it("reads the Content screen's login from the keychain for MCP", async () => {
   const names: string[] = [];
   const read = async (name: string) => (names.push(name), JSON.stringify(secret));
   expect(await blogSecret("/Users/jij/klantportaal", read)).toEqual(secret);
-  expect(names[0]).toBe("payload:476f93fba72c20a8"); // the Blog screen uses the same function (blogKey.ts)
+  expect(names[0]).toBe("payload:476f93fba72c20a8"); // the Content screen uses the same function (blogKey.ts)
   expect(await blogSecret("/x", async () => undefined)).toBeUndefined();
   expect(await blogSecret("/x", async () => "not json")).toBeUndefined();
 });
