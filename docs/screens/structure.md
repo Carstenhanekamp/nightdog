@@ -1,15 +1,31 @@
 # Structure
 
-A map of a Next.js app: which components a page renders, which API routes and Payload collections they reach, and the path the data takes to get there.
+Opens on the map of the whole Next.js app, with every page one level deeper: which components a page renders, which API routes and Payload collections they reach, and the path the data takes to get there.
 
 ## The screen
 
-- **Top bar**: the number of routes, components, API routes and Payload collections, a switch between *Graph*, *List* and *Map*, *Changed only* (not on the map), and *Copy prompt*.
+Structure opens on the [map](#map). Select a section there and choose a page, or select an API route and choose *Show in graph*. The crumbs then read *project › Structure › /journal*; *Structure* leads back to the map. *Show in graph* on Components and a route in the search (⌘K) open the page directly.
+
+- **Top bar**: what is on the screen in numbers. On the map: the routes, components, API routes and Payload collections of the app. On a page: the components, API routes and collections in its graph, and *Changed only*. *Copy prompt* is on both.
+
+A page has:
+
 - **Routes**: the pages of the app router in `app/` or `src/app/`, nested under the pages above them, and the API routes under `app/api/`.
 - **Graph**, for a page: the page, the components it and its layouts import, and the API routes and collections it reaches. For an API route: the components that fetch it, the route, and the collections it uses. Every line is a real connection, also when it runs through files the graph does not draw (layouts, helpers, deeper components). Select a node to see its lines and its details; a selected component also rings the API routes and collections it feeds.
 - **Changed only**: shows only routes whose page, a layout around it or a component it imports changed on this branch (since it left the main branch) or is not committed yet. Click again for all routes.
-- **List**: all routes in a table, with kind, file and HTTP methods. Click a route to see its graph.
-- **Details**: file, props, where a component is used and where it gets data from. *Open in editor* opens the file in VS Code when it is installed, else in the default text editor; it never runs the file. *Copy prompt* copies a prompt with the node and its details, so you can add what you want changed.
+- **Details**: one sentence on what is selected, file, props, where a component is used and where it gets data from. *Open in editor* opens the file in VS Code when it is installed, else in the default text editor; it never runs the file. *Copy prompt* copies a prompt with the node and its details, so you can add what you want changed.
+
+## The sentence
+
+Details starts with one sentence made from the index: *Shows 4 components and uses posts and site-settings.* It says *uses*, because the index does not know whether a call reads or writes. When something is [not traced](#not-traced) it says so and does not claim to be complete: *uses at least posts*, or *what data it uses could not be fully traced*.
+
+## The lines
+
+The legend under the graph and the map lists only the lines that are drawn.
+
+- **Uses**: a grey solid line. The left side uses the right side.
+- **Browser to server**: a dashed line. Code in the browser calls the server.
+- **Path to the selection**: dark, from the page or section to the selected API route or collection. For any other selection the dark lines are *Linked to the selection*.
 
 The screen follows the project index, so a saved file shows up by itself.
 
@@ -36,11 +52,11 @@ The page does not reach `orders`, so the graph does not draw it; asking for it t
 
 ## Map
 
-*Map* shows the whole app in three columns: sections, API routes and collections. Components are left out; the Components screen shows them.
+The map shows the whole app in three columns: sections, API routes and collections. Components are left out; the Components screen shows them.
 
 - **Sections**: pages grouped by the first static segment of their URL (`/products`, `/blog`), with the number of pages. The home page is the section `/`. Route groups in brackets, `@slot` folders and dynamic segments such as `[locale]` are skipped to the next static segment; the Payload admin is left out.
 - **Lines**: a section to an API route its pages fetch, a section to a collection its pages reach without an API route, an API route to a collection or to another API route. A line from client code to the server is dashed, as on a path. An API route's lines follow the handlers the pages call: if a page only POSTs to `/api/orders` and only its GET reads `orders`, the line from `/api/orders` to `orders` belongs to the GET, and selecting `orders` does not light that page. Handlers no page calls still draw their lines; they light no section.
-- **Select** a collection or API route to light the sections that reach it; Details lists them under *Reached by*. Select a section to see its pages and what it reaches; click a page to open its graph.
+- **Select** a collection or API route to light the sections that reach it; Details lists them under *Reached by*. Select a section to see its pages and what it reaches; click a page to open its graph. *Show in graph* on an API route opens the graph of that route.
 - A column with more nodes than fit scrolls on its own.
 
 ## Not traced

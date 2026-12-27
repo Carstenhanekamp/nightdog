@@ -1,24 +1,22 @@
 import { formatPath } from "@rigora/core/paths";
 import type { DataPath, IndexStatus, PathEdge, Project, Structure, StructureComponent, StructureMap, StructureRoute } from "@rigora/protocol";
-import { Button, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@rigora/ui";
-import { useEffect, useState, type ReactNode } from "react";
+import { Button, Panel, PanelSkeleton, PanelState, TopBar } from "@rigora/ui";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { openFile } from "./editor.ts";
 import { call } from "./sidecar.ts";
-import { COLS, edgeStroke, lightTo, LitPaths, NodeButton, NotTraced, useGraph, usePaths, WhereUsed, type GraphData, type Loaded, useLoad } from "./StructurePath.tsx";
+import { COLS, edgeStroke, Legend, legendOf, lightTo, LitPaths, NodeButton, nodeSentence, NotTraced, routeSentence, useGraph, usePaths, WhereUsed, type GraphData, type Loaded, useLoad } from "./StructurePath.tsx";
 import { MapView, mapPrompt } from "./StructureMap.tsx";
 
 type Load = { state: "loading" } | { state: "ready"; structure: Structure } | { state: "error"; message: string };
-type View = "graph" | "list" | "map";
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 const routeKey = (r: StructureRoute) => `${r.kind}:${r.path}`;
-const counts = (s: Structure, pages: number, apis: number) => {
-  const globals = s.collections.filter((c) => c.global).length;
+const counts = (components: number, apis: number | undefined, collections: { global?: boolean }[]) => {
+  const globals = collections.filter((c) => c.global).length;
   return [
-    count(pages, "route", "routes"),
-    count(s.components.length, "component", "components"),
-    count(apis, "API route", "API routes"),
-    count(s.collections.length - globals, "Payload collection", "Payload collections"),
+    count(components, "component", "components"),
+    ...(apis === undefined ? [] : [count(apis, "API route", "API routes")]),
+    count(collections.length - globals, "Payload collection", "Payload collections"),
     ...(globals ? [count(globals, "Payload global", "Payload globals")] : []),
   ].join(" · ");
 };
@@ -26,11 +24,15 @@ const listed = (s: Structure) => s.routes.filter((r) => r.kind !== "layout");
 // Alleen gewijzigd: the route's own file, a layout around it or a component it imports changed.
 export const touched = (r: StructureRoute, changed: Set<string>) => [r.file, ...r.layouts, ...r.components.map((k) => k.split("#")[0])].some((f) => changed.has(f));
 
-// Structuur board: routes, a graph of one route, and details of the selected node.
+// The route shown: none is the map of the whole app. A route that is gone or filtered out falls back to the home page.
+export const shownRoute = (routes: StructureRoute[], route: string | undefined) =>
+  route ? (routes.find((r) => routeKey(r) === route) ?? routes.find((r) => r.path === "/" && r.kind === "page") ?? routes[0]) : undefined;
+
+// Structuur board: the map of the whole app, and one click deeper a page: routes, its graph, and details of the
+// selected node (decision 0121).
 export function StructurePage({ project, index, focus }: { project: Project; index: IndexStatus | undefined; focus?: { route: string; component: string } }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
-  const [view, setView] = useState<View>("graph");
-  const [route, setRoute] = useState(focus && `page:${focus.route}`);
+  const [route, setRoute] = useState(focus && `page:${focus.route}`); // none: the map
   const [node, setNode] = useState(focus && `c:${focus.component}`);
   const [mapNode, setMapNode] = useState<string>(); // the node selected on the map
   const [mapTries, setMapTries] = useState(0);
@@ -63,7 +65,7 @@ export function StructurePage({ project, index, focus }: { project: Project; ind
   const structure = load.state === "ready" ? load.structure : undefined;
   const all = structure ? listed(structure) : [];
   const routes = changed ? all.filter((r) => touched(r, changed)) : all;
-  const selected = routes.find((r) => routeKey(r) === route) ?? routes.find((r) => r.path === "/" && r.kind === "page") ?? routes[0];
+  const selected = shownRoute(routes, route);
   const graph = useGraph(structure, selected);
   const graphData = graph?.state === "ready" ? graph.data : undefined;
   // A node the graph no longer draws (renamed or deleted after a save, or no longer reached) falls back to the route.
@@ -72,13 +74,13 @@ export function StructurePage({ project, index, focus }: { project: Project; ind
   const pages = all.filter((r) => r.kind === "page").length;
   const { lit, used, target } = usePaths(structure, selected, current);
   const litPaths = lit?.state === "ready" ? lit.data : undefined;
-  // Plan 0067, part B: the map, asked again after every index update while the Map view is open.
-  const map = useLoad<StructureMap>(view === "map" && structure ? `map:${mapTries}` : undefined, () => call("structure.map"), structure);
+  // Plan 0067, part B: the map, asked again after every index update while it is open.
+  const map = useLoad<StructureMap>(!route && structure ? `map:${mapTries}` : undefined, () => call("structure.map"), structure);
   const mapData = map?.state === "ready" ? map.data : undefined;
 
   const ask = (where: "top" | "details") =>
     navigator.clipboard
-      .writeText(view === "map" ? mapPrompt(project.name, mapData!, structure!, where === "details" ? mapNode : undefined) : promptFor(project.name, describe(structure!, selected!, current!, litPaths)))
+      .writeText(!route ? mapPrompt(project.name, mapData!, structure!, where === "details" ? mapNode : undefined) : promptFor(project.name, describe(structure!, selected!, current!, litPaths)))
       .then(() => (setCopied(where), setTimeout(() => setCopied(undefined), 1500)), console.error);
 
   const select = (r: StructureRoute) => {
@@ -93,46 +95,51 @@ export function StructurePage({ project, index, focus }: { project: Project; ind
     setRoute(routeKey(r));
   };
   const open = (file: string, line?: number) => void openFile(project.path, file, line).catch(console.error);
-  // A page of a section on the map: the Graph of that page.
+  // From the map to a page (or API route) and back. The pressed button is gone then, so the keyboard goes on from the
+  // route in the list, or from the node on the map.
+  const moved = useRef(false);
   const openPage = (path: string) => {
+    moved.current = true;
     choose(path);
     setNode(undefined);
-    setView("graph");
   };
+  const openMap = () => {
+    moved.current = true;
+    setRoute(undefined);
+  };
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    const frame = requestAnimationFrame(() => document.querySelector<HTMLElement>(route ? 'nav[aria-label="Routes"] [aria-current]' : '[data-node][aria-pressed="true"]')?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [!route]);
+
+  const shown = (kind: string) => [...drawn].filter((k) => k.startsWith(kind) && k !== routeKey(selected!)).map((k) => k.slice(kind.length));
+  const detail = selected
+    ? counts(shown("c:").length, selected.kind === "page" ? shown("api:").length : undefined, shown("col:").map((slug) => structure!.collections.find((c) => c.slug === slug) ?? {}))
+    : structure && !route && `${count(pages, "route", "routes")} · ${counts(structure.components.length, all.length - pages, structure.collections)}`;
 
   return (
     <>
       <TopBar
-        crumbs={[project.name, "Structure"]}
-        detail={structure && counts(structure, pages, all.length - pages)}
+        crumbs={route ? [project.name, { label: "Structure", onPress: openMap }, ...(selected ? [selected.path] : [])] : [project.name, "Structure"]}
+        detail={detail || undefined}
       >
-        {(routes.length > 0 || view === "map") && (
-          <Segmented
-            label="View"
-            value={view}
-            onChange={setView}
-            options={[
-              { id: "graph", label: "Graph" },
-              { id: "list", label: "List" },
-              { id: "map", label: "Map" },
-            ]}
-          />
-        )}
-        {all.length > 0 && view !== "map" && (
+        {all.length > 0 && route && (
           <Button aria-pressed={!!changed} className={changed ? "bg-surface" : ""} onPress={toggleChanged}>
             Changed only
           </Button>
         )}
-        {(view === "map" ? !!(mapData?.sections.length || mapData?.apis.length) : selected) && (
+        {(!route ? !!(mapData?.sections.length || mapData?.apis.length) : selected) && (
           <Button variant="primary" onPress={() => ask("top")}>
             {copied === "top" ? "Copied" : "Copy prompt"}
           </Button>
         )}
       </TopBar>
 
-      {view === "map" && structure ? (
+      {!route && all.length ? (
         <MapView
-          structure={structure}
+          structure={structure!}
           map={map}
           selected={mapNode}
           copied={copied === "details"}
@@ -159,13 +166,11 @@ export function StructurePage({ project, index, focus }: { project: Project; ind
               <PanelState title="No routes found" text="Rigora reads the Next.js app router in app/ or src/app/." />
             ))}
         </Panel>
-      ) : view === "list" ? (
-        <RouteTable routes={routes} onSelect={(r) => (select(r), setView("graph"))} />
       ) : (
         <div className="flex min-h-0 flex-1 gap-3">
           <RouteTree routes={routes} selected={selected} onSelect={select} />
-          <Graph structure={structure!} route={selected} selected={current} graph={graph} onSelect={setNode} />
-          <Details structure={structure!} route={selected} selected={current} copied={copied === "details"} onAsk={() => ask("details")} onOpen={open}>
+          <Graph structure={structure!} route={selected} selected={current!} graph={graph} onSelect={setNode} />
+          <Details structure={structure!} route={selected} selected={current!} graph={graphData} copied={copied === "details"} onAsk={() => ask("details")} onOpen={open}>
             {current === routeKey(selected) && <NotTraced graph={graph} onOpen={open} />}
             {target && lit && <LitPaths route={selected.path} target={target} lit={lit} onOpen={open} />}
             {target && used && <WhereUsed used={used} current={selected.path} onChoose={choose} />}
@@ -208,37 +213,6 @@ function RouteTree({ routes, selected, onSelect }: { routes: StructureRoute[]; s
       {routes.some((r) => r.kind === "api") && <div className="px-2 pt-2.5 pb-1 text-fg-2">{root}api/</div>}
       {routes.filter((r) => r.kind === "api").map((r) => item(r, r.path.replace(/^\/api/, "") || "/", 22))}
     </nav>
-  );
-}
-
-function RouteTable({ routes, onSelect }: { routes: StructureRoute[]; onSelect: (r: StructureRoute) => void }) {
-  return (
-    <section aria-label="Routes" className={`${card} overflow-auto`}>
-      <table className="w-full border-collapse text-left">
-        <thead className="text-(length:--text-sm) text-fg-2">
-          <tr className="h-9 border-b border-line [&>th]:px-3.5 [&>th]:font-medium">
-            <th>Path</th>
-            <th>Type</th>
-            <th>File</th>
-            <th>Methods</th>
-          </tr>
-        </thead>
-        <tbody>
-          {routes.map((r) => (
-            <tr key={routeKey(r)} onClick={() => onSelect(r)} className="h-9 border-b border-line last:border-0 hover:bg-surface [&>td]:px-3.5">
-              <td className={mono}>
-                <button onClick={() => onSelect(r)} className="outline-none focus-visible:underline">
-                  {r.path}
-                </button>
-              </td>
-              <td>{r.kind === "api" ? "API route" : r.client ? "Page · client" : "Page · server"}</td>
-              <td className={`${mono} text-fg-2`}>{r.file}</td>
-              <td className={mono}>{(r.methods ?? []).join(" ")}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
   );
 }
 
@@ -339,13 +313,13 @@ function Graph({ structure, route, selected, graph, onSelect }: { structure: Str
   return (
     <section
       aria-label={`Graph of ${route.path}`}
-      className="min-w-0 flex-1 overflow-auto rounded-(--radius-md) border border-line bg-surface"
+      className="flex min-w-0 flex-1 scroll-pb-10 flex-col overflow-auto rounded-(--radius-md) border border-line bg-surface"
       style={{
         backgroundImage: "radial-gradient(var(--line) 1px, transparent 1px)",
         backgroundSize: "16px 16px",
       }}
     >
-      <div className="relative mx-auto" style={{ width: WIDTH, height }}>
+      <div className="relative mx-auto shrink-0" style={{ width: WIDTH, height }}>
         {heads.map((h, i) => (
           <div key={h} className="absolute top-3.5 text-(length:--text-sm) font-medium text-fg-2" style={{ left: X[i] }}>
             {h}
@@ -363,6 +337,7 @@ function Graph({ structure, route, selected, graph, onSelect }: { structure: Str
           return <NodeButton key={n.key} label={n.label} sub={n.sub} mono={n.mono} strong={n.strong} selected={n.key === selected} ring={chain.has(n.key)} style={{ left: p.x, top: p.y }} onPress={() => onSelect(n.key)} />;
         })}
       </div>
+      <Legend items={legendOf(edges, dark, !!lit)} />
     </section>
   );
 }
@@ -421,7 +396,7 @@ function describe(s: Structure, route: StructureRoute, selected: string, lit?: {
   return { kicker, title, file, sections };
 }
 
-function Details({ structure, route, selected, copied, onAsk, onOpen, children }: { structure: Structure; route: StructureRoute; selected: string; copied: boolean; onAsk: () => void; onOpen: (file: string) => void; children?: ReactNode }) {
+function Details({ structure, route, selected, graph, copied, onAsk, onOpen, children }: { structure: Structure; route: StructureRoute; selected: string; graph?: GraphData; copied: boolean; onAsk: () => void; onOpen: (file: string) => void; children?: ReactNode }) {
   const { kicker, title, file, sections } = describe(structure, route, selected);
   return (
     <aside aria-label="Details" className={`${card} flex w-64 shrink-0 flex-col gap-3.5 overflow-y-auto p-4`}>
@@ -430,6 +405,7 @@ function Details({ structure, route, selected, copied, onAsk, onOpen, children }
         <h2 className="m-0 mt-0.5 truncate text-(length:--text-md) font-semibold">{title}</h2>
         {file && <div className={`${mono} break-all text-fg-2`}>{file}</div>}
       </div>
+      <p className="m-0 [overflow-wrap:anywhere]">{selected === routeKey(route) ? routeSentence(route, graph) : nodeSentence(structure, selected)}</p>
       {sections.map(([head, body]) => (
         <div key={head} className="border-t border-line pt-3">
           <div className="mb-1.5 font-semibold">{head}</div>

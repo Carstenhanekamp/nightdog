@@ -70,6 +70,59 @@ export const edgeStroke = (dark: boolean, crosses: boolean) => ({
   strokeDasharray: crosses ? "5 4" : undefined,
 });
 
+// The kinds of lines a graph or the map draws. `path`: the dark lines are paths to the selection, else its own lines.
+export function legendOf(edges: PathEdge[], dark: (e: PathEdge) => boolean, path: boolean) {
+  return [
+    ...(edges.some((e) => !e.crosses && !dark(e)) ? [{ label: "Uses", stroke: edgeStroke(false, false) }] : []),
+    ...(edges.some((e) => e.crosses) ? [{ label: "Browser to server", stroke: edgeStroke(false, true) }] : []),
+    ...(edges.some(dark) ? [{ label: path ? "Path to the selection" : "Linked to the selection", stroke: edgeStroke(true, false) }] : []),
+  ];
+}
+
+export function Legend({ items }: { items: ReturnType<typeof legendOf> }) {
+  if (!items.length) return null;
+  return (
+    <ul aria-label="Lines" className="sticky bottom-0 left-0 m-0 mt-auto flex shrink-0 list-none flex-wrap gap-x-4 gap-y-1 border-t border-line bg-surface px-3 py-2 text-(length:--text-xs) text-fg-2">
+      {items.map(({ label, stroke }) => (
+        <li key={label} className="flex items-center gap-1.5">
+          <svg aria-hidden="true" width="24" height="2" strokeWidth="1.5" className="shrink-0">
+            <path d="M0 1H24" {...stroke} />
+          </svg>
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
+const and = new Intl.ListFormat("en-GB");
+const names = (items: string[]) => and.format(items.length > 4 ? [...items.slice(0, 3), `${items.length - 3} more`] : items);
+
+// Details of a page or API route in one sentence. "uses", not "reads": the index does not know if a call reads or
+// writes. Until the graph is in, nothing about data; with gaps it never claims to be complete.
+export function routeSentence(r: StructureRoute, g?: GraphData): string {
+  const start = r.kind === "api" ? `Answers ${r.methods?.length ? names(r.methods) : "requests"}` : `Shows ${r.components.length ? count(r.components.length, "component", "components") : "no components"}`;
+  if (!g) return `${start}.`;
+  const data = [...g.reaches.collections, ...g.reaches.apis];
+  if (data.length) return `${start} and uses ${g.gaps.length ? "at least " : ""}${names(data)}.`;
+  return g.gaps.length ? `${start}; what data it uses could not be fully traced.` : `${start} and uses no collections or API routes.`;
+}
+
+// The same for a component, collection or API route (`c:`, `col:`, `api:`) selected on a graph or the map.
+export function nodeSentence(s: Structure, node: string): string {
+  if (node.startsWith("c:")) {
+    const c = s.components.find((x) => `c:${x.file}#${x.name}` === node)!;
+    const used = c.usedIn.length ? `Used on ${count(c.usedIn.length, "page", "pages")}` : "Not used on a page directly";
+    return `${used}${c.client ? " and runs in the browser" : ""}.`;
+  }
+  if (node.startsWith("col:")) {
+    const c = s.collections.find((x) => x.slug === node.slice(4));
+    return c ? `Holds ${count(c.fields.length, "field", "fields")} in Payload.` : "Used in the code, but its Payload config was not found.";
+  }
+  return routeSentence(s.routes.find((x) => x.kind === "api" && `api:${x.path}` === node)!);
+}
+
 // Every line on some route from the page to the target: `from` is reachable from the page and the target from `to`.
 // Worked out on the graph's own edges, so the lines are complete even when the hop list stops at 6 paths.
 export function lightTo(edges: PathEdge[], start: string, target: string): { nodes: Set<string>; edges: Set<string> } {
