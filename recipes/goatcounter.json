@@ -1,0 +1,51 @@
+{
+  "id": "goatcounter",
+  "name": "GoatCounter tracking",
+  "category": "Analytics",
+  "detect": {
+    "files": [
+      "{{src}}components/GoatCounter.tsx"
+    ]
+  },
+  "files": [
+    {
+      "path": "{{src}}components/GoatCounter.tsx",
+      "lines": [
+        "\"use client\";",
+        "",
+        "import { usePathname } from \"next/navigation\";",
+        "import Script from \"next/script\";",
+        "import { useEffect } from \"react\";",
+        "",
+        "type Counter = { goatcounter?: { count?: (page: object) => void } };",
+        "",
+        "// GoatCounter analytics. Without an address nothing loads; GoatCounter skips localhost itself.",
+        "export function GoatCounter() {",
+        "  const url = process.env.NEXT_PUBLIC_GOATCOUNTER_URL;",
+        "  const path = usePathname();",
+        "  // The script counts the page it loads on. Links inside the app do not load it again, so those are counted here.",
+        "  useEffect(() => {",
+        "    (window as Window & Counter).goatcounter?.count?.({ path, referrer: \"\", title: \"\" });",
+        "  }, [path]);",
+        "  if (!url) return null;",
+        "  return (",
+        "    <Script",
+        "      src=\"https://gc.zgo.at/count.v5.js\"",
+        "      integrity=\"sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ\"",
+        "      crossOrigin=\"anonymous\"",
+        "      data-goatcounter={`${url}/count`}",
+        "      strategy=\"afterInteractive\"",
+        "    />",
+        "  );",
+        "}"
+      ]
+    }
+  ],
+  "env": [
+    "NEXT_PUBLIC_GOATCOUNTER_URL"
+  ],
+  "manual": [
+    "Put <GoatCounter /> in the body of your root layout",
+    "Set NEXT_PUBLIC_GOATCOUNTER_URL at your host to your GoatCounter address, such as https://mycode.goatcounter.com"
+  ]
+}

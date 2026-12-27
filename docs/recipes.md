@@ -31,6 +31,7 @@ Put a recipe in `.rigora/recipes/<id>.json` of the project, in the format below.
 | Sitemap and robots.txt | `next-sitemap`, `app/sitemap.*` or `public/sitemap.xml`, or a `/sitemap.xml` route | `app/sitemap.ts` with the static pages from the index, `app/robots.ts` (blocks `/admin` and `/api`), `NEXT_PUBLIC_SITE_URL` |
 | llms.txt | `public/llms.txt` or a `/llms.txt` route | `public/llms.txt` with the project name and the static pages |
 | Playwright | `@playwright/test` or `playwright.config.*` | `@playwright/test` (dev), `playwright.config.ts`, `e2e/home.e2e.ts` (run with the project's own dev command), script `test:e2e`, report folders in `.gitignore`, then downloads Chromium (`playwright install chromium`) |
+| GoatCounter tracking | the component | `components/GoatCounter.tsx`, `NEXT_PUBLIC_GOATCOUNTER_URL` |
 | Rybbit tracking | `@rybbit/js` or the component | `components/RybbitScript.tsx`, `NEXT_PUBLIC_RYBBIT_SITE_ID`, `NEXT_PUBLIC_RYBBIT_HOST` |
 
 `app/` and `components/` go under `src/` when the project has `src/app`.

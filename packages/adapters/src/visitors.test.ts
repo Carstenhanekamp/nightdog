@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanValue, findScripts, liveRybbit, readKeychain, readRybbit, type RybbitGet } from "./visitors.ts";
+import { cleanValue, findScripts, keyName, liveGoatCounter, liveRybbit, readKeychain, readStats, type StatsGet } from "./visitors.ts";
 
 const fixtures = fileURLToPath(new URL("../../../fixtures/rybbit/", import.meta.url));
 const answer = (name: string) => JSON.parse(readFileSync(join(fixtures, `${name}.json`), "utf8"));
-const recorded: RybbitGet = async (url) => {
+const recorded: StatsGet = async (url) => {
   const u = new URL(url);
   if (u.pathname.endsWith("/overview")) return answer("overview");
   if (u.pathname.endsWith("/time-series")) return answer("time-series");
@@ -16,7 +16,7 @@ const recorded: RybbitGet = async (url) => {
 
 it("reads totals, days, pages and sources from Rybbit", async () => {
   const asked: string[] = [];
-  const s = await readRybbit({ url: "https://stats.example.com", site: "3" }, "k", 7, (url, key) => (asked.push(url), expect(key).toBe("k"), recorded(url, key)), new Date(2026, 11, 13));
+  const s = await readStats({ url: "https://stats.example.com", site: "3" }, "k", 7, (url, key) => (asked.push(url), expect(key).toBe("k"), recorded(url, key)), new Date(2026, 11, 13));
   expect(s).toMatchObject({ days: 7, visitors: 1290, pageviews: 4870, sessions: 1620, bounceRate: 41.6, duration: 154.4 });
   expect(s.perDay.map((d) => d.visitors)).toEqual([170, 0, 205, 0, 0, 0, 150]); // missing days are 0
   expect(s.perDay[0].day).toBe("2026-12-07");
@@ -28,6 +28,30 @@ it("reads totals, days, pages and sources from Rybbit", async () => {
   expect(first.searchParams.get("end_date")).toBe("2026-12-13");
 });
 
+it("reads visits, days, pages and sources from GoatCounter, and nothing it does not measure", async () => {
+  const goat = (name: string) => JSON.parse(readFileSync(join(fixtures, "..", "goatcounter", `${name}.json`), "utf8"));
+  const asked: URL[] = [];
+  const get: StatsGet = async (url) => (asked.push(new URL(url)), goat(asked.at(-1)!.pathname.split("/").at(-1)!));
+  const s = await readStats({ provider: "goatcounter", url: "https://shop.goatcounter.com" }, "k", 7, get, new Date(2026, 11, 13, 15));
+  expect(s).toEqual({
+    days: 7,
+    visitors: 400, // without the 12 clicks
+    perDay: [70, 0, 0, 0, 0, 0, 55].map((visitors, i) => ({ day: `2026-12-${String(7 + i).padStart(2, "0")}`, visitors })),
+    pages: [{ value: "/", count: 210 }, { value: "/pricing", count: 96 }],
+    sources: [{ value: "Google", count: 120 }, { value: "", count: 88 }],
+  });
+  expect(asked[0].origin + asked[0].pathname).toBe("https://shop.goatcounter.com/api/v0/stats/total");
+  expect(asked[0].searchParams.get("start")).toBe(new Date(2026, 11, 7).toISOString());
+  expect(asked[0].searchParams.get("end")).toBe(new Date(2026, 11, 13, 23, 59, 59).toISOString());
+  const empty = await readStats({ provider: "goatcounter", url: "https://shop.goatcounter.com" }, "k", 7, async () => ({ total: 0, total_events: 0, stats: null, hits: null }));
+  expect(empty).toMatchObject({ visitors: 0, pages: [], sources: [] });
+});
+
+it("names the key after the service; a config without one is Rybbit", () => {
+  expect(keyName({ url: "https://a.example", site: "1" })).toBe("rybbit:https://a.example");
+  expect(keyName({ provider: "goatcounter", url: "https://a.example" })).toBe("goatcounter:https://a.example");
+});
+
 it("finds analytics scripts and the Rybbit address in layouts and package.json", async () => {
   const root = mkdtempSync(join(tmpdir(), "rigora-visit-"));
   mkdirSync(join(root, "src", "app"), { recursive: true });
@@ -37,6 +61,8 @@ it("finds analytics scripts and the Rybbit address in layouts and package.json",
     { provider: "vercel", file: "package.json" },
     { provider: "rybbit", file: "src/app/layout.tsx", url: "https://stats.example.com", site: "3" },
   ]);
+  writeFileSync(join(root, "src", "app", "layout.tsx"), `<script data-goatcounter="https://shop.goatcounter.com/count" async src="//gc.zgo.at/count.js" />`);
+  expect((await findScripts(root, ["src/app/layout.tsx"]))[1]).toEqual({ provider: "goatcounter", file: "src/app/layout.tsx", url: "https://shop.goatcounter.com" });
   expect(await findScripts(mkdtempSync(join(tmpdir(), "rigora-visit-")), [])).toEqual([]);
 });
 
@@ -73,6 +99,28 @@ it("sends the key only to the given address and maps Rybbit's answers", async ()
   await expect(liveRybbit("https://stats.example.com/x", "k")).rejects.toThrow("Rybbit did not answer in time");
   vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("fetch failed")));
   await expect(liveRybbit("https://stats.example.com/x", "k")).rejects.toThrow("Rybbit could not be reached");
+});
+
+it("waits once when GoatCounter asks to slow down", async () => {
+  vi.useFakeTimers();
+  try {
+    const slow = () => new Response("", { status: 429, headers: { "x-rate-limit-reset": "2" } });
+    const once = vi.fn(async () => new Response("{}")).mockImplementationOnce(async () => slow());
+    vi.stubGlobal("fetch", once);
+    const answer = liveGoatCounter("https://shop.goatcounter.com/x", "k");
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(once).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await answer).toEqual({});
+    const always = vi.fn(async () => slow());
+    vi.stubGlobal("fetch", always);
+    const refused = expect(liveGoatCounter("https://shop.goatcounter.com/x", "k")).rejects.toThrow("GoatCounter got too many requests");
+    await vi.advanceTimersByTimeAsync(2100);
+    await refused;
+    expect(always).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("cleans values that visitors control", () => {
