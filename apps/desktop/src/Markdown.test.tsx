@@ -10,11 +10,32 @@ it("reads what documentation uses", () => {
   expect(html("~~~\n# not a heading\n```\n~~~\n")).toBe("<pre># not a heading\n```</pre>");
   expect(html("## Two\n#### Four\n---\n> said\n")).toBe("<h2>Two</h2><h3>Four</h3><hr/><div>said</div>");
   expect(html("- a\n1. b\n- [x] c\n")).toMatch(/a<\/span>.*1\.<\/span>.*Done.*c<\/span>/);
+  expect(html("- a\n  goes on\n- b\n\n> one\n> two\n\nafter")).toBe("<div><span aria-hidden=\"true\"></span><span>a goes on</span></div><div><span aria-hidden=\"true\"></span><span>b</span></div><div>one two</div><p>after</p>");
   expect(html("[TO FILL IN]")).toBe("<p><span>[TO FILL IN]</span></p>");
 });
 
 it("never puts HTML or an image of a document on the page", () => {
   expect(html('<p align="center">\n<img src="https://x.example/a.png" alt="A cat" onerror="x()">\n</p>\n\n<script>alert(1)</script>\n\n<!-- hidden\n\nstill -->\n\n![Shot](b.png) `<b>`')).toBe("<p> <span>A cat</span> </p><p>alert(1)</p><p><span>Shot</span> <code>&lt;b&gt;</code></p>");
+});
+
+it("shows a placeholder, a type and an escaped mark as text", () => {
+  expect(html("Make `x` for <name>, `<a>` or Promise<User>, mail <me@example.com>, \\<page\\> \\*so\\* a<br>b\n")).toBe("<p>Make <code>x</code> for &lt;name&gt;, <code>&lt;a&gt;</code> or Promise&lt;User&gt;, mail &lt;me@example.com&gt;, &lt;page&gt; *so* a<br/>b</p>");
+  expect(html("<!-- a\nb --> After\n")).toBe("<p>After</p>");
+  expect(html("packages/*/src and apps/*/src, docs/**/*.md and src/**/*.ts, ***both***")).toBe("<p>packages/*/src and apps/*/src, docs/**/*.md and src/**/*.ts, <strong><em>both</em></strong></p>");
+  expect(html("- ```sh\n  npm i\n  ```\nNext ```x``` y\n")).toBe("<pre>npm i</pre><p>Next <code>x</code> y</p>");
+  expect(html("---\n\nText\n\n---\n")).toBe("<hr/><p>Text</p><hr/>");
+  expect(html("\uFEFF---\ntitle: x\n---\nText [w](https://x.example/a_(b))", () => () => {})).toBe('<p>Text <span role="link" tabindex="0" title="https://x.example/a_(b)">w</span></p>');
+});
+
+it("stays quick on a page made to be slow", () => {
+  const n = 20_000;
+  const pages = ["[a](x", '<img alt="', '<img alt="" ', '[a](x"', "[", "![", "<a", "<a ", "[a[b]", "*a ", "**a", "_a ", "`", "<!--", "\\", "| ", "> ", "- ", "[a](b) ", "***a", "((", " #"].map((p) => p.repeat(n / p.length));
+  pages.push("#" + " ".repeat(n) + "a\u2028b" + " ".repeat(n) + "c", "# a" + " ".repeat(n) + "b", Array.from({ length: 200 }, (_, i) => "`".repeat(i + 1)).join(" "), "|a|\n" + "|-".repeat(n / 2) + "x", "- ".repeat(n / 2) + "```");
+  for (const p of pages) {
+    const start = performance.now();
+    html(p, () => () => {});
+    expect(performance.now() - start, p.slice(0, 20)).toBeLessThan(1500);
+  }
 });
 
 it("links only where the app can go", () => {
@@ -25,5 +46,5 @@ it("links only where the app can go", () => {
   expect(linkedItem("my%20page", "docs/setup.md", ids)).toBe("docs/my page.md");
   for (const href of ["#x", "/docs/setup.md", "https://x.example/README.md", "javascript:alert(1)", "../../../etc/passwd", "%E0%A4%A"]) expect(linkedItem(href, "docs/setup.md", ids)).toBeUndefined();
   const out = html("[a](docs/setup.md) [b](lib/x.ts) [**c**](https://x.example) <https://y.example> [d](javascript:alert(1))", (h) => (/^https:|setup/.test(h) ? () => {} : undefined));
-  expect(out).toBe('<p><a href="docs/setup.md" title="docs/setup.md">a</a> <span>b</span> <a href="https://x.example" title="https://x.example"><strong>c</strong></a> <a href="https://y.example" title="https://y.example">https://y.example</a> <span>d</span>)</p>');
+  expect(out).toBe('<p><span role="link" tabindex="0" title="docs/setup.md">a</span> <span>b</span> <span role="link" tabindex="0" title="https://x.example"><strong>c</strong></span> <span role="link" tabindex="0" title="https://y.example">https://y.example</span> <span>d</span></p>');
 });

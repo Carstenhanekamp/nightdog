@@ -1,5 +1,5 @@
 import { baseRef, cachedRun, changedFiles, cloneRepo, createBranch, fetchedAt, fetchRemote, GhMissing, ghRun, GIT_PERIODS, installScanner, liveNet, liveWeb, readBranchDiff, readCiLog, readCommitDiff, readCommitFiles, readGit, readGitOverview, SCANNERS, scannerPath, secretOf, testKey, updateFolder } from "@rigora/adapters";
-import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inboxKey, newMemoryFile, noteOf, readConfig, readGitUser, readIgnored, readMemory, readProject, setIgnored, withIgnored, withLoad, writeJson, writeText } from "@rigora/core";
+import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inboxKey, isInside, newMemoryFile, noteOf, readConfig, readGitUser, readIgnored, readMemory, readProject, setIgnored, withIgnored, withLoad, writeJson, writeText } from "@rigora/core";
 import { cacheDir, ProjectIndex } from "@rigora/index";
 import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@rigora/mcp";
 import { createDraft, listMedia, readBlog, readChoices, readMedia, readPost, readTemplates, saveAlt, savePost } from "@rigora/mcp";
@@ -11,6 +11,7 @@ import { addRecipe, installRecipe, readPackages, retryExec } from "@rigora/mcp";
 import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readTasks, shownTasks, syncPulls, stopTask } from "@rigora/mcp";
 import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, runChecksOnce, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, startFeature, syncAgents, updateMcpConfig } from "@rigora/mcp";
 import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@rigora/protocol";
+import { isUtf8 } from "node:buffer";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { activityOf, begin, LONG, once, onActivity } from "./activity.ts";
 import { cancelDevServer, openPage, stopDevServers } from "./devserver.ts";
@@ -194,10 +195,15 @@ async function memoryItem(dir: string, id: unknown) {
   if (!item) throw new Error(`No memory item ${String(id)}`);
   return { m, item, text: m.texts.get(item.id)! };
 }
+// Never through a link out of the project, and never a file that reading as UTF-8 already changed: saving would lose its characters.
+async function mayWrite(dir: string, item: MemoryItem) {
+  if (!(await isInside(dir, item.id))) throw new Error("This file is outside the project");
+  if (!isUtf8(await readFile(fileOf(dir, item)))) throw new Error("This file is not saved as UTF-8. Change it in your editor.");
+}
 const layouts = () => (index ? [...new Set(index.structure().routes.flatMap((r) => r.layouts))] : []);
 const listed = async (dir: string) => {
-  const [{ texts: _, ...m }, docs] = await Promise.all([memory(dir), readDocumentation(dir).catch(() => undefined)]);
-  return { ...m, items: [...m.items, ...(docs?.items ?? [])] };
+  const [{ texts: _, ...m }, docs] = await Promise.all([memory(dir), readDocumentation(dir)]);
+  return { ...m, items: [...m.items, ...docs.items] };
 };
 
 // Plan 0018: only a component in the index can be a preview's entry; the bundler refuses files outside the project.
@@ -395,16 +401,18 @@ const methods: Record<string, Handler> = {
     const { item, text } = await memoryItem(dir, params?.id);
     if (item.kind === "inbox") throw new Error("Notes in the inbox are Claude Code's; move them to AGENTS.md instead");
     if (typeof params?.text !== "string" || typeof params?.base !== "string") throw new Error("No text");
-    // The editor works with \n only; a file with Windows line endings keeps them.
-    const lf = (t: string) => t.replace(/\r\n/g, "\n");
+    await mayWrite(dir, item);
+    // The editor works with \n only; a file with mostly Windows line endings keeps them.
+    const lf = (t: string) => t.replace(/\r\n?/g, "\n");
     if (lf(text) !== lf(params.base)) throw new Error("The file has changed in the meantime. Copy your change, choose Revert and add it again.");
-    await writeText(fileOf(dir, item), text.includes("\r\n") ? lf(params.text).replace(/\n/g, "\r\n") : params.text);
+    await writeText(fileOf(dir, item), (text.match(/\r\n/g)?.length ?? 0) * 2 > (text.match(/\n/g)?.length ?? 0) ? lf(params.text).replace(/\n/g, "\r\n") : params.text);
     return listed(dir);
   },
   "memory.load": async (params) => {
     const dir = projectRoot();
     const { item, text } = await memoryItem(dir, params?.id);
     if (item.kind !== "decision" && item.kind !== "plan") throw new Error("Only a decision or a plan can be set to Always");
+    await mayWrite(dir, item);
     await writeText(fileOf(dir, item), withLoad(text, params?.load === "always" ? "always" : "request"));
     return listed(dir);
   },

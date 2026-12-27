@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
+
+// Whether a path ("docs/a.md") really is a file of this folder. No link may lead out of it; with exact, no link at all.
+export async function isInside(root: string, path: string, exact = false): Promise<boolean> {
+  const real = await Promise.all([realpath(root), realpath(join(root, ...path.split("/")))]).catch(() => undefined);
+  if (!real) return false;
+  const rel = relative(real[0], real[1]);
+  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return false;
+  const same = (p: string) => p.normalize("NFC").toLowerCase(); // macOS and Windows give the name as it is on the disk
+  return !exact || same(rel.split(sep).join("/")) === same(path);
+}
 
 // Text into the user's repo through a temporary file with its own name, so a crash or a second writer never
 // leaves half a file. The temporary file is removed when the rename fails, so it cannot end up in a commit.

@@ -469,6 +469,7 @@ export interface MemoryItem {
   status?: string; // plans and decisions, from the frontmatter
   step?: string; // plans: design, build, check, test, ship
   branch?: string; // plans
+  unfilled?: boolean; // a decision that still says [TO FILL IN]
 }
 
 export interface Memory {

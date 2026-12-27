@@ -69,6 +69,7 @@ describe("memory", () => {
     const today = new Date(2026, 11, 15);
     expect(await newMemoryFile(root, "decision", "  Rybbit voor   bezoekers ", undefined, today)).toBe(".rigora/memory/0022-rybbit-voor-bezoekers.md");
     expect(readFileSync(join(root, ".rigora", "memory", "0022-rybbit-voor-bezoekers.md"), "utf8")).toBe("---\ndate: 2026-12-15\n---\n\n# 0022 Rybbit voor bezoekers\n\n## Choice\n\n[TO FILL IN]\n\n## Options\n\n- [TO FILL IN]\n");
+    expect((await readMemory(root)).items.filter((i) => i.unfilled).map((i) => i.id)).toEqual([".rigora/memory/0022-rybbit-voor-bezoekers.md"]);
     const plan = await newMemoryFile(root, "plan", "Blog-overzicht", "feature/blog-overzicht", today);
     expect(plan).toBe(".rigora/plans/0002-blog-overzicht.md");
     const m = await readMemory(root);

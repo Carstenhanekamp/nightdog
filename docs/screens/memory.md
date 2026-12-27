@@ -31,7 +31,9 @@ The file opens in *Edit*. Like a save, it is not committed.
 
 *Read*, *Side by side* or *Edit*. *Save* (or ⌘S) writes the file and shows *Saved · commit on <branch>*: the plan's branch, else the branch you are on. Rigora does not commit it, so the change shows on Git and environments like any other (decision 0013).
 
-*Read* shows tables, lists, code and links. A link to a page in the list opens it here and a web address opens in your browser; other links are plain text. Images show their description, and HTML is left out. A file with Windows line endings keeps them.
+*Read* shows tables, lists, code and links. A link to a page in the list opens it here and a web address opens in your browser; other links are plain text. Images show their description, and HTML is left out. A file with Windows line endings keeps them. A file that is not UTF-8 cannot be opened here, because a save would damage it; open it in your editor.
+
+When a file you are editing is deleted or renamed outside Rigora, your text stays: *Copy your text* or *Discard*.
 
 ## For AI tools
 
