@@ -1,5 +1,5 @@
 import type { BlockType, Collection, Component, ExportData, Field, IndexedFile, PreviewProps, Route } from "@nightdog/protocol";
-import { Node, Project, SyntaxKind, type ExportDeclaration, type ImportDeclaration, type JsxOpeningElement, type ObjectLiteralExpression, type ParameterDeclaration, type SourceFile, type TypeNode } from "ts-morph";
+import { Node, Project, SyntaxKind, type ExportDeclaration, type ImportDeclaration, type JsxOpeningElement, type ObjectLiteralExpression, type ParameterDeclaration, type PropertyAccessExpression, type SourceFile, type TypeNode } from "ts-morph";
 
 // Syntax only: no type checker, no other files. One in-memory project is reused per process.
 const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true, jsx: 4 /* preserve */ } });
@@ -12,6 +12,7 @@ export function parseFile(path: string, text: string): IndexedFile {
     const actions = actionsOf(sf, exports);
     const reexports = reexportsOf(sf);
     const where = whereOf(sf, calls);
+    const secrets = secretsOf(sf);
     return {
       path,
       imports: modules(sf).map((d) => d.getModuleSpecifierValue()!),
@@ -31,10 +32,24 @@ export function parseFile(path: string, text: string): IndexedFile {
       ...(directive(sf.getStatements()[0], "use server") ? { server: true } : {}),
       ...(actions.length ? { actions } : {}),
       ...(reexports.length ? { reexports } : {}),
+      ...(secrets.length ? { secrets } : {}),
     };
   } finally {
     project.removeSourceFile(sf);
   }
+}
+
+// `process.env.NEXT_PUBLIC_…` and `import.meta.env.VITE_…`: the build writes their value into the code of the browser.
+// Only a name that ends like a secret. TOKEN and API_KEY alone are not: keys of maps and statistics are meant to be public.
+const PUBLIC_SECRET = /^(?:NEXT_PUBLIC|VITE)_(?:\w+_)?(?:SECRET(?:_?KEY)?|SERVICE_ROLE(?:_?KEY)?|PRIVATE_?KEY|PASSWORD|(?:OPENAI|ANTHROPIC)(?:_API)?(?:_?(?:KEY|TOKEN))?)(?:_(?:LIVE|TEST|PROD|PRODUCTION|DEV))?$/;
+function secretsOf(sf: SourceFile): [string, number][] {
+  if (!/(?:NEXT_PUBLIC|VITE)_/.test(sf.getFullText())) return [];
+  const out = new Map<string, number>();
+  sf.forEachDescendant((n) => {
+    const name = Node.isPropertyAccessExpression(n) ? n.getName() : Node.isElementAccessExpression(n) ? literal(n.getArgumentExpression()) : undefined;
+    if (name && PUBLIC_SECRET.test(name) && !out.has(name) && /^(?:process|import\.meta)\.env$/.test((n as PropertyAccessExpression).getExpression().getText())) out.set(name, n.getStartLineNumber());
+  });
+  return [...out];
 }
 
 function exportsOf(sf: SourceFile): string[] {

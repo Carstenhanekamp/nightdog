@@ -49,6 +49,7 @@ const partsOf = (k: string): [rule: string, file: string, name: string] => {
   const hash = at.lastIndexOf("#");
   return [`${source}:${kind}`, hash < 0 ? at : at.slice(0, hash), hash < 0 ? "" : at.slice(hash)];
 };
+const TABLE = /^access:(?:rls|policy)-/;
 const fileOf = (key: string) => partsOf(key)[1];
 
 // The same problem under another key: the file or the collection got another name, or a rule that let everyone change and create
@@ -57,6 +58,9 @@ export function sameProblem(was: string, now: string, kept: boolean): boolean {
   const [[rule, file, name], [rule2, file2, name2]] = [partsOf(was), partsOf(now)];
   if (!/^(payload|access|index|memory|docs|scanner:semgrep):/.test(was)) return false;
   if (rule === "payload:open-write" && rule2 === "payload:open-create") return name === name2;
+  // A table: another rule that leaves it open, or another name for it, is no solution.
+  if (TABLE.test(rule) && TABLE.test(rule2)) return name === name2 || (rule === rule2 && file === file2);
+  if (rule === "access:public-secret" && rule === rule2) return name === name2; // another file still uses it
   return rule === rule2 && (file === file2 ? rule.startsWith("payload:") && name !== name2 : !kept && name === name2);
 }
 

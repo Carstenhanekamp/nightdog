@@ -124,28 +124,37 @@ type SqlTable = { file: string; columns: Map<string, Column>; rls: boolean; poli
 
 // What the API may do with a table: `anon` is a visitor, `authenticated` a signed-in user (plan 0084).
 type Command = Exclude<Policy["command"], "all">;
-type Grants = Record<"anon" | "authenticated", Set<Command>>;
 const COMMANDS: Command[] = ["select", "insert", "update", "delete"];
-const ROLES = ["anon", "authenticated"] as const;
-const copyOf = (g: Grants): Grants => ({ anon: new Set(g.anon), authenticated: new Set(g.authenticated) });
-// Until this day Supabase opened every new table in `public` to the API by itself; tables from before it kept that.
+const ROLES = ["public", "anon", "authenticated"] as const; // `public` is everyone, whatever a role got by its own name
+type Grants = Record<(typeof ROLES)[number], Set<Command>>;
+const grants = (all: Command[] = []): Grants => ({ public: new Set(), anon: new Set(all), authenticated: new Set(all) });
+const copyOf = (g: Grants): Grants => ({ public: new Set(g.public), anon: new Set(g.anon), authenticated: new Set(g.authenticated) });
+// Supabase opened every new table in `public` to the API by itself, and tables from before kept that. It stopped with new projects
+// on the first day, and with all others on the second.
 // shortcut: a migration without a date in its name counts as from before.
-const CLOSED_FROM = "20261030";
-const platform = (path: string): Grants => {
-  const version = path.split("/").pop()!.match(/^\d{8,}/)?.[0];
-  const all = version && version >= CLOSED_FROM ? [] : COMMANDS;
-  return { anon: new Set(all), authenticated: new Set(all) };
-};
-const GRANT = sql`^(grant|revoke) (?:grant option for )?([^]+?) on (?:table )?([^]+?) (?:to|from) ([^]+)$`;
-const DEFAULTS = sql`^alter default privileges(?: for (?:role|user) (${ID}(?:\s*,\s*${ID})*))?(?: in schema (${ID}(?:\s*,\s*${ID})*))? (grant|revoke) (?:grant option for )?([^]+?) on tables (?:to|from) ([^]+)$`;
+const [CLOSED_NEW, CLOSED_ALL] = ["20260530", "20261030"];
+const dayOf = (path: string) => path.split("/").pop()!.match(/^\d{8}/)?.[0];
+const DEFAULTS = sql`^alter default privileges(?: for (?:role|user) (${ID}(?:\s*,\s*${ID})*))?(?: in schema (${ID}(?:\s*,\s*${ID})*))? (grant|revoke) (grant option for )?([^]+?) on tables (?:to|from) ([^]+)$`;
 const ALL_TABLES = sql`^all tables in schema ([^]+)$`;
 const NOT_A_TABLE = sql`^(?:all (?:functions|procedures|routines|sequences)|function|procedure|routine|sequence|schema|database|domain|type|language|foreign|large|parameter|tablespace)\b`;
+// `grant <what> on <tables> to <roles>`, cut by hand: one pattern for it is slow on a very long statement.
+function grantOf(flat: string) {
+  const start = /^(grant|revoke)\s+(grant\s+option\s+for\s+)?/i.exec(flat);
+  if (!start) return undefined;
+  const rest = flat.slice(start[0].length);
+  const on = /\son\s+(?:table\s+)?/i.exec(rest);
+  const to = on && /\s(?:to|from)\s/i.exec(rest.slice(on.index + on[0].length));
+  if (!to) return undefined;
+  const tables = rest.slice(on.index + on[0].length).slice(0, to.index);
+  return { verb: start[1], option: !!start[2], what: rest.slice(0, on.index), tables, to: rest.slice(on.index + on[0].length + to.index + to[0].length) };
+}
 function change(g: Grants, verb: string, privileges: string, to: string) {
-  const names = splitSql(privileges, ",").map((p) => p.trim().split(/[\s(]/)[0].toLowerCase());
+  const grant = verb.toLowerCase() === "grant";
+  // Taking away one column does nothing while the whole table is granted.
+  const names = splitSql(privileges, ",").map((p) => p.trim()).filter((p) => grant || !p.includes("(")).map((p) => p.split(/[\s(]/)[0].toLowerCase());
   const what = names.includes("all") ? COMMANDS : COMMANDS.filter((c) => names.includes(c));
   const roles = namesOf(to.replace(sql` (?:with grant option|granted by|cascade|restrict)\b[^]*$`, ""));
-  // Revoking from `public` leaves what a role got by its own name.
-  for (const role of ROLES) if (roles.includes(role) || (roles.includes("public") && verb === "grant")) for (const c of what) verb === "grant" ? g[role].add(c) : g[role].delete(c);
+  for (const role of ROLES) if (roles.includes(role)) for (const c of what) grant ? g[role].add(c) : g[role].delete(c);
 }
 
 const rename = <T>(map: Map<string, T>, from: string, to: string) => new Map([...map].map(([k, v]) => [k === from ? to : k, v]));
@@ -157,8 +166,10 @@ export function parseSupabase(files: { path: string; text: string }[]): DataTabl
   let tables = new Map<string, SqlTable>();
   let enums = new Map<string, string[]>();
   const indexes = new Map<string, string[]>();
-  const blocks: string[] = []; // `do` blocks and event triggers that set access
-  let defaults: Grants | undefined; // what a new table gives the API, when a migration says so itself
+  const blocks: { text: string; made?: Set<SqlTable> }[] = []; // `do` blocks and event triggers that set access; a `do` block only sees what was made before it
+  const ordered = [...files].sort((a, b) => (a.path < b.path ? -1 : 1)); // the Supabase CLI runs them in the order of their version, the number in front
+  let closed = (ordered.map((f) => dayOf(f.path)).find(Boolean) ?? "") >= CLOSED_NEW;
+  let defaults = grants(closed ? [] : COMMANDS); // what a new table gives the API
 
   const setType = (c: Column, text: string, groups: string[]) => {
     const full = oneLine(text.split(TYPE_END)[0].replace(/\((\d+)\)/g, (_, i) => `(${groups[Number(i)]})`));
@@ -255,15 +266,15 @@ export function parseSupabase(files: { path: string; text: string }[]): DataTabl
     });
   };
 
-  // The Supabase CLI runs them in the order of their version, the number in front.
-  for (const { path, text } of [...files].sort((a, b) => (a.path < b.path ? -1 : 1))) {
+  for (const { path, text } of ordered) {
+    if (!closed && (dayOf(path) ?? "") >= CLOSED_ALL) [closed, defaults] = [true, grants()];
     for (const statement of splitSql(text, ";")) {
       const { flat, groups } = outline(statement);
       let m: RegExpMatchArray | null;
       if ((m = flat.match(CREATE_TABLE))) {
         const name = nameOf(m[2]);
         if (m[1] && tables.has(name)) continue;
-        const t: SqlTable = { file: path, columns: new Map(), rls: false, policies: new Map(), api: name.includes(".") ? { anon: new Set(), authenticated: new Set() } : copyOf(defaults ?? platform(path)) };
+        const t: SqlTable = { file: path, columns: new Map(), rls: false, policies: new Map(), api: name.includes(".") ? grants() : copyOf(defaults) };
         tables.set(name, t);
         const parts = splitSql(groups[Number(m[3])], ",");
         for (const p of parts) if (!IS_CONSTRAINT.test(p)) addColumn(name, t, p);
@@ -273,12 +284,15 @@ export function parseSupabase(files: { path: string; text: string }[]): DataTabl
         if (t) for (const action of splitSql(m[2], ",")) alterTable(nameOf(m[1]), t, action);
       } else if ((m = flat.match(POLICY))) policy(m, groups, path);
       else if ((m = flat.match(DEFAULTS))) {
-        if ((!m[1] || namesOf(m[1]).includes("postgres")) && (!m[2] || namesOf(m[2]).includes("public"))) change((defaults ??= platform(path)), m[3].toLowerCase(), m[4], m[5]);
-      } else if ((m = flat.match(GRANT))) {
-        if (NOT_A_TABLE.test(m[3])) continue;
-        const schemas = m[3].match(ALL_TABLES);
-        const names = schemas ? [...tables.keys()].filter((n) => namesOf(schemas[1]).includes(n.includes(".") ? n.split(".")[0] : "public")) : namesOf(m[3]);
-        for (const n of names) if (tables.has(n)) change(tables.get(n)!.api, m[1].toLowerCase(), m[2], m[4]);
+        // Without a schema, revoke leaves what was given in that schema.
+        if (!m[4] && (!m[1] || namesOf(m[1]).includes("postgres")) && (m[2] ? namesOf(m[2]).includes("public") : /^grant$/i.test(m[3]))) change(defaults, m[3], m[5], m[6]);
+      } else if (/^(?:grant|revoke)\b/i.test(flat)) {
+        const g = grantOf(flat);
+        if (!g || g.option || NOT_A_TABLE.test(g.tables)) continue;
+        const schemas = g.tables.match(ALL_TABLES);
+        const inSchemas = schemas && new Set(namesOf(schemas[1]));
+        const names = inSchemas ? [...tables.keys()].filter((n) => inSchemas.has(n.includes(".") ? n.split(".")[0] : "public")) : namesOf(g.tables);
+        for (const n of names) if (tables.has(n)) change(tables.get(n)!.api, g.verb, g.what, g.to);
       } else if ((m = flat.match(DROP_TABLE))) namesOf(m[1]).forEach(dropTable);
       else if ((m = flat.match(DROP_SCHEMA))) [...tables.keys()].filter((n) => (n.includes(".") ? n.split(".")[0] : "public") === nameOf(m![1])).forEach(dropTable);
       else if ((m = flat.match(UNIQUE_INDEX))) {
@@ -304,14 +318,14 @@ export function parseSupabase(files: { path: string; text: string }[]): DataTabl
           const at = strings[1] === undefined ? values.length : values.indexOf(strings[1]) + (/'\s*before\s/i.test(m[2]) ? 0 : 1);
           enums.set(name, values.toSpliced(at, 0, strings[0]));
         }
-      } else if (/^do\b|\breturns\s+event_trigger\b/i.test(statement) && /\bpolicy\b|row\s+level\s+security/i.test(statement)) blocks.push(statement);
+      } else if (/^do\b|\breturns\s+event_trigger\b/i.test(statement) && /\bpolicy\b|row\s+level\s+security/i.test(statement)) blocks.push({ text: statement, ...(/^do\b/i.test(statement) ? { made: new Set(tables.values()) } : {}) });
     }
   }
 
   return [...tables].map(([name, t]) => {
     // A block that names this table, or builds its names while it runs, may have set what looks missing here.
     const unsure = blocks.some(
-      (b) => (!t.rls || (!t.policies.size && /\bpolicy\b/i.test(b))) && (/%[Is]|\|\|/.test(b) || b.split(/[^\p{L}\w$]+/u).includes(name.split(".").pop()!)),
+      ({ text: b, made }) => (!made || made.has(t)) && (!t.rls || (!t.policies.size && /\bpolicy\b/i.test(b))) && (/%[Is]|\|\|/.test(b) || b.split(/[^\p{L}\w$]+/u).includes(name.split(".").pop()!)),
     );
     return {
       name,
@@ -332,7 +346,7 @@ export function parseSupabase(files: { path: string; text: string }[]): DataTabl
       }),
       policies: [...t.policies.values()],
       ...(unsure ? {} : { rls: t.rls }),
-      api: { anon: [...t.api.anon], authenticated: [...t.api.authenticated] },
+      api: { anon: COMMANDS.filter((c) => t.api.anon.has(c) || t.api.public.has(c)), authenticated: COMMANDS.filter((c) => t.api.authenticated.has(c) || t.api.public.has(c)) },
     };
   });
 }

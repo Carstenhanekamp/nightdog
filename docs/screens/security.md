@@ -29,7 +29,7 @@ A finding keeps its status when code above it moves: keys use the rule, the file
 
 On the Issues page critical and high count as errors, medium and low as warnings (decision 0014).
 
-Risks in the Payload config itself (write access for everyone, a secret in the code) are not a scan: they are read from the code and listed on the Issues page under Database. See [Issues](issues.md#payload). The same goes for Supabase tables that anyone can change: see [Supabase](issues.md#supabase).
+Risks in the Payload config itself (write access for everyone, a secret in the code) are not a scan: they are read from the code and listed on the Issues page under Database. See [Issues](issues.md#payload). The same goes for Supabase tables that anyone can change: see [Supabase](issues.md#supabase). Routes without a sign-in check or a limit, and secrets with a public name, are there too: see [Routes, server actions and keys](issues.md#routes-server-actions-and-keys).
 
 ## A branch
 

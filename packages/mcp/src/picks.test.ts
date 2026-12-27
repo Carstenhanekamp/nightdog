@@ -75,6 +75,14 @@ it("does not take a renamed file or half a fix for a solved problem", () => {
   expect(sameProblem("payload:open-write:P.ts#posts", "payload:open-create:P.ts#posts", kept)).toBe(true);
   expect(sameProblem("payload:open-write:P.ts#posts", "payload:open-write:Q.ts#pages", gone)).toBe(false);
   expect(sameProblem("payload:open-write:P.ts#posts", "payload:no-drafts:P.ts#posts", kept)).toBe(false);
+  // A table stays the same table under another rule, in another migration or with another name; a route is its file.
+  expect(sameProblem("access:rls-off:a.sql#orders", "access:policy-open:a.sql#orders", kept)).toBe(true);
+  expect(sameProblem("access:policy-open:a.sql#orders", "access:policy-users:b.sql#orders", kept)).toBe(true);
+  expect(sameProblem("access:rls-off:a.sql#orders", "access:rls-off:a.sql#sales", kept)).toBe(true);
+  expect(sameProblem("access:rls-off:a.sql#orders", "access:rls-off:b.sql#notes", kept)).toBe(false);
+  expect(sameProblem("access:public-secret:a.ts#NEXT_PUBLIC_X_SECRET", "access:public-secret:b.ts#NEXT_PUBLIC_X_SECRET", kept)).toBe(true);
+  expect(sameProblem("access:no-sign-in:a/route.ts#DELETE", "access:no-sign-in:b/route.ts#DELETE", kept)).toBe(false);
+  expect(sameProblem("access:no-sign-in:a/route.ts#DELETE", "access:no-sign-in:b/route.ts#DELETE", gone)).toBe(true);
   expect(sameProblem("scanner:semgrep:js.eval:a.ts:1", "scanner:semgrep:js.eval:b.ts:1", gone)).toBe(true);
   expect(sameProblem("scanner:semgrep:js.eval:a.ts:1", "scanner:semgrep:js.eval:b.ts:1", kept)).toBe(false);
   expect(sameProblem("docs:link:AGENTS.md:gone.md", "docs:link:README.md:gone.md", gone)).toBe(true);

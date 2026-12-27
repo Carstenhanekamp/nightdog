@@ -100,6 +100,7 @@ export interface IndexedFile {
   gaps?: { kind: "fetch-url"; line: number; detail: string }[]; // fetch calls whose URL could not be read
   server?: boolean; // starts with "use server": every export is a server action
   actions?: string[]; // exported functions with an inline "use server"
+  secrets?: [name: string, line: number][]; // public environment variables whose name says they are secret (plan 0084)
   reexports?: { from: string; name: string; as: string }[]; // `export { name as as } from "from"`; name and as "*" for `export *`
 }
 

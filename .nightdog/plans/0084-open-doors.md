@@ -28,15 +28,15 @@ The second look by an agent (`/security-review`) can find the rest. It only runs
 
 ## Steps
 
-In this order: most certain first. Step 1 is one pull request, steps 2 to 5 the next. Step 6 is planned, not built yet.
+In this order: most certain first. Steps 1 to 5 are one pull request. Step 6 is planned, not built yet.
 
 1. **Database** (area `database`). From the tables `parseSupabase` already gives, plus `anyone` in Payload.
    - `rls-off`, error: a table in `public` with `rls === false` that the API can reach. Reachable means: a `grant` to `anon`, `authenticated` or `public` in the migrations, or a migration version before 2026-10-30 without a later `revoke`. Since that date Supabase no longer opens new tables by itself; older tables keep their access. So `parseSupabase` learns `grant` and `revoke` on tables, and `alter default privileges`.
-   - `policy-open`, error: a permissive policy for update, delete or all, for `public` or `anon`, whose condition is exactly `true`, on a table without a restrictive policy. Insert alone is a warning (`policy-insert`, a form). The same for `authenticated` is a warning (`policy-users`): right when only trusted people get an account. Reading alone is no issue: public content.
+   - `policy-open`, error: a permissive policy for update, delete or all, for `public` or `anon`, whose condition is always true. Only when that role can also read the rows, which Postgres asks for, and no restrictive policy covers the same role and command. Insert alone is a warning (`policy-insert`, a form). The same for `authenticated` is a warning (`policy-users`): right when only trusted people get an account. Reading alone is no issue: public content.
    - `rls` undefined (a `do` block sets it) gives no issue.
    - Payload: `alwaysTrue` follows a named import one file further, with `resolveImport`.
 2. **Secret key in the browser** (area `security`), error. `process.env.NEXT_PUBLIC_*` or `import.meta.env.VITE_*` in the code whose name says it is secret: `SECRET`, `SERVICE_ROLE`, `PRIVATE_KEY`, `PASSWORD`, `OPENAI`, `ANTHROPIC`. Not `TOKEN` or `API_KEY` alone: map and analytics keys are meant to be public. Nightdog reads the name in the code, never `.env`. The fix says to make a new key too: the old one has been in the browser.
-3. **No sign-in check** (area `security`), warning. An API route or an exported server action, without a sign-in check in the handler, in a function it calls (one import further), or for routes in `middleware.ts` / `proxy.ts`, that
+3. **No sign-in check** (area `security`), warning. An API route or an exported server action, without a sign-in check in the handler, in a function it calls (two imports further), or for routes in `middleware.ts` / `proxy.ts`, that
    - updates or deletes a row chosen by the request (the filter uses a parameter, `params`, `searchParams` or the body), or
    - stands under an `admin` folder and reads or writes the database.
    A create alone is no issue: contact and sign-up forms. A signature or secret from the request headers (webhook, cron) counts as a check. A header that is sent out does not.
@@ -49,12 +49,12 @@ In this order: most certain first. Step 1 is one pull request, steps 2 to 5 the 
 
 ## Files
 
-- `packages/index/src/datamodel.ts` (grants), `payloadChecks.ts` (import), new `accessChecks.ts` for steps 1 to 4, one `accessIssues()` on `ProjectIndex`
+- `packages/index/src/datamodel.ts` (grants), `payloadChecks.ts` (import), new `accessChecks.ts` (steps 1 and 2) and `routeChecks.ts` (steps 3 and 4), one `codeIssues()` on `ProjectIndex`
 - `packages/protocol`: issue source `access`; `packages/core/src/issues.ts`: `buildIssues` takes them
 - `packages/mcp/src/index.ts`, `detect.ts` (a fix can be checked on its branch), `apps/desktop/sidecar/rpc.ts`
 - `packages/mcp/src/issueText.ts`: what, risk, how sure and what was not checked, per rule
 - `commands.ts`, `Checks.tsx` for step 5; docs: `issues.md`, `database.md`, `security.md`
-- No new dependency, no change to the cached index if the files are read again as `payloadIssues` does
+- No new dependency. The cached index keeps the public names of secrets per file; routes and migrations are read again, routes only after a file changed
 
 ## MCP
 
@@ -66,15 +66,15 @@ Issues, as it is. No new screen.
 
 ## False alarms
 
-A rough version of steps 2 to 4 was counted on the test project, two fixtures and one real Payload site. It found the test project's mistakes. On the real site it gave one false alarm: a contact form that updates the row it had just made. That is why step 3 asks that the request chooses the row. One real site is little: before the pull request of step 3, count again on at least five real projects and read every hit. More than one false alarm in ten hits: the rule does not ship.
+A rough version of steps 2 to 4 was counted on the test project, two fixtures and one real Payload site. It found the test project's mistakes. On the real site it gave one false alarm: a contact form that updates the row it had just made. That is why step 3 asks that the request chooses the row. One real site is little, so the finished rules were counted on 2026-12-28 on 82 public Next.js and Supabase projects and a few private ones. Of the hits in steps 1 to 4 (about sixty), a sample from every rule and project was read against the code. One was a false alarm: a Stripe checkout session that is looked up at Stripe. What another service gives back for an id no longer counts as chosen by the request. Row level security switched off did not occur in any of the 101 tables there, so that rule is only proven on the example project and the tests.
 
 ## Done when
 
-- [ ] Each rule has tests that find it and tests that rightly stay silent (contact form, webhook, cron, public content, revoked table, table made after 2026-10-30 without a grant)
-- [ ] The test project with the mistakes is a fixture, with made-up names and no key-like values
-- [ ] The lists of issues of `fixtures/example-shop` and `fixtures/data-paths` do not change
+- [x] Each rule has tests that find it and tests that rightly stay silent (contact form, webhook, cron, public content, revoked table, table made after 2026-10-30 without a grant)
+- [x] The test project with the mistakes is a fixture, with made-up names and no key-like values
+- [x] The lists of issues of `fixtures/example-shop` and `fixtures/data-paths` do not change
 - [ ] Ignoring one works and survives an edit above it
-- [ ] Docs updated; guard, typecheck and tests green on the three systems
+- [x] Docs updated; guard, typecheck and tests green on the three systems
 
 ## Out of scope
 

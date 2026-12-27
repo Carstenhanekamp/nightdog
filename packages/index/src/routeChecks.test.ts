@@ -1,0 +1,158 @@
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, posix } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { parseFile, ProjectIndex, routeIssues } from "./index.ts";
+
+const temp = mkdtempSync(join(tmpdir(), "nightdog-doors-"));
+afterAll(() => rmSync(temp, { recursive: true, force: true }));
+
+// One handler in app/api/x/route.ts, with the files it imports.
+const found = (code: string, files: Record<string, string> = {}, o: { name?: string; route?: string; file?: string; middleware?: string } = {}) => {
+  const file = o.file ?? "app/api/x/route.ts";
+  const all: Record<string, string> = { ...files, [file]: code };
+  const open = (from: string, spec: string) => {
+    const path = spec.startsWith("@/") ? spec.slice(2) : posix.join(posix.dirname(from), spec);
+    const hit = [path, `${path}.ts`].find((p) => all[p] !== undefined);
+    return hit === undefined ? undefined : { path: hit, text: all[hit] };
+  };
+  const route = o.route ?? (o.name ? undefined : "/api/x");
+  return routeIssues([{ file, name: o.name ?? "POST", ...(route ? { route } : {}) }], open, o.middleware === undefined ? undefined : { path: "middleware.ts", text: o.middleware }).map((i) => i.key.split(":")[1]);
+};
+const post = (body: string, top = "") => `${top}\nexport async function POST(request: Request, { params }: any) {\n  const { id } = await params;\n  const body = await request.json();\n  ${body}\n}`;
+const remove = "await prisma.order.delete({ where: { id } });";
+
+describe("the open doors of the example project", () => {
+  it("finds each mistake once, and none in the code beside it that is fine", async () => {
+    const index = new ProjectIndex(join(import.meta.dirname, "..", "..", "..", "fixtures", "open-doors"), temp);
+    await index.update();
+    const issues = index.codeIssues(); // before close: a caller may close right after calling
+    index.close();
+    expect((await issues).map((i) => `${i.severity}: ${i.title}`)).toEqual([
+      "error: Anyone can delete notes",
+      "error: Anyone can add to, update and delete orders",
+      "error: Anyone can add to, update and delete reviews",
+      "warning: Anyone can add to messages",
+      "warning: No sign-in check on the action cancelOrder",
+      "warning: No sign-in check on GET /api/admin/orders",
+      "warning: Anyone can use your AI credit through POST /api/ask",
+      "warning: No limit on sign-in attempts at POST /api/login",
+      "warning: No sign-in check on DELETE /api/orders/[id]",
+      "error: NEXT_PUBLIC_OPENAI_API_KEY is a secret with a public name",
+    ]);
+  });
+
+  it("looks again after a change", async () => {
+    const root = join(temp, "copy");
+    cpSync(join(import.meta.dirname, "..", "..", "..", "fixtures", "open-doors"), root, { recursive: true });
+    const index = new ProjectIndex(root, temp);
+    const asks = async () => (await index.update(), (await index.codeIssues()).filter((i) => i.key.startsWith("access:ai-open")).length);
+    expect(await asks()).toBe(1);
+    writeFileSync(join(root, "app", "api", "ask", "route.ts"), "export async function POST() { return new Response(); }\n");
+    expect(await asks()).toBe(0);
+    index.close();
+  });
+});
+
+describe("no sign-in check", () => {
+  it("finds a change the request chooses, in the ways that are common", () => {
+    expect(found(post(remove))).toEqual(["no-sign-in"]);
+    expect(found(post("await db.update(orders).set(body).where(eq(orders.id, id));"))).toEqual(["no-sign-in"]);
+    expect(found(post("await Order.findByIdAndDelete(body.id);"))).toEqual(["no-sign-in"]);
+    expect(found(post("await payload.update({ collection: 'orders', id, data: body });"))).toEqual(["no-sign-in"]);
+    expect(found(post("await sql`delete from orders where id = ${id}`;"))).toEqual(["no-sign-in"]);
+    expect(found(post("await pool.query('update orders set paid = true where id = $1', [id]);"))).toEqual(["no-sign-in"]);
+    expect(found(post("await Promise.all(body.ids.map((one: string) => prisma.order.delete({ where: { id: one } })));"))).toEqual(["no-sign-in"]);
+  });
+
+  it("follows a helper through a file that only passes it on", () => {
+    const files = { "lib/index.ts": `export * from "./orders";`, "lib/orders.ts": `export const removeOrder = async (orderId: string) => { await prisma.order.delete({ where: { id: orderId } }); };` };
+    expect(found(post("await removeOrder(id);", `import { removeOrder } from "@/lib/index";`), files)).toEqual(["no-sign-in"]);
+    expect(found(post(`await removeOrder("fixed");`, `import { removeOrder } from "@/lib/index";`), files)).toEqual([]);
+  });
+
+  it("counts every way to ask who it is", () => {
+    for (const check of [
+      "const session = await auth(); if (!session) return new Response();",
+      "const { user } = await payload.auth({ headers: request.headers });",
+      "await requireAdmin();",
+      "if (request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) return new Response();",
+      "if (body.password !== process.env.ADMIN_PASSWORD) return new Response();",
+      "const token = (await cookies()).get('admin'); if (!token) return new Response();",
+      "if (!allowed(request)) return Response.json({}, { status: 401 });",
+      "if (!allowed(request)) throw new Error('Not signed in');",
+    ])
+      expect(found(post(`${check}\n  ${remove}`)), check).toEqual([]);
+    expect(found(post(`await guard();\n  ${remove}`, `import { guard } from "./guard";`), { "app/api/x/guard.ts": `import { session } from "@/lib/me";\nexport async function guard() { return session(); }`, "lib/me.ts": "export const session = () => getServerSession();" })).toEqual([]);
+    expect(found(`export const POST = withAuth(async (request: Request) => { const { id } = await request.json(); ${remove} });`)).toEqual([]);
+  });
+
+  it("does not take a header that is sent, or a Supabase client that reads cookies, for a check", () => {
+    expect(found(post(`await fetch("https://example.com", { headers: { authorization: "x" } });\n  ${remove}`))).toEqual(["no-sign-in"]);
+    expect(found(post(`const options = { secure: process.env.NODE_ENV === "production" };\n  ${remove}`))).toEqual(["no-sign-in"]);
+    expect(found(post("const store = await cookies(); const admin = createServerClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { cookies: { get: (name) => store.get(name)?.value } });\n  await admin.from('orders').delete().eq('id', id);"))).toEqual(["no-sign-in"]);
+  });
+
+  it("leaves a form, a counter, a link with a token, a paid session and other things called delete alone", () => {
+    for (const body of [
+      "await prisma.message.create({ data: body });",
+      "const row = await prisma.message.create({ data: body }); await prisma.message.update({ where: { id: row.id }, data: { mailed: true } });",
+      "await prisma.post.update({ where: { id }, data: { views: { increment: 1 } } });",
+      "await prisma.user.update({ where: { verificationToken: body.token }, data: { verified: true } });",
+      "const session = await stripe.checkout.sessions.retrieve(id); await db.update(teams).set({ paid: true }).where(eq(teams.id, session.team));",
+      "cache.delete(id); createHash('sha256').update(body.text).digest('hex');",
+      "await supabase.from('orders').delete().eq('id', id);",
+      "await payload.delete({ collection: 'orders', id, overrideAccess: false });",
+    ])
+      expect(found(post(body)), body).toEqual([]);
+  });
+
+  it("asks for a check on everything under admin that reads the database, but not on its sign-in", () => {
+    const read = "export async function GET() { return Response.json(await prisma.user.findMany()); }";
+    const at = (file: string, code = read) => found(code, {}, { file, name: "GET", route: "/api/x" });
+    expect(at("app/api/admin/users/route.ts")).toEqual(["no-sign-in"]);
+    expect(at("app/(admin)/api/users/route.ts")).toEqual(["no-sign-in"]);
+    expect(at("app/api/users/route.ts")).toEqual([]);
+    expect(at("app/api/admin/login/route.ts")).toEqual([]);
+    expect(at("app/api/admin/health/route.ts", "export const GET = () => new Response('ok');")).toEqual([]);
+  });
+
+  it("counts middleware for the routes it runs on, never for a server action", () => {
+    const middleware = (matcher: string) => `export async function middleware(request: NextRequest) { if (!(await getToken({ req: request }))) return NextResponse.redirect("/login"); }\nexport const config = { matcher: ${matcher} };`;
+    const check = (matcher: string, o = {}) => found(post(remove), {}, { middleware: middleware(matcher), ...o });
+    expect(check(`["/((?!_next/static|favicon.ico).*)"]`)).toEqual([]);
+    expect(check(`["/api/:path*"]`)).toEqual([]);
+    expect(check(`["/((?!api|_next/static).*)"]`)).toEqual(["no-sign-in"]);
+    expect(check(`"/dashboard/:path*"`)).toEqual(["no-sign-in"]);
+    expect(found(`export async function remove(id: string) { ${remove} }`, {}, { file: "app/actions.ts", name: "remove", middleware: middleware(`["/(.*)"]`) })).toEqual(["no-sign-in"]);
+    expect(found(post(remove), {}, { middleware: "export const middleware = () => NextResponse.next();" })).toEqual(["no-sign-in"]);
+  });
+});
+
+describe("no limit", () => {
+  const ask = "return streamText({ model, prompt: body.question });";
+  it("finds AI that anyone can use, and leaves a limit, an account and other calls alone", () => {
+    expect(found(post(ask))).toEqual(["ai-open"]);
+    expect(found(post(`const r = await fetch("https://api.openai.com/v1/responses", { method: "POST", headers: { authorization: key } }); return r;`))).toEqual(["ai-open"]);
+    expect(found(post("return client.chat.completions.create({ messages: body.messages });"))).toEqual(["ai-open"]);
+    expect(found(post(ask, `import { check } from "@/lib/rate-limit";`).replace("return", "await check(); return"))).toEqual([]);
+    expect(found(post(`await verifyTurnstile(body.token); ${ask}`))).toEqual([]);
+    expect(found(post(`const { userId } = await auth(); ${ask}`))).toEqual([]);
+    expect(found(post("await twilio.messages.create({ body: 'hi' });"))).toEqual([]);
+  });
+
+  it("finds a password that can be tried without end", () => {
+    const login = `const ok = await bcrypt.compare(body.password, user.hash); if (!ok) return Response.json({}, { status: 401 });`;
+    expect(found(post(login, `import bcrypt from "bcryptjs";`))).toEqual(["login-limit"]);
+    expect(found(post(`await loginLimiter.consume(body.email); ${login}`, `import bcrypt from "bcryptjs";`))).toEqual([]);
+    expect(found(post("await supabase.auth.signInWithPassword(body);"))).toEqual([]);
+  });
+});
+
+describe("a secret with a public name", () => {
+  const secrets = (code: string) => (parseFile("a.ts", code).secrets ?? []).map(([name]) => name);
+  it("goes by the end of the name", () => {
+    expect(secrets("process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY; import.meta.env.VITE_OPENAI_API_KEY; process.env['NEXT_PUBLIC_ADMIN_PASSWORD'];")).toEqual(["NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY", "VITE_OPENAI_API_KEY", "NEXT_PUBLIC_ADMIN_PASSWORD"]);
+    expect(secrets("process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; process.env.NEXT_PUBLIC_MAPBOX_TOKEN; process.env.NEXT_PUBLIC_PASSWORD_LOGIN_ENABLED; process.env.NEXT_PUBLIC_OPENAI_MODEL; process.env.OPENAI_API_KEY; const x = 'NEXT_PUBLIC_MY_SECRET';")).toEqual([]);
+  });
+});

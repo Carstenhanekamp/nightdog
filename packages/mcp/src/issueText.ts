@@ -75,8 +75,18 @@ const ACCESS: Record<string, Explained> = {
     what: "The database does not check who asks for this table. The key to ask is in your site, where anyone can read it.",
     mark: "does not check who asks",
     check: RULE_CHECK,
-    risk: "A stranger can read, change or delete everything in it.",
+    risk: "A stranger can do this with every row in it, without opening your site.",
     sure: RULES,
+    claude: "Switch on the check for this table, and add a rule for each thing your site does with it, so your site keeps working.",
+    you: RULE_YOU,
+    learn: "Every new table has row level security on, with a rule that says whose row it is.",
+  },
+  "rls-off-users": {
+    what: "The database does not check whose row it is. Everyone with an account can change every row of this table.",
+    mark: "does not check whose row it is",
+    check: RULE_CHECK,
+    risk: "If visitors can make an account, one of them can change what belongs to others.",
+    sure: "Sure about the rules in your migrations. Nightdog cannot tell who can get an account.",
     claude: "Switch on the check for this table, and add a rule for each thing your site does with it, so your site keeps working.",
     you: RULE_YOU,
     learn: "Every new table has row level security on, with a rule that says whose row it is.",
@@ -110,6 +120,44 @@ const ACCESS: Record<string, Explained> = {
     claude: "Look at how it is used. A public form stays open; anything else needs an account.",
     you: RULE_YOU,
     learn: "Adding rows without an account is only allowed for public forms.",
+  },
+  "public-secret": {
+    what: "The name of this secret starts with a word that puts it in the code of your site, where every visitor can read it.",
+    mark: "every visitor can read it",
+    check: "Reads the names in the code again. The problem is gone when the secret has a name for the server only.",
+    risk: "Whoever finds it can use it as if they were you.",
+    sure: "Sure about the name. Nightdog did not read the value, and did not check whether a page in the browser uses it.",
+    claude: "Use the secret on the server only, under another name, and let the page ask the server instead.",
+    you: ["Make a new key at the service it belongs to, and withdraw the old one.", "Set the new key under the new name at your host, and remove the old name there."],
+    learn: "A secret never gets a name that starts with NEXT_PUBLIC_ or VITE_.",
+  },
+  "no-sign-in": {
+    what: "Nightdog found nothing in the code that checks who is asking before this happens.",
+    mark: "nothing in the code that checks who is asking",
+    check: "Reads the code again. The problem is gone when it checks who is asking.",
+    risk: "Someone who finds the address can change or read data that is not theirs, without opening your site.",
+    sure: "Not sure: a check in a package or at your host cannot be seen from here. Claude looks at the code first.",
+    claude: "Check who is asking before anything else, and whether the data belongs to them. If it is open on purpose, leave it and say so.",
+    learn: "Every API route and server action that changes data checks who is asking, and whether the row is theirs.",
+  },
+  "ai-open": {
+    what: "This asks an AI provider for whoever calls it. There is no sign-in check and no limit in the code.",
+    mark: "no sign-in check and no limit",
+    check: "Reads the code again. The problem is gone when there is a sign-in check or a limit.",
+    risk: "A script can call it all night, and you pay for every answer.",
+    sure: "Sure about the code. Not checked: a limit at your host or at the AI provider.",
+    claude: "Add a limit per visitor or ask for an account, and cap how long a question and an answer can be.",
+    you: ["Set a monthly limit at your AI provider. That helps today, before the code changes."],
+    learn: "Everything that costs money per call has a sign-in check or a limit.",
+  },
+  "login-limit": {
+    what: "This compares a password, and nothing in the code limits how often someone may try.",
+    mark: "nothing in the code limits how often someone may try",
+    check: "Reads the code again. The problem is gone when there is a limit.",
+    risk: "A script can try thousands of passwords, for example ones that leaked from another site.",
+    sure: "Sure about the code. Not checked: a limit at your host.",
+    claude: "Allow a few attempts per account and per visitor, and then make them wait.",
+    learn: "Signing in has a limit on the number of attempts.",
   },
 };
 
@@ -351,7 +399,7 @@ export function codeMark(i: Pick<Issue, "key">, line: string): [number, number] 
     const m = (kind === "open-create" ? /\bcreate\b[^,}]*?\btrue\b/ : /\b(?:update|delete)\b[^,}]*?\btrue\b/).exec(line);
     return m ? [m.index + m[0].length - 4, m.index + m[0].length] : undefined;
   }
-  const part = source === "docs" ? i.key.split(":").slice(3).join(":") : kind === "upload-alt" ? "upload" : "";
+  const part = source === "docs" ? i.key.split(":").slice(3).join(":") : kind === "upload-alt" ? "upload" : kind === "public-secret" ? i.key.split("#")[1] : "";
   const at = part ? line.indexOf(part) : -1;
   return at < 0 ? undefined : [at, at + part.length];
 }
