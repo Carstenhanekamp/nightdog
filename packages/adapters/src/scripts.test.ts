@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { errorOf, failReason, runPackage, runScript } from "./scripts.ts";
+import { errorOf, failReason, readShellPath, runPackage, runScript } from "./scripts.ts";
 
 it("runs a real script, and a signal ends the script's children too", async () => {
   const root = mkdtempSync(join(tmpdir(), "nightdog-script-"));
@@ -22,6 +22,23 @@ it("says so when the package manager is missing", async () => {
   const { code, output } = await runPackage("geen-pakketbeheer", ["install"], tmpdir());
   expect(code).not.toBe(0);
   if (process.platform !== "win32") expect(output).toBe("geen-pakketbeheer not found");
+});
+
+it.skipIf(process.platform === "win32")("reads the PATH from the user's shell, and goes on without an answer", async () => {
+  const root = mkdtempSync(join(tmpdir(), "nightdog-shell-"));
+  const shell = (name: string, body: string) => {
+    const file = join(root, name);
+    writeFileSync(file, `#!/bin/sh\n${body}\n`);
+    chmodSync(file, 0o755);
+    return file;
+  };
+  // Startup files that print something and leave a process behind with the output open.
+  expect(await readShellPath(shell("noisy", 'echo "Welcome back"; sleep 20 & PATH="/my/nvm/bin:$PATH"; eval "$2"'))).toMatch(/^\/my\/nvm\/bin:/);
+  expect(await readShellPath(shell("silent", "exit 0"))).toBeUndefined();
+  expect(await readShellPath(join(root, "missing"))).toBeUndefined();
+  const start = Date.now();
+  expect(await readShellPath(shell("stuck", "sleep 20"), 300)).toBeUndefined();
+  expect(Date.now() - start).toBeLessThan(5000);
 });
 
 // A process group is a Unix idea; on Windows taskkill /F ends the tree at once.

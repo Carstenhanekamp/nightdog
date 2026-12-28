@@ -29,4 +29,4 @@ If something is off, ask Claude Code on the Windows PC to fix it on a branch nam
 - **Keychain**: Windows Credential Manager via the `keyring` crate.
 - **File watching**: case-insensitive file system; long paths over 260 characters.
 - **Shell**: no bash. Repo scripts are Node (`scripts/*.mjs`).
-- **SmartScreen**: an unsigned build shows a warning. That is expected until signing is set up.
+- **SmartScreen**: an unsigned build shows a warning. That is expected until signing is set up; [installing](install.md#windows) says what to click.

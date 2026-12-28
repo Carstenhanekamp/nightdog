@@ -1,0 +1,116 @@
+name: release
+
+# Installers for the three systems (plan 0087, decision 0131). A tag makes a draft release; publishing is a click by the
+# maintainer. A pull request that touches the packaging, or Run workflow, only leaves the installers with the run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - apps/desktop/package.json
+      - apps/desktop/scripts/**
+      - apps/desktop/src-tauri/tauri.conf.json
+      - apps/desktop/src-tauri/entitlements.plist
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The ci workflow does this for pull requests and main; a tag can sit on any commit.
+  check:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: The tag is the version of the app
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./apps/desktop/package.json').version")"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm guard
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  build:
+    name: installer (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos, os: macos-latest, bundles: "app,dmg", file: "dmg/*.dmg" }
+          - { name: windows, os: windows-latest, bundles: nsis, file: "nsis/*-setup.exe" }
+          # The oldest Ubuntu there is: an AppImage needs a glibc as new as the one it was built with.
+          - { name: linux, os: ubuntu-22.04, bundles: appimage, file: "appimage/*.AppImage" }
+    runs-on: ${{ matrix.os }}
+    env:
+      target: apps/desktop/src-tauri/target/release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Linux system packages for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --bundles ${{ matrix.bundles }}
+        env:
+          NO_STRIP: "true" # AppImage: strip would damage the sidecar, a Node binary with our code inside
+      - name: Check the finished app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict "$target/bundle/macos/Nightdog.app"
+          node apps/desktop/scripts/check-app.mjs "$target/bundle/macos/Nightdog.app/Contents/MacOS/nightdog"
+      - name: Check the finished app (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          "$(ls "$target"/bundle/nsis/*-setup.exe)" //S "//D=$(cygpath -w "$RUNNER_TEMP")\\nightdog"
+          node apps/desktop/scripts/check-app.mjs "$RUNNER_TEMP/nightdog/nightdog.exe"
+      - name: Check the finished app (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          file="$(realpath "$target"/bundle/appimage/*.AppImage)"
+          cd "$RUNNER_TEMP" && "$file" --appimage-extract > /dev/null
+          node "$GITHUB_WORKSPACE/apps/desktop/scripts/check-app.mjs" squashfs-root/usr/bin/nightdog
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightdog-${{ matrix.name }}
+          path: ${{ env.target }}/bundle/${{ matrix.file }}
+          if-no-files-found: error
+
+  draft:
+    name: draft release
+    if: github.event_name == 'push'
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "Nightdog ${GITHUB_REF_NAME#v} (pre-alpha)" --generate-notes \
+            --notes "Mac with Apple Silicon: \`.dmg\`. Windows: \`-setup.exe\`. Linux: \`.AppImage\`. Your computer warns at the first start: [what to click](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md)."

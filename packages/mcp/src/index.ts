@@ -362,9 +362,9 @@ function registerPanel(server: McpServer, cwd: string, readGit: (path: string) =
 
 // cwd: the folder a relative or missing path is read from (the user's project, not this repo).
 // readGit: replaced in tests, where the fixture sits inside this repo. active: the tools of the profile; all when left out.
-// instructions: the project's always-loaded memory, sent to every client when it connects.
-export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), readGit = readGitOverview, active?: Set<string>, instructions?: string): McpServer {
-  const server = new McpServer({ name: "nightdog", version: "0.0.0" }, { instructions });
+// instructions: the project's always-loaded memory, sent to every client when it connects. version: of the app.
+export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), readGit = readGitOverview, active?: Set<string>, instructions?: string, version = "0.0.0"): McpServer {
+  const server = new McpServer({ name: "nightdog", version }, { instructions });
   // Only the tools of the active profile are registered, and every call is noted for the MCP screen.
   const register = ((name: string, config: unknown, handler: (...args: unknown[]) => unknown) => {
     if (active && !active.has(name)) return;
@@ -981,7 +981,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
 }
 
 // `nightdog mcp [folder]`: the folder comes from the client's launch config; without it, where the client started us.
-export async function startMcpServer(folder = process.argv[3]): Promise<void> {
+export async function startMcpServer(folder = process.argv[3], version?: string): Promise<void> {
   // A folder that is not there (or Cursor's ${workspaceFolder} left as is) must not quietly become another project.
   if (folder && !existsSync(folder)) throw new Error(`nightdog mcp: folder not found: ${folder}`);
   const started = folder ?? process.env.INIT_CWD ?? process.cwd();
@@ -989,7 +989,7 @@ export async function startMcpServer(folder = process.argv[3]): Promise<void> {
   const apps = await findApps(started).catch(() => []);
   const cwd = apps.length === 1 ? apps[0].path : started;
   const active = activeTools(await readMcpConfig(cwd));
-  await createMcpServer(cwd, readGitOverview, active, await memoryInstructions(cwd)).connect(new StdioServerTransport());
+  await createMcpServer(cwd, readGitOverview, active, await memoryInstructions(cwd), version).connect(new StdioServerTransport());
 }
 
 export type Calls = Record<string, { tool: string; at: number }>; // by client name

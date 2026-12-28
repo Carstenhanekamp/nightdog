@@ -1,4 +1,4 @@
-import { candidatePorts, devScript, frameBlocked, packageManager, pagePath, projectProbe, stopMessage, urlInOutput } from "@nightdog/adapters";
+import { candidatePorts, devScript, frameBlocked, packageManager, pagePath, projectProbe, shellPath, stopMessage, urlInOutput } from "@nightdog/adapters";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { delimiter } from "node:path";
 import { isSea } from "node:sea";
@@ -50,7 +50,7 @@ async function running(root: string, command: string): Promise<string | undefine
 
 function start(root: string, script: string, notify: Notify): Server {
   const self = isSea() ? [] : [...process.execArgv, process.argv[1]]; // the SEA binary is its own script
-  // shortcut: a GUI app on macOS lacks the shell's PATH; Homebrew is added, nvm/fnm installs are not found yet.
+  // Homebrew's folders for when the shell did not answer (shellPath).
   const PATH = [process.env.PATH, "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean).join(delimiter);
   const guard = spawn(process.execPath, [...self, "devguard", String(process.pid), packageManager(root), script], {
     cwd: root,
@@ -96,6 +96,7 @@ async function serverFor(root: string, notify: Notify): Promise<string> {
   const script = await devScript(root);
   if (!script) throw new Error("This project has no dev script in package.json.");
   const url = await running(root, script.command);
+  await shellPath();
   if (gen !== generation) throw new Error("Cancelled.");
   if (url) {
     servers.set(root, { ready: Promise.resolve(url) }); // not ours: never stopped by Nightdog

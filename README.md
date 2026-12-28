@@ -22,7 +22,7 @@ Everything runs on your own machine, and nothing merges, deploys or publishes wi
   <img alt="Node 22.18+" src="https://img.shields.io/badge/node-22.18%2B-3f3f46?logo=node.js&logoColor=white">
 </p>
 
-> **Status: pre-alpha.** There is no installer yet: you build it from source (below).
+> **Status: pre-alpha.** The first release with installers is on its way; until then you build it from source (below).
 
 ## The app
 
@@ -93,7 +93,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-`pnpm tauri build` builds the app locally, unsigned.
+`pnpm tauri build` builds the app and its installer locally.
 
 ### Connect your AI tool
 
@@ -109,6 +109,7 @@ Start a new session in your project and ask about it in your own words, or type 
 
 | Guide | What's in it |
 |---|---|
+| [Installing](docs/install.md) | Which file you need, the warning at the first start, updating and removing |
 | [Screens](docs/screens/) | One page per screen: what it shows and the MCP tool behind it |
 | [MCP and AI tools](docs/screens/mcp.md) | The tools, the profiles, the slash commands and how connecting works |
 | [Tasks](docs/tasks.md) | How your agent works on a task, and how Nightdog checks it |

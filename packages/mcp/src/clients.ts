@@ -1,4 +1,4 @@
-import { findBin, ghRun, GhMissing } from "@nightdog/adapters";
+import { findBin, ghRun, GhMissing, shellPath } from "@nightdog/adapters";
 import { writeJson } from "@nightdog/core";
 import type { EnvironmentConfig, McpClient, McpClientId, McpOverview, McpService } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
@@ -40,6 +40,7 @@ async function stateOf(id: McpClientId, root: string): Promise<McpClient["state"
     const json = await cursorServers().catch(() => undefined);
     return (json?.mcpServers as Record<string, unknown> | undefined)?.nightdog ? "connected" : "off";
   }
+  await shellPath(); // Claude Code and Codex from npm can sit in nvm's folder
   const bin = findBin(id);
   if (!bin) return "missing";
   // `mcp get` looks in the project's local scope too, so it runs in the project folder. An entry that starts
@@ -60,6 +61,7 @@ export const parseAuthStatus = (stdout: string): boolean | undefined => {
   }
 };
 const claudeSignedIn = async (root: string): Promise<boolean | undefined> => {
+  await shellPath();
   const bin = findBin("claude");
   if (!bin) return undefined;
   return run(bin, ["auth", "status"], root).then(
@@ -70,6 +72,7 @@ const claudeSignedIn = async (root: string): Promise<boolean | undefined> => {
 
 // Opens the browser sign-in of Claude Code and waits until it is done; only on the user's click.
 export async function loginClaude(root: string): Promise<void> {
+  await shellPath();
   const bin = findBin("claude");
   if (!bin) throw new Error("Claude Code was not found");
   const p = promisify(execFile)(bin, ["auth", "login"], { cwd: root, timeout: 5 * 60_000 });
@@ -154,6 +157,7 @@ export async function connectClient(id: McpClientId, root: string): Promise<void
     await writeJson(cursorFile(), { ...json, mcpServers: { ...servers, nightdog: { command, args: [...args, "mcp", "${workspaceFolder}"] } } });
     return;
   }
+  await shellPath();
   const bin = findBin(id);
   if (!bin) throw new Error(`${NAMES[id]} was not found`);
   // Claude Code: local scope, per user and per project, never in Git. Codex keeps one global list and starts in the project folder.
