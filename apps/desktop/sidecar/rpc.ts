@@ -1,4 +1,4 @@
-import { baseRef, cachedRun, changedFiles, cloneProject, createBranch, defaultProjectsDir, fetchedAt, fetchRemote, GhMissing, ghRun, GIT_PERIODS, installScanner, liveNet, liveWeb, localRepos, readBranchDiff, readCiLog, readCommitDiff, readCommitFiles, readGit, readGitHubStatus, readGitOverview, readRepos, SCANNERS, scannerPath, secretOf, signInGitHub, testKey, updateFolder } from "@nightdog/adapters";
+import { baseRef, cachedRun, changedFiles, cloneProject, createBranch, defaultProjectsDir, fetchedAt, getLatest, GhMissing, ghRun, GIT_PERIODS, installScanner, liveNet, liveWeb, localRepos, readBranchDiff, readCiLog, readCommitDiff, readCommitFiles, readGit, readGitHubStatus, readGitOverview, readRepos, SCANNERS, scannerPath, secretOf, signInGitHub, testKey, updateFolder } from "@nightdog/adapters";
 import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inboxKey, isInside, newMemoryFile, noteOf, readConfig, readGitUser, readIgnored, readMemory, readProject, setIgnored, withIgnored, withLoad, writeJson, writeText } from "@nightdog/core";
 import { cacheDir, ProjectIndex } from "@nightdog/index";
 import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@nightdog/mcp";
@@ -131,6 +131,11 @@ async function checkPulls(dir: string, notify: Notify) {
     }
   }
   await checkMerges(dir); // problems only a live site shows stay "after it is live"
+}
+// New commits are in the folder: look at the tasks that were waiting for them.
+function folderMoved(dir: string, notify: Notify) {
+  pulls.at = 0;
+  void checkPulls(dir, notify).catch(() => {});
 }
 let pullTimer: ReturnType<typeof setInterval> | undefined;
 function watchPulls(dir: string, notify: Notify) {
@@ -404,11 +409,14 @@ const methods: Record<string, Handler> = {
     gh.clear();
     return true;
   },
-  "git.fetch": async () => {
+  // Get latest (decision 0130). Gives why the folder could not follow, or null.
+  "git.fetch": async (_params, notify) => {
     if (!root) return null;
-    await fetchRemote(root);
+    const dir = root;
+    const { came, kept } = await getLatest(dir, (await readGit(dir))?.defaultBranch ?? "main");
     gh.clear();
-    return true;
+    if (came) folderMoved(dir, notify);
+    return kept ?? null;
   },
   "git.places": async () => {
     const dir = projectRoot();
@@ -420,8 +428,7 @@ const methods: Record<string, Handler> = {
     const dir = projectRoot();
     const came = await updateFolder(dir, (await readGit(dir))?.defaultBranch ?? "main");
     gh.clear();
-    pulls.at = 0;
-    void checkPulls(dir, notify).catch(() => {}); // the tasks that were waiting for this
+    folderMoved(dir, notify);
     return came;
   },
   "git.fetchedAt": async () => (root ? ((await fetchedAt(root)) ?? null) : null), // Verouderd after a failed Ophalen

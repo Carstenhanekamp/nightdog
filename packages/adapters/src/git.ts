@@ -267,6 +267,18 @@ export async function updateFolder(root: string, base: string, fetch = fetchRemo
   return behind;
 }
 
+// Get latest (decision 0130): fetches, and brings the new commits into the folder when it is on the default branch. `kept` says why it could not;
+// the fetch itself did work then. On another branch the folder is left alone without a word: that is someone at work.
+export async function getLatest(root: string, base: string): Promise<{ came: number; kept?: string }> {
+  await fetchRemote(root);
+  const folder = await readFolder(root, base);
+  if (folder?.branch !== base || !folder.behind) return { came: 0 };
+  return updateFolder(root, base, async () => {}).then(
+    (came) => ({ came }),
+    (e: Error) => ({ came: 0, kept: e.message }),
+  );
+}
+
 // When the last fetch reached the remote: the time of .git/FETCH_HEAD (also right in a worktree).
 export async function fetchedAt(root: string): Promise<number | undefined> {
   const path = await ok(root, ["rev-parse", "--git-path", "FETCH_HEAD"]);
