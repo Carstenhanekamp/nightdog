@@ -249,7 +249,7 @@ function General({ settings, update }: SectionProps) {
   };
   return (
     <Card title="General" problem={problem}>
-      <Row label="Projects folder" detail="Where Open project starts">
+      <Row label="Projects folder" detail="Where Open project starts and clones go">
         <span title={settings.projectsDir} className={`max-w-[45%] min-w-0 truncate text-fg-2 ${settings.projectsDir ? "font-(family-name:--font-mono)" : ""}`}>
           {settings.projectsDir ?? "Not chosen"}
         </span>

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
@@ -187,4 +188,22 @@ it("waits for the index before it says which recipes the project has", async () 
   await rpc("project.open", { path: dir });
   const { recipes } = await rpc("packages.get"); // right after opening: the index is still reading
   expect(recipes.find((r: any) => r.id === "llms-txt")).toMatchObject({ installed: true, found: "/llms.txt", changes: [] });
+});
+
+it("answers a clone that cannot work, and stops one that runs (plan 0086)", async () => {
+  const rpc = async (method: string, params: object = {}) => JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 9, method, params })))!).result;
+  const dir = await rpc("projects.dir");
+  expect(dir.path).toBe(join(dir.home, "Nightdog"));
+  const parent = mkdtempSync(join(tmpdir(), "nightdog-rpc-clone-"));
+  expect(await rpc("project.clone", { id: "1", url: "nonsense", parent })).toMatchObject({ state: "failed" });
+  const server = createServer(() => {}).listen(0, "127.0.0.1"); // answers nothing
+  await new Promise((r) => server.once("listening", r));
+  const running = rpc("project.clone", { id: "2", url: `http://127.0.0.1:${(server.address() as { port: number }).port}/noor-dev/website.git`, parent });
+  await new Promise((r) => setTimeout(r, 300));
+  await rpc("project.cancelClone", { id: "2" });
+  expect(await running).toEqual({ state: "cancelled" });
+  expect(existsSync(join(parent, "website"))).toBe(false);
+  expect(await rpc("github.cancel")).toBe(true); // also when nothing runs
+  server.close();
+  rmSync(parent, { recursive: true, force: true });
 });

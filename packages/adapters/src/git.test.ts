@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { cloneError, cloneRepo, fetchedAt, fetchRemote, readBranchDiff, readGit, repoName, repoUrl, updateFolder } from "./git.ts";
+import { cloneRepo } from "./clone.ts";
+import { cloneError, fetchedAt, fetchRemote, readBranchDiff, readGit, repoName, repoUrl, updateFolder } from "./git.ts";
 
 describe("repoUrl and repoName", () => {
   it("accepts https, ssh and scp-style URLs, and turns host/owner/repo into https", () => {

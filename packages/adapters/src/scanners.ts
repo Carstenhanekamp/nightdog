@@ -1,11 +1,11 @@
 import type { Finding, Severity } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, relative, sep } from "node:path";
-import { findBin } from "./github.ts";
+import { findBin } from "./gh.ts";
+import { installBinary, run, tooLong, toolsDir, type Asset } from "./tools.ts";
 
 // Beveiliging (plan 0011): free scanners that run on this computer. The user's own install wins; *Installeren* puts one in toolsDir (plan 0032).
 
@@ -24,13 +24,6 @@ const liveExec: Exec = (bin, args, cwd) =>
     }),
   );
 
-// Nightdog's own tools folder: app data, not the cache, so the OS does not clear it.
-export function toolsDir(): string {
-  if (process.env.NIGHTDOG_TOOLS_DIR) return process.env.NIGHTDOG_TOOLS_DIR; // tests
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "nightdog", "tools");
-  if (process.platform === "win32") return join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "nightdog", "tools");
-  return join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "nightdog", "tools");
-}
 const venvBin = () => join(toolsDir(), "semgrep", process.platform === "win32" ? "Scripts" : "bin");
 
 // The venv counts only once pip finished (.ok), so a broken install shows *Installeren* again.
@@ -63,19 +56,11 @@ const RELEASES = {
   },
 } as const;
 
-export type Asset = { url: string; sha256: string; archive: boolean };
 export function assetFor(s: "gitleaks" | "osv", platform = process.platform, arch = process.arch): Asset | undefined {
   const r = RELEASES[s];
   const a = (r.assets as Record<string, readonly [string, string]>)[`${platform}-${arch}`];
   return a && { url: r.base + a[0], sha256: a[1], archive: s === "gitleaks" };
 }
-
-const run = (bin: string, args: string[], cwd: string, timeout = 10 * 60_000) =>
-  new Promise<string>((resolve, reject) =>
-    execFile(bin, args, { cwd, timeout, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) =>
-      error ? reject(new Error(tooLong(String(stderr || error.message).trim().split("\n").pop() ?? "", 200))) : resolve(stdout),
-    ),
-  );
 
 // A Python of 3.10 or newer. Homebrew first: a Finder-started app sees only /usr/bin, where macOS has 3.9 (or a stub that asks to install developer tools).
 // On Windows the Store alias in WindowsApps is a stub, so it is skipped; `py -3` is the python.org launcher.
@@ -120,24 +105,7 @@ async function install(s: Scanner, opts: { fetch?: typeof fetch; asset?: Asset }
   } else {
     const asset = opts.asset ?? assetFor(s);
     if (!asset) throw new Error(`${BIN[s]} is not available for ${process.platform} on ${process.arch}`);
-    const res = await (opts.fetch ?? fetch)(asset.url, { signal: AbortSignal.timeout(5 * 60_000) });
-    if (!res.ok) throw new Error(`Downloading ${BIN[s]} failed (${res.status})`);
-    const bytes = Buffer.from(await res.arrayBuffer());
-    if (createHash("sha256").update(bytes).digest("hex") !== asset.sha256) throw new Error(`Download of ${BIN[s]} does not match the checksum; nothing installed`);
-    const name = process.platform === "win32" ? `${BIN[s]}.exe` : BIN[s];
-    const tmp = await mkdtemp(join(tmpdir(), "nightdog-tool-"));
-    try {
-      const file = join(tmp, asset.archive ? asset.url.split("/").pop()! : name);
-      await writeFile(file, bytes);
-      if (asset.archive) await run(process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar", ["-xf", file, "-C", tmp, name], tmp); // Windows' own tar (bsdtar) reads zip; a GNU tar from Git or MSYS does not
-      await chmod(join(tmp, name), 0o755);
-      await mkdir(join(dir, "bin"), { recursive: true });
-      const target = join(dir, "bin", name);
-      // rename fails across disks; then copy next to the target first, so a broken copy never has the real name
-      await rename(join(tmp, name), target).catch(async () => (await writeFile(`${target}.tmp`, await readFile(join(tmp, name)), { mode: 0o755 }), await rename(`${target}.tmp`, target)));
-    } finally {
-      await rm(tmp, { recursive: true, force: true });
-    }
+    await installBinary(BIN[s], asset, opts);
   }
   const bin = scannerPath(s);
   if (!bin) throw new Error(`${BIN[s]} is installed but not found`);
@@ -146,7 +114,6 @@ async function install(s: Scanner, opts: { fetch?: typeof fetch; asset?: Asset }
 
 // Paths in findings are relative to the project, with /.
 const rel = (root: string, p: string) => (isAbsolute(p) ? relative(root, p) : p.replace(/^\.[\\/]/, "")).split(sep).join("/");
-const tooLong = (s: string, n = 300) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 // The key has no line number, so an edit above a finding keeps its status (and a false positive stays ignored):
 // the nth time a rule hits a file. Semgrep's own fingerprint needs a login.

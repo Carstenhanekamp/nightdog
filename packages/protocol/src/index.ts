@@ -12,6 +12,47 @@ export interface Project {
   fileCount: number;
 }
 
+// GitHub in *Add project* (plan 0086). ok: GitHub still accepts the sign-in. plain: gh keeps the token in a file, as the computer has no keychain.
+export interface GitHubAccount {
+  login: string;
+  active: boolean; // the one gh itself uses in a terminal
+  ok: boolean;
+  plain?: boolean;
+}
+
+// old: gh is installed but knows only one account; the user updates it. ready without accounts: nobody is signed in.
+export type GitHubStatus = { state: "missing" } | { state: "old"; version: string } | { state: "offline" } | { state: "ready"; accounts: GitHubAccount[] };
+
+export type SignInStep = { state: "installing" } | { state: "code"; code: string; url: string; copied: boolean };
+export type SignInResult = { state: "done"; login?: string } | { state: "expired" } | { state: "cancelled" } | { state: "failed"; message: string };
+
+export interface Repo {
+  owner: string;
+  name: string;
+  private: boolean;
+  language?: string;
+  pushedAt?: number;
+  account: string; // the account that reads it
+  rights: number; // 0 read, 1 write, 2 admin: the account with the most is used
+  path?: string; // where it already is on this computer
+}
+
+// One page of the repositories of every account that is signed in. failed: accounts whose list could not be read.
+export interface RepoPage {
+  repos: Repo[];
+  more: boolean;
+  failed: string[];
+}
+
+// Why a clone did not work decides the button: sign in to GitHub, another account, or a command in the user's own terminal.
+export type CloneResult =
+  | { state: "done"; path: string }
+  | { state: "cancelled" }
+  | { state: "signin" }
+  | { state: "account"; accounts: string[] }
+  | { state: "host"; command?: string }
+  | { state: "failed"; message: string };
+
 // A Next.js app in a subfolder of the folder that was opened (plan 0054). folder: relative to that folder.
 export interface AppFolder {
   path: string;

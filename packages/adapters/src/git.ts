@@ -1,13 +1,13 @@
 import type { GitBranch, GitCommit, GitFile, Who } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
 import { readFile, stat } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
 // Never wait for a password or host-key prompt: there is no terminal to answer it.
-const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes" };
-const git = async (cwd: string, args: string[], timeout = 20_000) => (await exec("git", args, { cwd, env, timeout, maxBuffer: 64 * 1024 * 1024 })).stdout;
+export const gitEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes" };
+const git = async (cwd: string, args: string[], timeout = 20_000) => (await exec("git", args, { cwd, env: gitEnv, timeout, maxBuffer: 64 * 1024 * 1024 })).stdout;
 const ok = async (cwd: string, args: string[]) => git(cwd, args).then((out) => out.trim(), () => undefined);
 
 export const GIT_PERIODS = [14, 90, 0]; // days of commits in the graph; 0 is all
@@ -299,28 +299,13 @@ export function repoName(url: string): string {
 
 // git's own words, as one line the user can act on.
 export function cloneError(stderr: string, name: string): string {
+  if (/spawn git ENOENT/.test(stderr)) return "Git is not installed on this computer. Install it from git-scm.com, then try again.";
   if (/already exists and is not an empty directory/.test(stderr)) return `The folder ${name} already exists and is not empty. Choose another folder.`;
   if (/Host key verification failed/.test(stderr)) return "This server is not yet known on this computer. Clone once in your terminal to trust it, then try again.";
   if (/Could not resolve host|Connection timed out|Network is unreachable|Connection refused/i.test(stderr)) return "The server is not reachable. Check the URL and your internet connection.";
   if (/Permission denied|Authentication failed|could not read Username|terminal prompts disabled|Repository not found|could not be found|does not appear to be a git repository|access denied|403/i.test(stderr))
     return "No access to this repository. Check the URL, and whether git on this computer can reach it with your SSH key or credentials.";
   return stderr.trim().split("\n").pop()?.replace(/^(fatal|error): /, "") || "Clone failed.";
-}
-
-// Clones into parent/<name> with the user's own git access; git removes a half-made folder itself on failure.
-export async function cloneRepo(input: string, parent: string): Promise<string> {
-  const url = repoUrl(input);
-  const name = repoName(url);
-  if (!isAbsolute(parent)) throw new Error(`Not a full folder path: ${parent}`);
-  const dest = join(parent, name);
-  // Decision 0062, no prompts: also not Git Credential Manager's window on Windows. A user's own core.sshCommand stays.
-  const own = await exec("git", ["config", "core.sshCommand"], { cwd: parent }).then((r) => r.stdout.trim(), () => "");
-  const cloneEnv: NodeJS.ProcessEnv = { ...env, GCM_INTERACTIVE: "never", GIT_ASKPASS: "" };
-  if (own && !process.env.GIT_SSH_COMMAND) delete cloneEnv.GIT_SSH_COMMAND;
-  await exec("git", ["clone", "--", url, dest], { env: cloneEnv, timeout: 10 * 60_000 }).catch((error: Error & { stderr?: string }) => {
-    throw new Error(cloneError(String(error.stderr || error.message), name));
-  });
-  return dest;
 }
 
 // Where Prisma schemas live: schema.prisma in the root, or prisma/ (also prisma/schema/ for multi-file schemas).
