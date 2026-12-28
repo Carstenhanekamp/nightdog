@@ -2,7 +2,7 @@
 
 > The first release is not out yet. Until then you [build from source](../README.md#build-from-source).
 
-You download one file from [Releases](https://github.com/Carstenhanekamp/nightdog/releases). Nightdog is pre-alpha and not registered with Apple or Microsoft yet, so your computer warns you the first time. Download it only from that page.
+You download one file from [Releases](https://github.com/Carstenhanekamp/nightdog/releases). Nightdog is pre-alpha and not registered with Apple or Microsoft yet, so your computer warns you the first time: [why](#why-your-computer-warns-you). Download it only from that page.
 
 | Your computer | File |
 |---|---|
@@ -41,6 +41,20 @@ You do this once. Apple explains it on [its own page](https://support.apple.com/
 2. Put it where it can stay, for example `~/Applications`, and open it. Your AI tools start it from that place.
 
 If nothing happens, your system may miss FUSE 2: install `libfuse2` (on Ubuntu 24.04 and later `libfuse2t64`).
+
+## Why your computer warns you
+
+The warning means that your computer **could not check** Nightdog. It does not mean that something bad was found, and it is not proof that the app is safe either.
+
+- **Mac.** Apple wants every app from outside the App Store to come from a registered developer, and to be sent to Apple first for a scan for known malware. That registration costs 99 dollars a year. Nightdog is a free pre-alpha and does not have it yet, so macOS says that it cannot check the app. [Apple's explanation](https://support.apple.com/en-us/102445).
+- **Windows.** SmartScreen looks at who signed a file and how many people downloaded it before without trouble. Nightdog is not signed yet, so every new version starts as unknown. A certificate would show who made it, but new files can still give the warning for a while. [Microsoft's explanation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+- **Linux** has no such check. You only allow the file to run.
+
+What you can go by instead: the code is public, GitHub builds the installers from it [where everyone can see it](https://github.com/Carstenhanekamp/nightdog/actions/workflows/release.yml), and the only place to download them is the Releases page. If you would rather not click past a warning, [build from source](../README.md#build-from-source). Registering with Apple comes before a wider launch.
+
+**Do not continue** when the message says something else: that the app *will damage your computer*, contains malware, or is damaged or changed. Delete the file and [report it](../SECURITY.md).
+
+On some Windows 11 computers *Smart App Control* blocks the installer without a *Run anyway*. Do not switch it off for Nightdog: it protects the whole computer. Building from source is the way there for now.
 
 ## What else you need
 
