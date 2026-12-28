@@ -2,7 +2,7 @@ import type { Deployment, EnvironmentConfig, EnvKind, HostTarget, ReadyItem } fr
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { ghRun, type Run } from "./github.ts";
+import { ghRun, type Run } from "./gh.ts";
 
 // Hosting (plan 0014): deploys from GitHub Deployments, readiness from the project's own files.
 

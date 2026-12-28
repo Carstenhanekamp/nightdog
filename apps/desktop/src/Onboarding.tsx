@@ -1,7 +1,7 @@
 import type { IndexStatus, McpClientId, McpProfile, SecurityOverview } from "@nightdog/protocol";
 import { Badge, Button, PanelSkeleton, Segmented } from "@nightdog/ui";
-import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Card, check, files, ProjectStep } from "./AddProject.tsx";
 import type { State } from "./App.tsx";
 import { profileLabel, useMcp } from "./Mcp.tsx";
 import { useRunning } from "./running.ts";
@@ -12,16 +12,7 @@ import { call } from "./sidecar.ts";
 export type Step = 1 | 2 | 3 | 4;
 
 const STEPS = ["Start", "Project", "AI tools", "Index"];
-const files = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "file" : "files"}`;
 const mono = "font-(family-name:--font-mono)";
-const field = `h-(--size-input) w-full min-w-0 rounded-(--radius-sm) border border-line bg-bg px-2.5 text-(length:--text-ui) outline-none focus:ring-2 focus:ring-accent-4 ${mono}`;
-const label = "mb-1.5 block text-(length:--text-ui) font-medium";
-const check = (
-  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m5 10.5 3.2 3L15 6.5" />
-  </svg>
-);
-
 export function Onboarding({ start, state, index, onOpen, onDone }: { start: Step; state: State; index?: IndexStatus; onOpen: (path: string) => Promise<void>; onDone: () => void }) {
   const [step, setStep] = useState<Step>(start);
   const [before] = useState(state);
@@ -95,18 +86,6 @@ function Stepper({ step }: { step: Step }) {
   );
 }
 
-function Card({ title, text, children }: { title: string; text: string; children: ReactNode }) {
-  return (
-    <section className="rounded-(--radius-sidebar) bg-surface p-2">
-      <div className="px-4.5 pt-4.5 pb-3.5">
-        <h1 className="m-0 text-xl font-semibold tracking-tight">{title}</h1>
-        <p className="mt-1 mb-0 text-fg-2">{text}</p>
-      </div>
-      <div className="flex flex-col gap-4 rounded-(--radius-panel) border border-line bg-bg p-5">{children}</div>
-    </section>
-  );
-}
-
 // A choice card from board Onboarding 1; the only one that can be picked is already picked.
 function Choice({ title, text, on, disabled, icon, badge }: { title: string; text: string; on?: boolean; disabled?: boolean; icon: ReactNode; badge?: string }) {
   return (
@@ -133,7 +112,7 @@ function StartStep() {
           <Choice
             on
             title="Local"
-            text="Everything stays on this computer. No account needed."
+            text="Everything stays on this computer. No Nightdog account needed."
             icon={
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="4" width="14" height="9.5" rx="1.5" />
@@ -172,120 +151,6 @@ function StartStep() {
         </li>
       </ul>
     </Card>
-  );
-}
-
-// Decision 0062: an existing folder or a clone with the user's own git access; no deploy keys, tokens or recipes yet.
-function ProjectStep({ state, picked, onOpen }: { state: State; picked: boolean; onOpen: (path: string) => Promise<void> }) {
-  const [source, setSource] = useState<"map" | "repo">("map");
-  const [url, setUrl] = useState("");
-  const [parent, setParent] = useState<string>();
-  const [cloning, setCloning] = useState(false);
-  const [failed, setFailed] = useState<string>();
-
-  // A clone that ends after Terug, Overslaan, another source or a picked folder is not opened.
-  const ticket = useRef(0);
-  useEffect(() => () => void ticket.current++, []);
-  const pickFolder = async () => {
-    const path = await open({ directory: true, title: "Open project" });
-    if (typeof path === "string") (ticket.current++, await onOpen(path));
-  };
-  const pickParent = async () => {
-    const path = await open({ directory: true, title: "Clone to" });
-    if (typeof path === "string") setParent(path);
-  };
-  const clone = async () => {
-    const mine = ++ticket.current;
-    setCloning(true);
-    setFailed(undefined);
-    await call<string>("project.clone", { url, parent })
-      .then(
-        (dest) => void (mine === ticket.current && onOpen(dest)),
-        (e) => void (mine === ticket.current && setFailed((e as Error).message)),
-      )
-      .finally(() => mine === ticket.current && setCloning(false));
-  };
-
-  const path = state.status === "ready" ? state.project.path : state.status === "none" ? undefined : state.path;
-  return (
-    <Card title="Add project" text="Open an existing site or clone a repository.">
-      <div>
-        <Segmented
-          label="Source"
-          value={source}
-          onChange={(s) => (ticket.current++, setSource(s), setFailed(undefined), setCloning(false))}
-          options={[
-            { id: "map", label: "Open folder" },
-          { id: "repo", label: "Clone repository" },
-          ]}
-        />
-      </div>
-      {source === "map" ? (
-        <div>
-          <span className={label}>Folder</span>
-          <div className="flex gap-2">
-            <input readOnly aria-label="Folder" value={picked && path ? path : ""} placeholder="No folder chosen yet" className={field} />
-            <Button onPress={pickFolder}>
-              Choose…
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <label>
-            <span className={label}>Repository</span>
-            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="github.com/owner/repository" spellCheck={false} autoCapitalize="off" autoCorrect="off" className={field} />
-          </label>
-          <div>
-            <span className={label}>Clone to</span>
-            <div className="flex gap-2">
-              <input readOnly aria-label="Clone to" value={parent ?? ""} placeholder="No folder chosen yet" className={field} />
-              <Button onPress={pickParent}>
-                Choose…
-              </Button>
-            </div>
-          </div>
-          <div className="flex items-center justify-end gap-3">
-            {failed && (
-              <span role="alert" className="mr-auto text-error-fg">
-                {failed}
-              </span>
-            )}
-            <Button isDisabled={!url.trim() || !parent || cloning} onPress={clone}>
-              {cloning ? "Cloning…" : "Clone"}
-            </Button>
-          </div>
-        </>
-      )}
-      {picked && state.status !== "none" && <Found state={state} />}
-    </Card>
-  );
-}
-
-function Found({ state }: { state: Exclude<State, { status: "none" }> }) {
-  if (state.status === "loading") return <div className="rounded-(--radius-md) bg-surface px-3 py-2.5 text-fg-2">Reading project…</div>;
-  if (state.status === "error")
-    return (
-      <div role="alert" className="rounded-(--radius-md) bg-surface px-3 py-2.5 text-error-fg">
-        {state.message}
-      </div>
-    );
-  const p = state.project;
-  const rows: [string, string][] = [
-    [p.name, files(p.fileCount)],
-    ...(p.framework === "nextjs" ? ([["Next.js", "found in package.json"]] as [string, string][]) : []),
-    ...(p.payload ? ([["Payload", "found in package.json"]] as [string, string][]) : []),
-  ];
-  return (
-    <ul className="m-0 flex list-none flex-col gap-1.5 rounded-(--radius-md) bg-surface px-3 py-2.5">
-      {rows.map(([a, b]) => (
-        <li key={a} className="flex items-center gap-2">
-          <span className="text-live-fg">{check}</span>
-          <span>{a}</span>
-          <span className="ml-auto text-fg-2">{b}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 

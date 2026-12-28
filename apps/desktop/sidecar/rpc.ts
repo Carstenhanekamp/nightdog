@@ -1,4 +1,4 @@
-import { baseRef, cachedRun, changedFiles, cloneRepo, createBranch, fetchedAt, fetchRemote, GhMissing, ghRun, GIT_PERIODS, installScanner, liveNet, liveWeb, readBranchDiff, readCiLog, readCommitDiff, readCommitFiles, readGit, readGitOverview, SCANNERS, scannerPath, secretOf, testKey, updateFolder } from "@nightdog/adapters";
+import { baseRef, cachedRun, changedFiles, cloneProject, createBranch, defaultProjectsDir, fetchedAt, fetchRemote, GhMissing, ghRun, GIT_PERIODS, installScanner, liveNet, liveWeb, localRepos, readBranchDiff, readCiLog, readCommitDiff, readCommitFiles, readGit, readGitHubStatus, readGitOverview, readRepos, SCANNERS, scannerPath, secretOf, signInGitHub, testKey, updateFolder } from "@nightdog/adapters";
 import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inboxKey, isInside, newMemoryFile, noteOf, readConfig, readGitUser, readIgnored, readMemory, readProject, setIgnored, withIgnored, withLoad, writeJson, writeText } from "@nightdog/core";
 import { cacheDir, ProjectIndex } from "@nightdog/index";
 import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@nightdog/mcp";
@@ -14,6 +14,7 @@ import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan
 import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@nightdog/protocol";
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { activityOf, begin, LONG, once, onActivity } from "./activity.ts";
 import { cancelDevServer, openPage, stopDevServers } from "./devserver.ts";
 import { endedTasks, mergedNotice, securityNotices, taskNotice, watchNotices } from "./notices.ts";
@@ -29,6 +30,9 @@ let root: string | undefined;
 let indexed: Promise<unknown> = Promise.resolve(); // settles with the first full read of the open project's files
 // GitHub answers are kept a minute unless the user asks for fresh data; local Git is read every time.
 const gh = cachedRun(ghRun);
+const clones = new Map<string, AbortController>();
+let signIn: AbortController | undefined;
+const projectsDir = (parent: unknown) => (typeof parent === "string" && parent ? parent : defaultProjectsDir()); // from Settings, else ~/Nightdog
 let opens = 0;
 let status: IndexStatus = { state: "indexing" };
 
@@ -240,8 +244,35 @@ const methods: Record<string, Handler> = {
     } // else a newer open won the race
     return project;
   },
-  // Onboarding (plan 0039): clone into parent/<repo name> with the user's own git access; the app then opens it.
-  "project.clone": async (params) => cloneRepo(String(params?.url ?? ""), String(params?.parent ?? "")),
+  // Add project (plans 0039 and 0086): clone into parent/<repo name>, as `account` or with the user's own Git access; the app then opens it.
+  // `id` is the screen's own, for the progress and for *Cancel*.
+  "project.clone": async (params, notify) => {
+    const id = String(params?.id ?? "");
+    const stop = new AbortController();
+    clones.set(id, stop);
+    return cloneProject(String(params?.url ?? ""), projectsDir(params?.parent), {
+      ...(params?.account && { account: String(params.account) }),
+      signal: stop.signal,
+      onProgress: (percent) => notify("clone.progress", { id, percent }),
+    }).finally(() => clones.delete(id));
+  },
+  "project.cancelClone": async (params) => (clones.get(String(params?.id ?? ""))?.abort(), true),
+  "projects.dir": async () => ({ path: defaultProjectsDir(), home: homedir() }),
+  // GitHub through the user's own gh (decision 0129). One sign-in at a time; its code goes out as `github.signIn`.
+  "github.status": async () => readGitHubStatus(),
+  "github.signIn": async (_params, notify) => {
+    signIn?.abort();
+    const mine = (signIn = new AbortController());
+    const result = await signInGitHub((step) => notify("github.signIn", step), mine.signal);
+    if (result.state === "done") gh.clear(); // "not signed in" answers are out of date
+    return result;
+  },
+  "github.cancel": async () => (signIn?.abort(), true),
+  "github.repos": async (params) => {
+    const page = Math.max(1, Math.trunc(Number(params?.page)) || 1);
+    const recent = Array.isArray(params?.recent) ? params.recent.map(String) : [];
+    return readRepos(page, await localRepos(projectsDir(params?.parent), recent));
+  },
   "index.status": async () => status,
   "activity.get": async () => activityOf(root), // Bezig (plan 0051)
   // Opnieuw indexeren: a new index and new file watchers, and nothing else of the open project starts over.
