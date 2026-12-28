@@ -1,4 +1,4 @@
-import type { Collection, Component, ComponentInfo, DataPath, IndexedFile, IndexSummary, Issue, PathEdge, PathGap, PreviewStatus, Route, Structure, StructureMap } from "@nightdog/protocol";
+import type { Collection, Component, ComponentInfo, DataPath, DataTable, IndexedFile, IndexSummary, Issue, PathEdge, PathGap, PreviewStatus, Route, Structure, StructureMap } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -10,6 +10,10 @@ import { parseFile, routeOf } from "./parse.ts";
 import { buildComponents } from "./components.ts";
 import { allCollections, buildStructure } from "./structure.ts";
 import { payloadIssues } from "./payloadChecks.ts";
+import { secretIssues, supabaseIssues } from "./accessChecks.ts";
+import { routeIssues, type Door } from "./routeChecks.ts";
+import { parseSupabase } from "./datamodel.ts";
+import { aliasesOf, resolveImport } from "./resolve.ts";
 import { dataGraph, type DataGraph } from "./paths.ts";
 
 export { parseFile, routeOf };
@@ -17,10 +21,12 @@ export { dataGraph, sectionOf, type DataGraph } from "./paths.ts";
 export { buildStructure, matchesRoute, resolveImport } from "./structure.ts";
 export { buildComponents } from "./components.ts";
 export { payloadIssues } from "./payloadChecks.ts";
+export { supabaseIssues } from "./accessChecks.ts";
+export { routeIssues } from "./routeChecks.ts";
 export { accessOf, diffTables, parsePrisma, parseSupabase, payloadTables, payloadTablesOf } from "./datamodel.ts";
 
 // Bump when parseFile's output changes, so old cache rows are thrown away.
-const SCHEMA = 16;
+const SCHEMA = 18;
 const sourceFile = /\.(tsx?|jsx?|mjs|cjs|mts|cts)$/;
 const skipDirs = new Set(["node_modules", "dist", "build", "out", "coverage", "target"]);
 // Hidden folders (.git, .next, .claude/worktrees, ...) and the folders above are never app source.
@@ -55,6 +61,8 @@ export class ProjectIndex {
   private changedAt = 0;
   parsed = 0; // files parsed by the last update
   private files = new Map<string, IndexedFile>();
+  private dirty = false; // something in memory changed since the doors were read, wherever it came from
+  private stamps = new Map<string, string>(); // the state of each file in memory: the other process may have read a newer one
   private db: DatabaseSync;
   private ig: Ignore;
   // Folders with their own package.json in a project that is not a monorepo: separate apps (sandboxes, examples).
@@ -128,23 +136,32 @@ export class ProjectIndex {
       seen.add(path);
       changedAt = Math.max(changedAt, st.mtimeMs);
       const row = rows.get(path);
+      const stamp = `${st.mtimeMs}:${st.size}`;
       if (row && row.mtime_ms === st.mtimeMs && row.size === st.size) {
-        if (this.files.has(path)) continue;
+        if (this.files.has(path) && this.stamps.get(path) === stamp) continue;
         const hit = cached.get(path) as { data: string } | undefined; // the other process may have just removed it
         if (hit) {
           this.files.set(path, JSON.parse(hit.data));
+          this.stamps.set(path, stamp);
+          this.dirty = true;
           continue;
         }
       }
       const data = parseFile(path, await readFile(abs, "utf8"));
       this.parsed++;
       this.files.set(path, data);
+      this.stamps.set(path, stamp);
+      this.dirty = true;
       changed.push([path, st.mtimeMs, st.size, JSON.stringify(data)]);
     }
     // One short write at the end: no lock held across the awaits above, none when nothing changed.
     const removed = [...rows.keys()].filter((path) => !seen.has(path));
     if (changed.length || removed.length) this.write(changed, removed);
-    for (const path of this.files.keys()) if (!seen.has(path)) this.files.delete(path);
+    for (const path of this.files.keys()) if (!seen.has(path)) this.dirty = this.files.delete(path);
+    const tsconfig = this.tsconfig(); // where an import leads to
+    if (this.dirty || tsconfig !== this.lastTsconfig) this.doors = undefined;
+    this.dirty = false;
+    this.lastTsconfig = tsconfig;
     this.changedAt = changedAt;
     this.indexedAt = Date.now();
   }
@@ -226,11 +243,65 @@ export class ProjectIndex {
     return [...this.files.values()].flatMap((f) => f.components).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  // What the code itself says about the database and who may reach it: Payload's rules and the open doors.
+  // strict: throws when a source fails, for who must know that nothing found means nothing there.
+  codeIssues(strict = false): Promise<Issue[]> {
+    const none = (error: unknown): Issue[] => { // one source that cannot read a file never takes the others with it
+      if (strict) throw error;
+      return [];
+    };
+    const secrets = secretIssues([...this.files.values()]);
+    return Promise.all([this.payloadIssues(), this.supabaseTables().then(supabaseIssues).catch(none), this.routeIssues(strict).catch(none)]).then((l) => [...l.flat(), ...secrets]);
+  }
+
+  // Plan 0084: API routes and server actions, with what they import. Middleware stands beside the app folder.
+  // Kept until a file changes: on a large project this is seconds of work.
+  private doors?: Promise<Issue[]>;
+  private lastTsconfig?: string;
+  private routeIssues(strict: boolean): Promise<Issue[]> {
+    return strict ? this.findDoors(true) : (this.doors ??= this.findDoors());
+  }
+  private async findDoors(strict = false): Promise<Issue[]> {
+    const files = [...this.files.values()];
+    const doors = files.flatMap((f): Door[] => {
+      const route = routeOf(f);
+      if (route?.kind === "api") return route.methods!.filter((m) => m !== "OPTIONS" && m !== "HEAD").map((name) => ({ file: f.path, name, route: route.path }));
+      return (f.server ? f.exports : (f.actions ?? [])).map((name) => ({ file: f.path, name }));
+    });
+    if (!doors.length) return [];
+    const open = this.opener();
+    const guard = files.find((f) => /^(?:src\/)?(?:middleware|proxy)\.(?:ts|js|mjs)$/.test(f.path));
+    return routeIssues(doors, open, guard && open(guard.path, `./${guard.path.split("/").pop()}`), strict);
+  }
+
+  // The project file an import leads to, with its text.
+  private opener() {
+    const [files, aliases] = [new Map(this.files), aliasesOf(this.tsconfig())];
+    return (from: string, spec: string) => {
+      const path = resolveImport(from, spec, files, aliases);
+      try {
+        return path === undefined ? undefined : { path, text: readFileSync(join(this.root, ...path.split("/")), "utf8") };
+      } catch {
+        return undefined; // removed since the last update
+      }
+    };
+  }
+
+  // Plan 0084: the tables the migrations in supabase/migrations add up to.
+  async supabaseTables(): Promise<DataTable[]> {
+    const dir = join(this.root, "supabase", "migrations");
+    const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => /^\d+_[^/]*\.sql$/.test(n));
+    const files = await Promise.all(names.map(async (n) => ({ path: `supabase/migrations/${n}`, text: await readFile(join(dir, n), "utf8").catch(() => "") })));
+    return parseSupabase(files);
+  }
+
   // Plan 0063: Payload's rules on the files with a collection or buildConfig, read again on every call (a few files).
   // The list is taken before the first await, so a caller may close the index right after calling.
   payloadIssues(): Promise<Issue[]> {
     const paths = [...this.files.values()].filter((f) => f.collections.length || f.named.payload?.includes("buildConfig")).map((f) => f.path);
-    return Promise.all(paths.map((p) => readFile(join(this.root, ...p.split("/")), "utf8").then((text) => payloadIssues(p, text)).catch(() => []))).then((l) => l.flat()); // one bad file never breaks Issues
+    const open = this.opener();
+    const importOf = (from: string, spec: string) => open(from, spec)?.text;
+    return Promise.all(paths.map((p) => readFile(join(this.root, ...p.split("/")), "utf8").then((text) => payloadIssues(p, text, importOf)).catch(() => []))).then((l) => l.flat()); // one bad file never breaks Issues
   }
 
   get collections(): Collection[] {
@@ -301,11 +372,11 @@ export class ProjectIndex {
   }
 
   private tsconfig(): string | undefined {
-    try {
-      return readFileSync(join(this.root, "tsconfig.json"), "utf8");
-    } catch {
-      return undefined;
-    }
+    for (const name of ["tsconfig.json", "jsconfig.json"])
+      try {
+        return readFileSync(join(this.root, name), "utf8");
+      } catch {}
+    return undefined;
   }
 
   summary(): IndexSummary {

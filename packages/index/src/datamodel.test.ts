@@ -274,12 +274,13 @@ describe("Supabase migrations", () => {
     expect(rls("do $$ begin create policy x on storage.objects using (true); end $$;")).toEqual([false, true]);
   });
 
-  it("does not say RLS is off when an event trigger turns it on, and keeps what is known", () => {
-    const [a, b] = supabase(
+  it("does not say RLS is off when an event trigger turns it on for tables that come later, and keeps what is known", () => {
+    const [a, b, c] = supabase(
       "create table a (id int); create table b (id int); alter table b enable row level security;",
       "create function auto_rls() returns event_trigger language plpgsql as $$ begin execute format('alter table %s enable row level security', 'x'); end $$;",
+      "create table c (id int);",
     );
-    expect([a.rls, b.rls]).toEqual([undefined, true]);
+    expect([a.rls, b.rls, c.rls]).toEqual([false, true, undefined]);
   });
 
   it("reads arrays with commas, comments in comments and every form of a unique index", () => {

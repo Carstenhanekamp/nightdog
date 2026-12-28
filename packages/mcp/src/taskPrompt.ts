@@ -58,7 +58,7 @@ export const taskWith = (tasks: ClaudeTask[], keys: string[]): ClaudeTask | unde
 // A new commit on a branch is a new failed build with a key of its own, but the same problem: without the commit.
 export const stemOf = (key: string) => key.replace(/^(git:ci-failed:.+):[0-9a-f]{7}$/, "$1");
 // A task can also be about a blog post or a hosting step; those are no issue Nightdog can look for again.
-export const isIssueKey = (key: string) => /^(index|payload|memory|docs|scanner|git:ci-failed|domain|findability):/.test(key);
+export const isIssueKey = (key: string) => /^(index|payload|access|memory|docs|scanner|git:ci-failed|domain|findability):/.test(key);
 
 // A feature: a task like the others, that builds instead of solves (decision 0105).
 export const isFeature = (t: Pick<ClaudeTask, "issues">) => t.issues.some((k) => k.startsWith("feature:"));

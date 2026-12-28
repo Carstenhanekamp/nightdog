@@ -1,0 +1,9 @@
+{
+  "name": "open-doors",
+  "private": true,
+  "dependencies": {
+    "next": "16.0.0",
+    "payload": "3.0.0",
+    "@supabase/supabase-js": "2.0.0"
+  }
+}

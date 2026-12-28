@@ -1,5 +1,6 @@
 import type { Field, Issue } from "@nightdog/protocol";
 import { Node, Project, SyntaxKind, type ObjectLiteralExpression, type SourceFile } from "ts-morph";
+import { andList } from "./accessChecks.ts";
 import { arrayProp, configObjects, fieldsOf, stringProp } from "./parse.ts";
 
 // Payload's own rules (plan 0063): read from the code, no network, no login. Syntax only, like parse.ts.
@@ -9,25 +10,36 @@ const WRITE = { create: "create", update: "update", delete: "delete" } as const;
 type Op = keyof typeof WRITE;
 // A schema change on a table with rows: Payload's dev push may offer to empty it (decision 0095).
 const DATA = "Try it on a local database with data first, and never accept a push or migration prompt that empties a table or throws data away.";
-const andList = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]);
 
-export function payloadIssues(path: string, text: string): Issue[] {
+// The text of the file an import leads to, one file further (`anyone` of the Payload templates).
+export type ReadImport = (from: string, spec: string) => string | undefined;
+
+export function payloadIssues(path: string, text: string, importOf: ReadImport = () => undefined): Issue[] {
   if (!/CollectionConfig|GlobalConfig|buildConfig/.test(text)) return [];
   const sf = project.createSourceFile(path, text, { overwrite: true });
   try {
     const out: Issue[] = [];
+    // Functions other files export, by the name they have here.
+    const open = new Map<string, boolean>();
+    const everyone = (node: Node | undefined): boolean => {
+      const name = unwrap(node);
+      if (!Node.isIdentifier(name) || alwaysTrue(name)) return alwaysTrue(node);
+      const id = name.getText();
+      if (!open.has(id)) open.set(id, importedTrue(sf, id, importOf));
+      return open.get(id)!;
+    };
     const add = (rule: string, slug: string | undefined, severity: Issue["severity"], title: string, fix: string, at: Node) =>
       out.push({ key: `payload:${rule}:${path}${slug ? `#${slug}` : ""}`, source: "payload", severity, title, place: { file: path, line: at.getStartLineNumber() }, area: "database", fix });
     for (const [obj, global] of configObjects(sf)) {
       const slug = stringProp(obj, "slug");
       if (!slug) continue;
       const access = objectProp(obj, "access");
-      const read = access && alwaysTrue(valueOf(access, "read"));
+      const read = access && everyone(valueOf(access, "read"));
       const items = arrayProp(obj, "fields");
       const fields = fieldsOf(items);
 
       // 1. Write access for everyone. A global has only read and update.
-      const ops = (global ? (["update"] as Op[]) : (["create", "update", "delete"] as Op[])).filter((op) => access && alwaysTrue(valueOf(access, op)));
+      const ops = (global ? (["update"] as Op[]) : (["create", "update", "delete"] as Op[])).filter((op) => access && everyone(valueOf(access, op)));
       // The key says which kind: an ignored "create is open" (a form) never hides a later open update or delete.
       const write = ops.some((op) => op !== "create");
       if (ops.length)
@@ -113,7 +125,6 @@ function valueOf(obj: ObjectLiteralExpression, key: string): Node | undefined {
 }
 
 // A function that returns true whatever it gets: `() => true`, `function () { return true }`, or a name for one in this file.
-// shortcut: a function imported from another file (`anyone` of the Payload templates) is not followed; follow imports when users ask.
 function alwaysTrue(node: Node | undefined, depth = 0): boolean {
   node = unwrap(node);
   if (!node || depth > 3) return false;
@@ -129,6 +140,25 @@ function alwaysTrue(node: Node | undefined, depth = 0): boolean {
     return !rest.length && Node.isReturnStatement(only) && unwrap(only.getExpression())?.getKind() === SyntaxKind.TrueKeyword;
   }
   return unwrap(body)?.getKind() === SyntaxKind.TrueKeyword;
+}
+
+// The same for a function from another file.
+// shortcut: one file further, not through a barrel; follow more when users ask.
+function importedTrue(sf: SourceFile, name: string, importOf: ReadImport): boolean {
+  for (const d of sf.getImportDeclarations()) {
+    const named = d.getNamedImports().find((n) => (n.getAliasNode() ?? n.getNameNode()).getText() === name);
+    if (!named && d.getDefaultImport()?.getText() !== name) continue;
+    const text = importOf(sf.getFilePath().slice(1), d.getModuleSpecifierValue());
+    if (text === undefined) return false;
+    const other = project.createSourceFile("/__import.ts", text, { overwrite: true });
+    try {
+      if (named) return alwaysTrue(other.getVariableDeclaration(named.getName())?.getInitializer() ?? other.getFunction(named.getName()));
+      return alwaysTrue(other.getFunctions().find((f) => f.isDefaultExport()) ?? other.getExportAssignment((e) => !e.isExportEquals())?.getExpression());
+    } finally {
+      project.removeSourceFile(other);
+    }
+  }
+  return false;
 }
 
 // `upload: true`, or an upload config whose mimeTypes, when listed as literals, allow images.
