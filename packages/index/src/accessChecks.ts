@@ -31,7 +31,7 @@ function anyone(condition: string | undefined): boolean {
   return !!text && !/\bauth\s*\.|\bselect\b|\b(?:current_\w+|session_user|user)\b|[\w$]\s*\(/i.test(text.replace(OWN, "+(")) && !/^[\s(]*(?:false|\d+\s*(?:=|<>|!=)\s*\d+)[\s)]*$/i.test(text);
 }
 // `auth.uid() = user_id`: someone with an account can make any row theirs. Not for the key of the row itself, which exists once.
-const ownRow = (check: string) => /^(?:(?:select)?auth\.uid(?:asuid)?(?:::text)?=(?!id$)\w+|(?!id=)\w+(?:::text)?=(?:select)?auth\.uid(?:asuid)?(?:::text)?)$/i.test(check.replace(/[\s()"]/g, ""));
+const ownRow = (check: string) => !/\b(?:and|or|not)\b/i.test(check) && /^(?:(?:select)?auth\.uid(?:asuid)?(?:::text)?=(?!id$)\w+|(?!id=)\w+(?:::text)?=(?:select)?auth\.uid(?:asuid)?(?:::text)?)$/i.test(check.replace(/[\s()"]/g, ""));
 // A name out of the project's SQL, for a text an agent follows: one line, cut off, and quoted as SQL wants it.
 const quoted = (name: string) => `"${name.replace(/[\p{C}\p{Z}]+/gu, " ").trim().slice(0, 63).replaceAll('"', '""')}"`;
 

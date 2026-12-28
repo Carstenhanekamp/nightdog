@@ -100,6 +100,7 @@ describe("supabaseIssues: policies that are always true", () => {
     expect(policy("for update to authenticated using (true) with check (is_admin())")).toEqual([]);
     expect(policy("for update to authenticated using (true) with check (user_id = (select auth.uid()))")).toHaveLength(1);
     expect(policy("for update to authenticated using (true) with check ((select auth.uid()) = id)")).toEqual([]);
+    expect(policy("for update to authenticated using (true) with check (auth.uid() = user_id and is_admin())")).toEqual([]);
     const [issue] = found([OLD, `${locked} ${READ} create policy p on orders for update using (true) with check (auth.uid() = user_id);`]);
     expect(issue.title).toBe("Every signed-in user can update orders");
     expect(issue.fix).not.toContain("nobody is signed in");

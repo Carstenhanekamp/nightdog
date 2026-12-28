@@ -41,8 +41,8 @@ export function parseFile(path: string, text: string): IndexedFile {
 
 // `process.env.NEXT_PUBLIC_…` and `import.meta.env.VITE_…`: the build writes their value into the code of the browser.
 // Only a name that ends like a secret. TOKEN and API_KEY alone are not: keys of maps and statistics are meant to be public.
-const PUBLIC_SECRET = /^(?:NEXT_PUBLIC|VITE)_(?:\w+_)?(?:SECRET(?:_?KEY)?|SERVICE_ROLE(?:_?KEY)?|PRIVATE_?KEY(?:_\w+)?|PASSWORD|SUPABASE_SERVICE_KEY|(?:OPENAI|ANTHROPIC|CLAUDE|GEMINI|GROQ|MISTRAL|DEEPSEEK|OPENROUTER|REPLICATE|RESEND|SENDGRID)(?:_API)?_?(?:KEY|TOKEN))(?:_(?:LIVE|TEST|PROD|PRODUCTION|DEV))?$/;
-const SWITCH = /_(?:ENABLED?|USE|SHOW|HIDE|HAS|REQUIRED?|FORGOT|RESET|CHANGE|DEMO)(?:_|$)/; // a setting about a secret, or one everyone may know
+const PUBLIC_SECRET = /^(?:NEXT_PUBLIC|VITE)_(?:\w+_)?(?:SECRET(?:_?KEY)?|SERVICE_ROLE(?:_?KEY)?|PRIVATE_?KEY(?:_(?!ID$)\w+)?|PASSWORD|SUPABASE_SERVICE_KEY|(?:OPENAI|ANTHROPIC|CLAUDE|GEMINI|GROQ|MISTRAL|DEEPSEEK|OPENROUTER|REPLICATE|RESEND|SENDGRID)(?:_API)?_?(?:KEY|TOKEN))(?:_(?:LIVE|TEST|PROD|PRODUCTION|DEV))?$/;
+const SWITCH = /_(?:ENABLED?|USE|SHOW|HIDE|HAS|REQUIRED?)(?:_|$)|_(?:FORGOT|RESET|CHANGE|DEMO)_PASSWORD$/; // a setting about a secret, or one everyone may know
 function secretsOf(sf: SourceFile): [string, number][] {
   if (!/(?:NEXT_PUBLIC|VITE)_/.test(sf.getFullText())) return [];
   const out = new Map<string, number>();

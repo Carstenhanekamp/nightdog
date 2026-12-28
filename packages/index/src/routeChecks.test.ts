@@ -89,6 +89,7 @@ describe("no sign-in check", () => {
   it("says nothing when it calls something it cannot read", async () => {
     expect(await found(post(`await whoever();\n  ${remove}`, `import { whoever } from "@/lib/me";`))).toEqual([]);
     expect(await found(post(`await whoami();\n  ${remove}`, `import { whoami } from "@acme/auth";`))).toEqual([]);
+    for (const [call, from] of [["guard.run()", `import { guard } from "@/lib/guard";`], ["me.current()", `import * as me from "@/lib/me";`], ["getMe()", `import { getMe } from "lib/me";`], ["getMe()", `import { getMe } from "@lib/me";`]]) expect(await found(post(`await ${call};\n  ${remove}`, from)), from).toEqual([]);
     expect(await found(post(remove, `import { prisma } from "@/lib/prisma";`))).toEqual(["no-sign-in"]); // a database is no check
     expect(await found(post("await save(id); revalidatePath('/');", `import { revalidatePath } from "next/cache";\nconst save = (id: string) => ${remove}`))).toEqual(["no-sign-in"]);
   });
@@ -157,6 +158,32 @@ describe("no sign-in check", () => {
       expect(await found(post(body)), body).toEqual([]);
   });
 
+  it("still sees what looks like one of those, but is not", async () => {
+    for (const body of [
+      "if (body.password !== body.confirmPassword) return; await prisma.user.update({ where: { id: body.userId }, data: { password } });",
+      "await prisma.user.update({ where: { id: body.userId }, data: { credits: { increment: 100 } } });",
+      "await prisma.user.update({ where: { id: body.userId }, data: { balance: { decrement: body.amount } } });",
+      "await prisma.doc.update({ where: { id }, data: { ...body, version: doc.version + 1 } });",
+      "await prisma.doc.update({ where: { id }, data: { text: body.text, version: { increment: 1 } } });",
+      "await prisma.log.create({ data: { a: 1 } }); await prisma.user.update({ where: { email: body.email }, data: { role: body.role } });",
+      "const row = await prisma.user.findUnique({ where: { id }, select: { id: true, emailVerified: true } }); await prisma.user.update({ where: { id: row.id }, data: body });",
+      `await prisma.order.updateMany({ where: { id, status: "CONFIRMED" }, data: body });`,
+      "const row = createInsertSchema(orders).parse(body); await db.update(orders).set(row).where(eq(orders.id, row.id));",
+      `if (process.env.AI_PROVIDER === "openai") { return prisma.order.delete({ where: { id } }); }`,
+    ])
+      expect(await found(post(body)), body).toEqual(["no-sign-in"]);
+  });
+
+  it("does not let one strange route change what is said about the next", async () => {
+    const files: Record<string, string> = { "me.ts": `import { big } from "./big";\nexport const whom = async () => (await cookies()).get("session");`, "big.ts": `export function big() { ${"a(1);".repeat(60_000)} return getServerSession(); }` };
+    const open = (from: string, spec: string) => ((p) => (files[p] === undefined ? undefined : { path: p, text: files[p] }))([spec.slice(2), `${spec.slice(2)}.ts`].find((p) => files[p] !== undefined) ?? "");
+    files["a.ts"] = post(`await big(); ${remove}`, `import { big } from "./big";`);
+    files["b.ts"] = post(`await big(); ${remove}`, `import { big } from "./big";`);
+    const doors = ["a.ts", "b.ts"].map((file) => ({ file, name: "POST", route: `/${file}` }));
+    expect(await routeIssues(doors, open)).toEqual([]);
+    await expect(routeIssues(doors, open, undefined, true)).rejects.toThrow(); // for who must know that it was looked at
+  });
+
   it("does not take an amount the request chooses for a counter", async () => {
     expect(await found(post("await User.findOneAndUpdate({ _id: id }, { $inc: { credits: body.credits } });"))).toEqual(["no-sign-in"]);
   });
@@ -186,6 +213,11 @@ describe("no sign-in check", () => {
     const clerk = (open: string) => `import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";\nconst isPublicRoute = createRouteMatcher(${open});\nexport default clerkMiddleware(async (auth, r) => { if (!isPublicRoute(r)) await auth.protect(); });`;
     expect(await found(post(remove), {}, { middleware: clerk(`["/", "/sign-in(.*)"]`) })).toEqual([]);
     expect(await found(post(remove), {}, { middleware: clerk(`["/", "/api(.*)"]`) })).toEqual(["no-sign-in"]);
+    expect(await found(post(remove), {}, { middleware: `import { clerkMiddleware } from "@clerk/nextjs/server";\nexport default clerkMiddleware();` })).toEqual(["no-sign-in"]);
+    const some = (list: string) => clerk(list).replaceAll("isPublicRoute", "isProtectedRoute").replace("!isP", "isP");
+    expect(await found(post(remove), {}, { middleware: some(`["/dashboard(.*)"]`) })).toEqual(["no-sign-in"]);
+    expect(await found(post(remove), {}, { middleware: some(`["/dashboard(.*)", "/api(.*)"]`) })).toEqual([]);
+    expect(await found(post(remove), {}, { middleware: clerk(`["/api/x"]`).replaceAll("isPublicRoute", "isNonPublicRoute") })).toEqual([]);
   });
 });
 
@@ -201,6 +233,7 @@ describe("no limit", () => {
     expect(await found(post(`${ask.replace("return", "const r =")} if (r instanceof RateLimitError) return;`))).toEqual(["ai-open"]);
     expect(await found(post("return fetch(HOST, { method: 'POST' });", `const HOST = "https://api.anthropic.com/v1/messages";`))).toEqual(["ai-open"]);
     for (const other of ["await prisma.responses.create({ data: body });", "const { apiKey } = await request.json(); const model = createOpenAI({ apiKey })('x'); return streamText({ model });", "const model = createOpenAI({ apiKey: body.apiKey })('x'); return streamText({ model });"]) expect(await found(post(other)), other).toEqual([]);
+    expect(await found(post("const { apiKey } = await request.json(); const model = createOpenAI({ apiKey: apiKey || process.env.OPENAI_API_KEY })('x'); return streamText({ model });"))).toEqual(["ai-open"]);
     expect(await found(post("return generateImage(body.title);", `import { generateImage } from "@/lib/og";`), { "lib/og.ts": "export const generateImage = (title: string) => draw(title);" })).toEqual([]);
     expect(await found(post("await twilio.messages.create({ body: 'hi' });"))).toEqual([]);
   });
@@ -219,6 +252,8 @@ describe("a strange project", () => {
   it("stays quick, and says nothing about what is too much", async () => {
     const many = Array.from({ length: 14 }, (_, i) => `p${i}`);
     const strange = {
+      header: post(`request.headers.get("a${"-signature".repeat(40_000)}!");`),
+      name: post(`getUser${"FromUser".repeat(40_000)}$();`),
       word: post(`await sql\`update a set b = 1 where ${"a".repeat(80_000)}\`;`),
       turning: `export async function POST(${many.join(", ")}) { ${many.map((_, i) => `await turn(${many.map((p, j) => (j === i ? "1" : p)).join(", ")});`).join(" ")} }\nasync function turn(${many.join(", ")}) { ${many.map((_, i) => `await turn(${[...many.slice(1), "1"].map((p, j) => (j === i ? "2" : p)).join(", ")});`).join(" ")} }`,
       deep: post(`${"(() => { const a = ".repeat(150)}1${"; })()".repeat(150)};`),
@@ -235,8 +270,8 @@ describe("a strange project", () => {
 describe("a secret with a public name", () => {
   const secrets = (code: string) => (parseFile("a.ts", code).secrets ?? []).map(([name]) => name);
   it("leaves a setting and a value for a demo alone, and knows more services", () => {
-    expect(secrets("process.env.NEXT_PUBLIC_ENABLE_OPENAI_KEY; process.env.NEXT_PUBLIC_USE_ANTHROPIC; process.env.NEXT_PUBLIC_SHOW_FORGOT_PASSWORD; process.env.NEXT_PUBLIC_DEMO_PASSWORD; process.env.VITE_OPENAI_API_KEY;")).toEqual([]);
-    expect(secrets("process.env.NEXT_PUBLIC_GEMINI_API_KEY; process.env.NEXT_PUBLIC_PRIVATE_KEY_SEPOLIA; process.env.NEXT_PUBLIC_SUPABASE_SERVICE_KEY;")).toHaveLength(3);
+    expect(secrets("process.env.NEXT_PUBLIC_ENABLE_OPENAI_KEY; process.env.NEXT_PUBLIC_USE_ANTHROPIC; process.env.NEXT_PUBLIC_SHOW_FORGOT_PASSWORD; process.env.NEXT_PUBLIC_DEMO_PASSWORD; process.env.NEXT_PUBLIC_PRIVATE_KEY_ID; process.env.VITE_OPENAI_API_KEY;")).toEqual([]);
+    expect(secrets("process.env.NEXT_PUBLIC_GEMINI_API_KEY; process.env.NEXT_PUBLIC_PRIVATE_KEY_SEPOLIA; process.env.NEXT_PUBLIC_SUPABASE_SERVICE_KEY; process.env.NEXT_PUBLIC_RESET_PASSWORD_SECRET;")).toHaveLength(4);
   });
 
   it("goes by the end of the name", () => {

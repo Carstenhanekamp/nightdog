@@ -61,6 +61,7 @@ export class ProjectIndex {
   private changedAt = 0;
   parsed = 0; // files parsed by the last update
   private files = new Map<string, IndexedFile>();
+  private dirty = false; // something in memory changed since the doors were read, wherever it came from
   private stamps = new Map<string, string>(); // the state of each file in memory: the other process may have read a newer one
   private db: DatabaseSync;
   private ig: Ignore;
@@ -117,7 +118,6 @@ export class ProjectIndex {
   private async sync(): Promise<void> {
     this.parsed = 0;
     let changedAt = 0;
-    let dirty = false; // something in memory changed, wherever it came from
     const rows = new Map<string, { mtime_ms: number; size: number }>();
     for (const r of this.db.prepare("SELECT path, mtime_ms, size FROM files").all() as any[]) rows.set(r.path, r);
     const seen = new Set<string>();
@@ -143,7 +143,7 @@ export class ProjectIndex {
         if (hit) {
           this.files.set(path, JSON.parse(hit.data));
           this.stamps.set(path, stamp);
-          dirty = true;
+          this.dirty = true;
           continue;
         }
       }
@@ -151,15 +151,16 @@ export class ProjectIndex {
       this.parsed++;
       this.files.set(path, data);
       this.stamps.set(path, stamp);
-      dirty = true;
+      this.dirty = true;
       changed.push([path, st.mtimeMs, st.size, JSON.stringify(data)]);
     }
     // One short write at the end: no lock held across the awaits above, none when nothing changed.
     const removed = [...rows.keys()].filter((path) => !seen.has(path));
     if (changed.length || removed.length) this.write(changed, removed);
-    for (const path of this.files.keys()) if (!seen.has(path)) dirty = this.files.delete(path);
+    for (const path of this.files.keys()) if (!seen.has(path)) this.dirty = this.files.delete(path);
     const tsconfig = this.tsconfig(); // where an import leads to
-    if (dirty || tsconfig !== this.lastTsconfig) this.doors = undefined;
+    if (this.dirty || tsconfig !== this.lastTsconfig) this.doors = undefined;
+    this.dirty = false;
     this.lastTsconfig = tsconfig;
     this.changedAt = changedAt;
     this.indexedAt = Date.now();
@@ -250,17 +251,17 @@ export class ProjectIndex {
       return [];
     };
     const secrets = secretIssues([...this.files.values()]);
-    return Promise.all([this.payloadIssues(), this.supabaseTables().then(supabaseIssues).catch(none), this.routeIssues().catch(none)]).then((l) => [...l.flat(), ...secrets]);
+    return Promise.all([this.payloadIssues(), this.supabaseTables().then(supabaseIssues).catch(none), this.routeIssues(strict).catch(none)]).then((l) => [...l.flat(), ...secrets]);
   }
 
   // Plan 0084: API routes and server actions, with what they import. Middleware stands beside the app folder.
   // Kept until a file changes: on a large project this is seconds of work.
   private doors?: Promise<Issue[]>;
   private lastTsconfig?: string;
-  private routeIssues(): Promise<Issue[]> {
-    return (this.doors ??= this.findDoors());
+  private routeIssues(strict: boolean): Promise<Issue[]> {
+    return strict ? this.findDoors(true) : (this.doors ??= this.findDoors());
   }
-  private async findDoors(): Promise<Issue[]> {
+  private async findDoors(strict = false): Promise<Issue[]> {
     const files = [...this.files.values()];
     const doors = files.flatMap((f): Door[] => {
       const route = routeOf(f);
@@ -270,7 +271,7 @@ export class ProjectIndex {
     if (!doors.length) return [];
     const open = this.opener();
     const guard = files.find((f) => /^(?:src\/)?(?:middleware|proxy)\.(?:ts|js|mjs)$/.test(f.path));
-    return routeIssues(doors, open, guard && open(guard.path, `./${guard.path.split("/").pop()}`));
+    return routeIssues(doors, open, guard && open(guard.path, `./${guard.path.split("/").pop()}`), strict);
   }
 
   // The project file an import leads to, with its text.

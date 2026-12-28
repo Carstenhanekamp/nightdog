@@ -28,7 +28,7 @@ The second look by an agent (`/security-review`) can find the rest. It only runs
 
 ## Steps
 
-In this order: most certain first. Steps 1 to 5 are one pull request. Step 6 is planned, not built yet.
+In this order: most certain first. Steps 1 to 5 are built, in one pull request. Step 6 is planned, not built yet.
 
 1. **Database** (area `database`). From the tables `parseSupabase` already gives, plus `anyone` in Payload.
    - `rls-off`, error: a table in `public` with `rls === false` that the API can reach. Reachable means: a `grant` to `anon`, `authenticated` or `public` in the migrations, or a migration version before 2026-10-30 without a later `revoke`. Since that date Supabase no longer opens new tables by itself; older tables keep their access. So `parseSupabase` learns `grant` and `revoke` on tables, and `alter default privileges`.

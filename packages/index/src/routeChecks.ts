@@ -1,6 +1,6 @@
 import type { Issue } from "@nightdog/protocol";
 import { setImmediate } from "node:timers/promises";
-import { Node, Project, SyntaxKind, type BinaryExpression, type CallExpression, type PropertyAccessExpression, type SourceFile } from "ts-morph";
+import { Node, Project, SyntaxKind, type BinaryExpression, type CallExpression, type ObjectLiteralExpression, type PropertyAccessExpression, type SourceFile } from "ts-morph";
 
 // Doors in the site's own code (plan 0084, steps 3 and 4): API routes and server actions without a sign-in check or a limit.
 // Syntax only, like parse.ts. When it is not clear, nothing is said: a false alarm costs more than a missed one.
@@ -16,10 +16,10 @@ export interface Door {
 export type OpenImport = (from: string, spec: string) => { path: string; text: string } | undefined;
 
 const NOUN = "User|Session|Auth|Authenticated|Authorized|Authed|Authentication|Authorization|Admin|Login|LoggedIn|SignedIn|Permissions?|Role|Token|Jwt|JWT|Viewer|Identity|Signature|Webhook|Secret|ApiKey|Claims|Principal|Actor|SessionCookie";
-const SIGN_IN = new RegExp(`^(?:auth|protect|constructEvent(?:Async)?|timingSafeEqual|createHmac|Webhooks|jwtVerify|jwtDecrypt|\\w*auth\\w*Middleware|unauthorized|forbidden|(?:require|ensure|assert|check|verify|validate|get|with|is|has|can|current|load|fetch|authenticate|authorize)\\w*(?:${NOUN})(?:Id|Server|Safe|Cached|OrThrow|OrRedirect|OrFail|AppRouter|From\\w+)?|(?:require|ensure|assert|check|verify|is|has|authenticate|authorize)\\w*(?:Owner|Member|Access|Account)|authenticate|authorize|authorized)$`);
+const SIGN_IN = new RegExp(`^(?:auth|protect|constructEvent(?:Async)?|timingSafeEqual|createHmac|Webhooks|jwtVerify|jwtDecrypt|\\w*auth\\w*Middleware|unauthorized|forbidden|(?:require|ensure|assert|check|verify|validate|get|with|is|has|can|current|load|fetch|unstable_get|authenticate|authorize)\\w*(?:${NOUN})(?:Id|Server|Safe|Cached|OrThrow|OrRedirect|OrFail|AppRouter|From\\w+)?|(?:require|ensure|assert|check|verify|is|has|authenticate|authorize)\\w*(?:Owner|Member|Access|Account)|authenticate|authorize|authorized)$`);
 const WRAPPED = /^(?:with|auth|authed|authenticated|authorized|protected|secured?|admin|private|user)\w*(?:Action|ActionClient|Procedure|Handler|Route|Auth)$/;
 const AUTH_FROM = /auth|clerk|kinde|session|workos|supertokens|descope|logto|stytch/i; // a package or file that is about signing in
-const IN_PROJECT = /^(?:\.|@\/|~|#)/; // an import from the project itself
+const IN_PROJECT = /^(?:\.|@\/|~|#|@?(?:lib|src|utils|server|app|helpers|services|actions|components|features|modules)\/)/; // an import from the project itself
 const SENT = /^(?:authorization|svix-\w+|[\w-]+-(?:signature|hmac)[\w-]*)$/i; // headers of one kind of request only
 const HEADER = /^(?:authorization|cookie|svix-\w+|[\w-]*(?:signature|secret|token|api-?key|auth)[\w-]*)$/i;
 const REFUSED = /\bunauthori[sz]ed\b|\bunauthenticated\b|\bforbidden\b|\bnot (?:authenticated|authori[sz]ed|allowed|(?:signed|logged) in)\b|\b(?:sign|log) in first\b/i;
@@ -30,8 +30,12 @@ const AI_HOST = /^https:\/\/(?:api\.(?:openai|anthropic|groq|mistral|replicate|x
 const ONE_TIME = /token|secret|hash|otp|nonce|signature|verif|confirm|invit|unsubscri|^(?:\w+_)?code$/i; // who knows it may do it: a link in a mail
 const SIGN_IN_PAGE = /^(?:login|log-in|logout|log-out|signin|sign-in|signout|sign-out|signup|sign-up|register|auth|callback)$/i;
 const TASTE = /theme|locale|lang|cart|sidebar|consent|currency|timezone/i; // a cookie that says nothing about who it is
-const COUNTER = /\bincrement(?::|\()\s*\d|\bdecrement\b|\$inc["']?:\s*\{\s*[\w"'.$]+\s*:\s*-?\d|[\w)}\]"]\s?\+\s?1\b/;
-const LOOKUP = /^(?:find\w*|select|query|execute|where|eq|match|getDocs?)$/;
+// A field that goes up by one, or stock that goes down: open to everyone on purpose. Any other amount may be the visitor's choice.
+const COUNTER = /^["']?(?:\w+["']?\s*:\s*\{\s*(?:increment|decrement):\s*1\b|(?:stock|quantity|inventory|available|seats)\w*["']?\s*:\s*\{\s*decrement\b|\$inc["']?\s*:\s*\{\s*[\w"'.$]+\s*:\s*-?1\s*,?\s*\}|\w+["']?\s*:[^{]*\bincrement\(\s*1\s*\)|\w+["']?\s*:\s*(?!\{)[^]*[\w)}\]]\s?\+\s?1\b[`\s]*$)/;
+const SQL_COUNTER = /\bset\s+\w+\s*=\s*\w+\s*\+\s*1\s+where\b/i;
+const KEPT = /token|secret|hash|otp|nonce|signature|^(?:\w+_)?code$/i; // compared with what was sent: a check
+const DATABASE = /^(?:prisma|db|database|drizzle|tx|pool|sql|conn\w*|payload|supabase\w*|[A-Z]\w*)$/;
+const LOOKUP = /^(?:find\w*|query|execute|where|eq|match|getDocs?)$/;
 const SERVICE = /service_?role|supabase_?secret|admin/i;
 
 interface Seen {
@@ -41,20 +45,21 @@ interface Seen {
   limit: boolean;
   ai: boolean;
   ownKey: boolean; // of the visitor, for the AI
+  siteKey: boolean; // of the site, when the visitor has none
   password: boolean;
   reads: boolean; // of a database, past its own rules
   service: boolean; // a Supabase client that skips the policies
   policies: boolean; // a Supabase query: without such a client its policies decide
 }
-const NOTHING: Seen = { signIn: false, unclear: false, refuses: false, limit: false, ai: false, ownKey: false, password: false, reads: false, service: false, policies: false };
+const NOTHING: Seen = { signIn: false, unclear: false, refuses: false, limit: false, ai: false, ownKey: false, siteKey: false, password: false, reads: false, service: false, policies: false };
 
-export async function routeIssues(doors: Door[], open: OpenImport, middleware?: { path: string; text: string }): Promise<Issue[]> {
+export async function routeIssues(doors: Door[], open: OpenImport, middleware?: { path: string; text: string }, strict = false): Promise<Issue[]> {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true, jsx: 4 /* preserve */ } });
   let [work, all] = [0, 0];
   const spend = (n = 1) => {
     work += n;
     all += n;
-    if (work > DOOR_WORK) throw new Error("too much to look at");
+    if (work > DOOR_WORK) throw new TooMuch("too much to look at");
   };
   const files = new Map<string, SourceFile>();
   const load = (path: string, text: string) => {
@@ -145,20 +150,17 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
     // Against a secret of the server, or a token against the one that was kept. Against a fixed word only when it then stops: a route for your own computer.
     const compares = (b: BinaryExpression) => {
       const sides = [b.getLeft(), b.getRight()];
-      if (!sides.some(isFixed)) return sides.some((x) => isEnv(x) || ONE_TIME.test(lastName(x)));
+      if (!sides.some(isFixed)) return sides.some((x) => isEnv(x) || KEPT.test(lastName(x)));
       const when = b.getFirstAncestorByKind(SyntaxKind.IfStatement);
-      return sides.some(isEnv) && sides.some((x) => Node.isStringLiteral(x)) && !!when?.getExpression().containsRange(b.getPos(), b.getEnd()) && stops(when.getThenStatement());
+      const where = /^!/.test(b.getOperatorToken().getText()) || /(?:NODE|VERCEL)_ENV/.test(b.getText().slice(0, 500)); // not `AI === "openai"`, which only chooses
+      return where && sides.some(isEnv) && sides.some((x) => Node.isStringLiteral(x)) && !!when?.getExpression().containsRange(b.getPos(), b.getEnd()) && stops(when.getThenStatement());
     };
     let names: Map<Node, 0 | 1> | undefined;
-    facts.set(node, {
-      seen: s,
-      names: () => (names ??= new Map([...ids.values()].flatMap((id) => ((to) => (to ? [[to.node, to.hop] as const] : []))(Node.isPropertyAccessExpression(id) ? member(id) : target(id))))),
-    });
     node.forEachDescendant((n) => {
       spend();
       if (Node.isIdentifier(n)) {
         if (!propertyName(n)) ids.set(n.getText(), n);
-        const name = n.getText();
+        const name = short(n.getText());
         if (LIMIT.test(name) && !/(?:Error|Exception)$/.test(name)) s.limit = true;
         if (WRAPPED.test(name) && !/error/i.test(name) && !Node.isPropertyAssignment(n.getParent())) s.signIn = true;
         if (SERVICE.test(name)) s.service = true;
@@ -166,17 +168,17 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
         if (from && LIMIT.test(from)) s.limit = true;
         if (from && SERVICE.test(from)) s.service = true;
       } else if (Node.isCallExpression(n)) {
-        const [name, callee, at] = [nameOf(n), n.getExpression().getText().slice(-500).replace(/\s+/g, ""), n.getExpression()];
+        const [name, callee, at] = [short(nameOf(n)), n.getExpression().getText().slice(-500).replace(/\s+/g, ""), n.getExpression()];
         const first = n.getArguments()[0];
-        const text = Node.isStringLiteral(first) || Node.isNoSubstitutionTemplateLiteral(first) ? first.getLiteralText() : undefined;
+        const text = Node.isStringLiteral(first) || Node.isNoSubstitutionTemplateLiteral(first) ? short(first.getLiteralText()) : undefined;
         // `getUser(id)` looks someone up; it does not ask who is there.
-        if (SIGN_IN.test(name) && !(/^(?:get|load|fetch)\w*$/.test(name) && first && /(?:id|email|slug|username)$/i.test(lastName(first)))) s.signIn = true;
+        if (SIGN_IN.test(name) && !(/^(?:get|load|fetch)(?!\w*Session)\w*$/.test(name) && first && /(?:id|email|slug|username)$/i.test(lastName(first)))) s.signIn = true;
         if (name === "validateRequest" && !first) s.signIn = true; // Lucia; with something in it, it is about the form
         if (name === "unwrap" && /webhooks/i.test(callee)) s.signIn = true;
         if (name === "verify" && (/^(?:jwt|jose|jsonwebtoken)\./i.test(callee) || uses(n, /jsonwebtoken/))) s.signIn = true;
         const from = importsOf(n.getSourceFile()).get(/^\w+/.exec(callee)?.[0] ?? "")?.[0];
         if (from && AUTH_FROM.test(from) && !IN_PROJECT.test(from)) s.unclear = true;
-        if (from && Node.isIdentifier(at) && IN_PROJECT.test(from) && !target(at)) s.unclear = true;
+        if (from && IN_PROJECT.test(from) && (Node.isIdentifier(at) ? !target(at) : !DATABASE.test(/^\w+/.exec(callee)![0]) && !importOf(n.getSourceFile(), from))) s.unclear = true;
         if (name === "get" || name === "has") {
           if (text && (SENT.test(text) || (HEADER.test(text) && /header/i.test(callee)))) s.signIn = true;
           // `cookies.get(name)` alone is how a Supabase client is made; a cookie by its own name is looked at for a reason.
@@ -193,6 +195,8 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
         if (n.getExpression().getText() === "Webhook") s.signIn = true;
       } else if (Node.isBinaryExpression(n) && /^[!=]==?$/.test(n.getOperatorToken().getText())) {
         if (compares(n)) s.signIn = true;
+      } else if (Node.isBinaryExpression(n) && /^(?:\|\||\?\?)$/.test(n.getOperatorToken().getText())) {
+        if (/key/i.test(n.getLeft().getText().slice(0, 100)) && isEnv(n.getRight())) s.siteKey = true;
       } else if (Node.isVariableDeclaration(n)) {
         const value = n.getInitializer()?.getText().slice(0, 500) ?? "";
         if (Node.isIdentifier(n.getNameNode()) && /\bprocess\.env\b/.test(value)) envs.add(n.getName());
@@ -207,6 +211,10 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
       } else if (Node.isStringLiteral(n) || Node.isNoSubstitutionTemplateLiteral(n)) {
         if (REFUSED.test(n.getLiteralText())) s.refuses = true;
       } else if (Node.isTaggedTemplateExpression(n) && /(?:^|\.)(?:sql|\$queryRaw|\$executeRaw)$/.test(n.getTag().getText())) s.reads = true;
+    });
+    facts.set(node, {
+      seen: s,
+      names: () => (names ??= new Map([...ids.values()].flatMap((id) => ((to) => (to ? [[to.node, to.hop] as const] : []))(Node.isPropertyAccessExpression(id) ? member(id) : target(id))))),
     });
     return facts.get(node)!;
   };
@@ -234,7 +242,7 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
         if (!value || !into.length) return [];
         const inside = parts(value);
         // A row this request made, or found by a token from a mail, is not one that a stranger can choose.
-        if (!Node.isArrowFunction(n) && !Node.isFunctionExpression(n) && inside.some((c) => makesRow(c) || (Node.isCallExpression(c) && LOOKUP.test(nameOf(c)) && c.getArguments().some((a) => keysIn(a).some((k) => ONE_TIME.test(k)))) || (Node.isTaggedTemplateExpression(c) && sqlKeys(c.getText()).some((k) => ONE_TIME.test(k))))) return [];
+        if (!Node.isArrowFunction(n) && !Node.isFunctionExpression(n) && inside.some((c) => makesRow(c) || (Node.isCallExpression(c) && LOOKUP.test(nameOf(c)) && c.getArguments().some((a) => keysIn((Node.isObjectLiteralExpression(a) && a.getProperty("where")) || a).some((k) => ONE_TIME.test(k)))) || (Node.isTaggedTemplateExpression(c) && sqlKeys(c.getText()).some((k) => ONE_TIME.test(k))))) return [];
         return [{ by: new Set(inside.filter((d) => Node.isIdentifier(d) && !propertyName(d)).map((d) => d.getText())), into }];
       });
       for (let grown = -1; grown !== names.size; ) {
@@ -244,7 +252,11 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
       }
       // `userId: user.id` next to it, with a user that the request did not bring.
       const asker = (n: Node) => parts(n).some((d) => Node.isIdentifier(d) && !propertyName(d) && ((/^(?:user|session|currentUser|viewer|me|member)$/.test(d.getText()) && !names.has(d.getText())) || (/^(?:ctx|context)$/.test(d.getText()) && /^(?:ctx|context)\??\.(?:user|session|auth)\b/.test(d.getParent()?.getText() ?? ""))));
-      const makes = () => nodes.some(makesRow);
+      // Only the counter itself, not together with something the request brings.
+      const counts = (n: Node) =>
+        SQL_COUNTER.test(n.getText().slice(0, 5000)) ||
+        parts(statementOf(n)).some((p) => Node.isPropertyAssignment(p) && COUNTER.test(p.getText().slice(0, 300)) && Node.isObjectLiteralExpression(p.getParent()) && (p.getParent() as ObjectLiteralExpression).getProperties().every((o) => o === p || !from(o)));
+      const makes = (n: Node) => nodes.some((c) => makesRow(c) && modelOf(c) === modelOf(n));
       return nodes.some((n) => {
         const filter = filterOf(n, service);
         if (filter)
@@ -252,8 +264,8 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
             filter.by.some(from) &&
             !filter.by.some(asker) &&
             !filter.keys.some((k) => ONE_TIME.test(k)) &&
-            !COUNTER.test(statementOf(n).getText().slice(0, 5000)) &&
-            !(filter.keys.some((k) => /^e?mail/i.test(k)) && !filter.keys.some((k) => /id$/i.test(k)) && makes()) // a list of addresses: added, or changed when already there
+            !counts(n) &&
+            !(filter.keys.some((k) => /^e?mail/i.test(k)) && !filter.keys.some((k) => /id$/i.test(k)) && makes(n)) // a list of addresses: added, or changed when already there
           );
         if (!Node.isCallExpression(n)) return false;
         const callee = n.getExpression();
@@ -270,7 +282,7 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
     const entries = fn ? [fn] : start.forEachDescendantAsArray().filter((n) => Node.isArrowFunction(n) || Node.isFunctionExpression(n)); // withSomething(async (req) => …)
     return entries.some((f) => {
       const given = f.getParameters().flatMap((p) => bound(p.getNameNode()));
-      return !(f !== fn && given.some((g) => /^(?:user|session|currentUser|viewer)$/.test(g))) && visit(f, given, 0); // a wrapper that hands over the user has asked
+      return !(f !== fn && given.some((g) => /^(?:user|userId|session|currentUser|viewer)$/.test(g))) && visit(f, given, 0); // a wrapper that hands over the user has asked
     });
   };
 
@@ -278,6 +290,8 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
   const guardOf = (text: string): Seen => {
     try {
       const sf = load(middleware!.path, text);
+      const clerk = sf.getDescendantsOfKind(SyntaxKind.CallExpression).filter((c) => nameOf(c) === "clerkMiddleware");
+      if (clerk.length && clerk.every((c) => !c.getArguments().some((a) => !Node.isObjectLiteralExpression(a)))) return NOTHING; // knows who it is, stops nobody
       const about = [...sf.getImportDeclarations(), ...sf.getExportDeclarations()].some((d) => AUTH_FROM.test(d.getModuleSpecifierValue() ?? ""));
       return ((s) => ({ ...s, signIn: s.signIn || s.unclear || about }))(look(sf));
     } catch {
@@ -317,7 +331,7 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
             `${door.route === undefined ? "A server action is an address of its own: whoever can open a page that uses it can call it with any value they like." : "Anyone who knows the address can call it."} Check who is asking before anything else, with the way of signing in this project already has, and ${door.route === undefined ? "return an error" : "answer 401"} without a user. Then check that the row belongs to that user, or that the user is an admin: being signed in alone is not enough. If this is meant to be open, or something outside the code protects it, leave it and say so.`,
           ),
         );
-      if (seen.ai && !limit && !seen.ownKey)
+      if (seen.ai && !limit && !(seen.ownKey && !seen.siteKey))
         out.push(
           issue(
             "ai-open",
@@ -333,15 +347,23 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
   const out: Issue[] = [];
   let last = performance.now();
   for (const door of doors) {
-    if (all > ALL_WORK) break;
+    if (all > ALL_WORK) {
+      if (strict) throw new TooMuch("too much to look at");
+      break;
+    }
     work = 0;
     try {
       out.push(...check(door));
-    } catch {} // one odd file never hides the others
+    } catch (error) {
+      if (strict && error instanceof TooMuch) throw error; // else one odd file never hides the others
+    }
     if (performance.now() - last > 30) last = (await setImmediate(), performance.now()); // the app stays usable
   }
   return out;
 }
+
+class TooMuch extends Error {}
+const short = (name: string) => (name.length > 100 ? "" : name); // no real name is longer, and some patterns are slow on one that is
 
 const names = new WeakMap<SourceFile, Map<string, [spec: string, name: string]>>(); // the imports of a file by their name there
 function importsOf(sf: SourceFile) {
@@ -385,8 +407,14 @@ const functionOf = (n: Node | undefined) => {
 };
 // A row this request just made is its own, also when it was made from what was sent (a form that saves, then marks it as mailed).
 // And what another service gives back for an id is that service's word, not the visitor's (a Stripe checkout session).
-const makesRow = (n: Node) => Node.isCallExpression(n) && /^(?:insert|create|upsert|save|add|register|submit|retrieve)/i.test(nameOf(n)) && !/^createHash|^create\w*Client/i.test(nameOf(n));
+const makesRow = (n: Node) => Node.isCallExpression(n) && /^(?:insert|create|upsert|save|add|register|submit|retrieve)/i.test(nameOf(n)) && !/^createHash|^create\w*Client|Schema$/i.test(nameOf(n));
 
+// The table or model a call is about, in its own words: `prisma.order`, `db orders`, `supabase.from("orders")`.
+const modelOf = (n: Node) => {
+  if (!Node.isCallExpression(n)) return "";
+  const [callee, first] = [n.getExpression(), n.getArguments()[0]];
+  return [Node.isPropertyAccessExpression(callee) ? callee.getExpression().getText().slice(0, 200) : "", Node.isIdentifier(first) ? first.getText() : "", objectArg(n)?.getProperty("collection")?.getText() ?? ""].join(" ");
+};
 const objectArg = (c: CallExpression) => ((a) => (Node.isObjectLiteralExpression(a) ? a : undefined))(c.getArguments()[0]);
 const database = (c: CallExpression) =>
   /^(?:findMany|findFirst|findUnique|findFirstOrThrow|findUniqueOrThrow|findOne|findAll|findById|findByID|aggregate|groupBy|deleteMany|updateMany|createMany|selectFrom|deleteFrom|insertInto|updateTable)$/.test(nameOf(c)) ||
@@ -425,19 +453,26 @@ function filterOf(n: Node, service: boolean): { by: Node[]; keys: string[] } | u
 }
 const sqlKeys = (sql: string): string[] => (/\bwhere\b[^]*$/i.exec(sql.slice(0, 10_000))?.[0] ?? "").match(/\b\w+(?=\s*=)/g) ?? [];
 const keysIn = (n: Node | undefined): string[] =>
-  !n ? [] : [n, ...n.forEachDescendantAsArray()].flatMap((d) => (Node.isStringLiteral(d) ? [d.getLiteralText()] : Node.isPropertyAssignment(d) || Node.isShorthandPropertyAssignment(d) ? [d.getName()] : Node.isPropertyAccessExpression(d) ? [d.getName()] : []));
+  !n ? [] : [n, ...n.forEachDescendantAsArray()].flatMap((d) => (Node.isStringLiteral(d) ? (Node.isCallExpression(d.getParent()) && (d.getParent() as CallExpression).getArguments()[0] === d ? [d.getLiteralText()] : []) : Node.isPropertyAssignment(d) || Node.isShorthandPropertyAssignment(d) ? [d.getName()] : Node.isPropertyAccessExpression(d) ? [d.getName()] : []));
 
 // Does the middleware guard this path? By the fixed start of each matcher and what it leaves out, less the paths it calls public.
 // shortcut: other ways to let a path through are not read; it then counts for every path it runs on.
 function matcherOf(sf: SourceFile): (path: string) => boolean {
   const list = (sf.getVariableDeclaration("config")?.getDescendantsOfKind(SyntaxKind.StringLiteral) ?? []).map((s) => s.getLiteralText()).filter((t) => t.startsWith("/"));
-  const open = sf
-    .forEachDescendantAsArray()
-    .filter((n) => (Node.isVariableDeclaration(n) || Node.isPropertyAssignment(n)) && /public/i.test(n.getName()))
-    .flatMap((n) => n.getDescendantsOfKind(SyntaxKind.StringLiteral).map((s) => s.getLiteralText()))
-    .map((t) => [/^[^:(*]*/.exec(t)![0], /[:(*]/.test(t)] as const);
+  const listed = (name: RegExp, not: RegExp) =>
+    sf
+      .forEachDescendantAsArray()
+      .filter((n) => (Node.isVariableDeclaration(n) || Node.isPropertyAssignment(n)) && name.test(n.getName()) && !not.test(n.getName()))
+      .flatMap((n) => n.getDescendantsOfKind(SyntaxKind.StringLiteral).map((s) => s.getLiteralText()))
+      .map((t) => [/^[^:(*]*/.exec(t)![0], /[:(*]/.test(t)] as const);
+  const within = (list: ReturnType<typeof listed>, path: string) => list.some(([start, more]) => (more ? start.length > 1 && path.startsWith(start) : path === start));
+  const open = listed(/public/i, /non|not|get|post|read/i);
+  // Only these pages ask for an account, unless it says something about the API elsewhere.
+  const config = sf.getVariableDeclaration("config");
+  const closed = sf.getDescendantsOfKind(SyntaxKind.StringLiteral).some((s) => /^\/?api\b/.test(s.getLiteralText()) && !s.getAncestors().includes(config as Node)) ? [] : listed(/protected/i, /non|not|un/i);
   return (path) =>
-    !open.some(([start, more]) => (more ? start.length > 1 && path.startsWith(start) : path === start)) &&
+    !within(open, path) &&
+    (!closed.length || within(closed, path)) &&
     (!list.length || list.some((m) => {
       const start = /^[^:(*]*/.exec(m)![0];
       const not = /\(\?!([^)]*)/.exec(m)?.[1].split("|") ?? [];
