@@ -1,7 +1,7 @@
 ---
 status: approved
-step: build (part A)
-branch: claude/app-install-usability-7f7b34
+step: test (part B)
+branch: claude/updates-in-app
 ---
 
 # Plan 0087: A first release, and updates in the app
@@ -31,7 +31,7 @@ Someone who does not write code installs Nightdog without a terminal, and stays 
 
 1. **Plugins**: `tauri-plugin-updater` and `tauri-plugin-process` (Rust and JS, MIT or Apache-2.0), with `updater:default` and `process:allow-restart` for the main window only.
 2. **Where it looks**: `latest.json` on the latest GitHub release. The workflow makes it from the version and the signatures. GitHub does not count a *prerelease* as the latest, so releases are normal ones and *pre-alpha* stays in the title and text.
-3. **The update key.** Tauri refuses an update that is not signed with our key; this is separate from Apple and Windows signing. The public half goes in `tauri.conf.json`. `createUpdaterArtifacts` goes in a separate `tauri.release.conf.json` that only the workflow uses: otherwise `pnpm tauri build` would ask every contributor for the key.
+3. **The update key.** Tauri refuses an update that is not signed with our key; this is separate from Apple and Windows signing. The public half goes in `tauri.conf.json`. Changed while building: no `createUpdaterArtifacts` and no `tauri.release.conf.json`. The workflow signs in a job of its own after the build, so the key is never in a step that compiles dependencies, and contributors never need it. `apps/desktop/scripts/update-feed.mjs` makes `latest.json` and refuses a signature that the public key does not accept.
 4. **When it looks**: at start and once a day while the app is open, and on a click. A switch *Check for updates automatically* in About, on by default. It fetches one public file from GitHub and sends nothing about the user or the project. Never in `pnpm tauri dev`.
 5. **States in About**: looking, up to date, available, downloading with a percentage, failed with *Try again*. An automatic check that fails says nothing; a check on a click does.
 6. **Before restarting**: when Nightdog itself is running something (a scan, a clone, a dev server), the button first says what will stop.
@@ -41,7 +41,7 @@ Someone who does not write code installs Nightdog without a terminal, and stays 
 ## Files
 
 - Part A: `apps/desktop/package.json`, `src-tauri/tauri.conf.json`, `src-tauri/entitlements.plist` (new), `apps/desktop/scripts/check-app.mjs` (new), `packages/adapters/src/scripts.ts` with its test, `apps/desktop/sidecar/devserver.ts`, `main.ts`, `packages/mcp/src/index.ts`, `clients.ts`, `packages.ts`, `.github/workflows/release.yml` (new), `docs/install.md` (new), `README.md`
-- Part B: `src-tauri/Cargo.toml`, `src/main.rs`, `src/menu.rs`, `capabilities/default.json`, `tauri.release.conf.json` (new), `windows/hooks.nsh` (new), `apps/desktop/src/updates.ts` (new) with its test, `Settings.tsx`, `appSettings.ts`, `menu.ts`, `App.tsx`, `packages/ui/src/Sidebar.tsx`
+- Part B: `src-tauri/Cargo.toml`, `src/main.rs`, `src/menu.rs`, `capabilities/default.json`, `windows/hooks.nsh` (new), `apps/desktop/scripts/update-feed.mjs` (new) with its test, `.github/workflows/release.yml`, `apps/desktop/src/updates.ts` (new) with its test, `Settings.tsx`, `appSettings.ts`, `menu.ts`, `App.tsx`, `packages/ui/src/Sidebar.tsx`
 
 No change to the data model.
 
@@ -73,6 +73,11 @@ On an Apple Silicon Mac with macOS 26.5:
 - With `signingIdentity: "-"` the signature is valid, but the sidecar crashes at once (exit 133): Tauri turns on the hardened runtime, and Node may then not use JIT. With only `allow-jit` it answers again. Apple's notarisation needs the hardened runtime as well, so this stays right later.
 - With the PATH of an app from Finder plus the two Homebrew folders, `pnpm` from nvm is not found. Asking the login shell finds it, in 0.7 seconds.
 
+On the same Mac, part B, with a throwaway key, a local `latest.json` and two builds under another app id:
+
+- `0.1.0` updated itself to `0.1.1` and restarted. The signature of the app was valid afterwards, and an MCP server that was open during the update kept answering.
+- With one byte of the update changed, it was refused and `0.1.0` stayed.
+
 ## To try first
 
 - The `.dmg` downloaded with a browser on a Mac that never had Nightdog: exactly which warning, and whether *Open Anyway* is enough
@@ -86,8 +91,8 @@ On an Apple Silicon Mac with macOS 26.5:
 - [x] *Start dev server* works in the installed app with `pnpm` from nvm
 - [ ] About, the MCP server and the file name show the same version
 - [ ] `0.1.0` updates itself to `0.1.1` on the three systems, and settings, recent projects and keys are still there
-- [ ] A changed update file is refused
-- [ ] Tests: PATH from the shell (found, no answer, noise in the output), and the update states
+- [x] A changed update file is refused
+- [x] Tests: PATH from the shell (found, no answer, noise in the output), and the update states
 - [x] CI: a release build starts the sidecar from the finished app and gets an answer, so a signing problem cannot ship
 - [ ] Docs updated; guard, typecheck and tests green
 

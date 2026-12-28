@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440" viewBox="0 0 720 440" role="img" aria-labelledby="t" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title id="t">File properties: allow executing the file as a program</title>
+<rect x="1" y="1" width="718" height="438" rx="24" fill="#F4F4F5" stroke="#D4D4D8" stroke-width="2"/>
+<rect x="90" y="30" width="540" height="380" rx="16" fill="#FFFFFF" stroke="#71717A" stroke-width="2"/>
+<path d="M90 82H630" stroke="#D4D4D8" stroke-width="2"/>
+<text x="360" y="65" font-size="24" font-weight="600" text-anchor="middle" fill="#27272A">Properties</text>
+<path d="M592 46L608 62M608 46L592 62" stroke="#71717A" stroke-width="3" stroke-linecap="round"/>
+<rect x="122" y="108" width="72" height="72" rx="16.56" fill="#3F3F46"/><path transform="translate(131 115.632) scale(0.5285)" fill="#FAFAFA" fill-rule="evenodd" d="M30.79 18.99Q31 15 33.78 17.87L43.72 28.13Q46.5 31 50.29 32.26L51.75 32.75Q57 34.5 60.75 38.95L61.92 40.34Q64.5 43.4 68.21 44.89L76.36 48.14Q81 50 83.50 52L83.50 52Q86 54 85.30 57.70L85.30 57.70Q84.6 61.4 80.80 63.40L80.80 63.40Q77 65.4 71.50 66.70L71.50 66.70Q66 68 63.70 72L63.70 72Q61.4 76 60.93 83.99L60.52 91Q60.4 93 58.40 93L17 93Q15 93 16.14 91.36L23.63 80.57Q25 78.6 22.60 78.54L18.80 78.44Q17.4 78.4 18.21 77.26L26.21 65.96Q27.6 64 25.23 63.61L22.98 63.23Q21.6 63 22.27 61.77L25.40 56Q29.2 49 29.62 41.01ZM35.47 26.15Q35.2 25.4 35.69 26.03L42.42 34.73Q43.4 36 42.90 37.52L40.31 45.45Q40 46.4 39.94 45.40L39.65 40.99Q39.4 37 38.04 33.24ZM57.3 46.8a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0-4.6 0Z"/>
+<text x="214" y="140" font-size="26" font-weight="650" text-anchor="start" fill="#27272A">Nightdog.AppImage</text>
+<rect x="214" y="160" width="220" height="10" rx="5" fill="#D4D4D8"/>
+<rect x="122" y="216" width="110" height="10" rx="5" fill="#D4D4D8"/>
+<rect x="300" y="216" width="200" height="10" rx="5" fill="#D4D4D8"/>
+<rect x="122" y="250" width="90" height="10" rx="5" fill="#D4D4D8"/>
+<rect x="300" y="250" width="250" height="10" rx="5" fill="#D4D4D8"/>
+<path d="M122 286H598" stroke="#D4D4D8" stroke-width="2"/>
+<rect x="136" y="326" width="34" height="34" rx="7" fill="#27272A"/><path d="M144 343l7 8 12-15" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="188" y="352" font-size="24" font-weight="600" text-anchor="start" fill="#27272A">Allow executing file as program</text>
+<rect x="118" y="304" width="484" height="78" rx="18" fill="none" stroke="#1D5FD1" stroke-width="5"/>
+<path transform="translate(164 354) scale(1.5)" d="M0 0V24L6.2 18.4L10.2 27.6L14.6 25.7L10.6 16.7H19Z" fill="#1D5FD1" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+</svg>

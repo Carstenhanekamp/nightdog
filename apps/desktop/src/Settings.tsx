@@ -348,7 +348,7 @@ function Updates({ settings, update }: SectionProps) {
         )}
       </Row>
       {next && (
-        <Row label={`Version ${next} is available`} detail={now.state === "installing" ? (now.percent === undefined ? "Downloading…" : now.percent < 100 ? `Downloading, ${now.percent}%` : "Installing…") : "Nightdog restarts, and a dev server it started stops"}>
+        <Row label={`Version ${next} is available`} detail={now.state === "installing" ? (now.percent === undefined ? "Downloading…" : now.percent < 100 ? `Downloading, ${now.percent}%` : "Installing…") : "Restarts Nightdog and stops its dev server"}>
           <Button variant="ghost" onPress={() => void openUrl(`${REPO}/releases/tag/v${next}`).catch((e) => setProblem(message(e)))}>
             What's new
           </Button>
