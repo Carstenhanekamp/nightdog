@@ -550,9 +550,11 @@ export function App() {
             load={git}
             onRetry={() => fetchGit(true)}
             onFetch={async () => {
-              const failed = await call("git.fetch").then(() => undefined, (e: Error) => e); // offline: show what is known locally, then say so
+              let failed: Error | undefined;
+              const kept = await call<string | null>("git.fetch").catch((e: Error) => void (failed = e)); // offline: show what is known locally, then say so
               await Promise.all([fetchGit(true), fetchIssues()]);
               if (failed) throw failed;
+              return kept ?? undefined;
             }}
           />
         ) : project && page === "issues" ? (

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { cloneRepo } from "./clone.ts";
-import { cloneError, fetchedAt, fetchRemote, readBranchDiff, readGit, repoName, repoUrl, updateFolder } from "./git.ts";
+import { cloneError, fetchedAt, fetchRemote, getLatest, readBranchDiff, readGit, repoName, repoUrl, updateFolder } from "./git.ts";
 
 describe("repoUrl and repoName", () => {
   it("accepts https, ssh and scp-style URLs, and turns host/owner/repo into https", () => {
@@ -152,6 +152,37 @@ describe("updateFolder and readBranchDiff", () => {
     const own = head();
     await expect(updateFolder(mine, "main")).rejects.toThrow(/1 commit of its own/);
     expect(head()).toBe(own);
+  });
+
+  it("gets the latest into the folder, and only fetches when that cannot be done safely (decision 0130)", async () => {
+    const copy = join(dir, "copy");
+    git(dir, "clone", "-q", work, copy);
+    const at = (ref: string) => git(copy, "rev-parse", ref);
+    expect(await getLatest(copy, "main")).toEqual({ came: 0 });
+
+    commit(work, "e.txt");
+    expect(await getLatest(copy, "main")).toEqual({ came: 1 });
+    expect(at("HEAD")).toBe(git(work, "rev-parse", "main"));
+
+    // On a branch of its own: the folder stays where it is, and nothing is reported.
+    git(copy, "switch", "-qc", "busy");
+    const before = at("HEAD");
+    commit(work, "f.txt");
+    expect(await getLatest(copy, "main")).toEqual({ came: 0 });
+    expect(at("HEAD")).toBe(before);
+    expect(at("origin/main")).toBe(git(work, "rev-parse", "main"));
+    git(copy, "switch", "-q", "main");
+
+    // A file of the user in the way: fetched, not updated, and it says which file.
+    writeFileSync(join(copy, "f.txt"), "my own file");
+    const kept = await getLatest(copy, "main");
+    expect(kept).toMatchObject({ came: 0, kept: expect.stringMatching(/in the way: f\.txt/) });
+    expect(readFileSync(join(copy, "f.txt"), "utf8")).toBe("my own file");
+    rmSync(join(copy, "f.txt"));
+
+    // The remote is gone: that is an error, as before.
+    git(copy, "remote", "set-url", "origin", join(dir, "nowhere"));
+    await expect(getLatest(copy, "main")).rejects.toThrow();
   });
 
   it("shows only the work of the branch, also when main went on", async () => {

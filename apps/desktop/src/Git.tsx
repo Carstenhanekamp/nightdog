@@ -65,10 +65,11 @@ const origin = (b: GitBranch) => (b.remote === "only" ? "only on GitHub" : b.rem
 export const merged = (b: GitBranch, git: GitOverview) => (b.name === git.defaultBranch ? "" : b.merged ? `#${b.merged.number} merged` : b.ahead > 0 ? "" : b.behind > 0 ? "merged" : `same as ${git.defaultBranch}`);
 
 // Git board: environments, the branch graph per day, the selected commit and the branches table.
-export function GitPage({ project, load, onRetry, onFetch }: { project: Project; load: GitLoad; onRetry: () => void; onFetch: () => Promise<void> }) {
+export function GitPage({ project, load, onRetry, onFetch }: { project: Project; load: GitLoad; onRetry: () => void; onFetch: () => Promise<string | undefined> }) {
   const [own, setFetching] = useState(false);
   const fetching = useBusy("git.fetch", (error) => !own && setStale(error ? { error } : undefined)) || own; // also from before the user came to this page; App reads the result
   const [stale, setStale] = useState<{ error: string; at?: number }>(); // Ophalen failed; the local state stays, with the last fetch's time
+  const [kept, setKept] = useState<string>(); // fetched, but the folder could not follow, and why
   const [creating, setCreating] = useState(false);
   const tasks = useTasks(project);
   // The graph's period; App keeps the 14-day overview the other screens use, a longer one is read here.
@@ -99,14 +100,15 @@ export function GitPage({ project, load, onRetry, onFetch }: { project: Project;
             isDisabled={fetching}
             onPress={async () => {
               setFetching(true);
+              setKept(undefined);
               await onFetch().then(
-                () => setStale(undefined),
+                (why) => (setStale(undefined), setKept(why)),
                 async (e: Error) => setStale({ error: e.message, at: (await call<number | null>("git.fetchedAt").catch(() => null)) ?? undefined }),
               );
               setFetching(false);
             }}
           >
-            {fetching ? "Fetching…" : stale ? "Try again" : "Fetch"}
+            {fetching ? "Getting latest…" : stale ? "Try again" : "Get latest"}
           </Button>
         )}
         {git && (
@@ -132,8 +134,9 @@ export function GitPage({ project, load, onRetry, onFetch }: { project: Project;
         </Panel>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-          {stale && !isOffline(stale.error) && <ErrorLine>Fetch failed: {stale.error}</ErrorLine>}
-          <Places git={git} again={load} onChange={onRetry} />
+          {stale && !isOffline(stale.error) && <ErrorLine>Could not get the latest: {stale.error}</ErrorLine>}
+          {kept && <ErrorLine>{kept}</ErrorLine>}
+          <Places git={git} again={load} onChange={() => (setKept(undefined), onRetry())} />
           <Environments git={git} />
           <Graph store={`nightdog:git-hidden:${project.path}`} git={longer?.git ?? git} period={longer?.git ? period : "14"} onPeriod={setPeriod} picked={period} busy={!!longer?.busy} failed={longer?.error} project={project.name} tasks={tasks} />
           <Branches git={git} />
