@@ -30,7 +30,11 @@ What keeps it easy:
 2. **Install `gh` when it is missing**, in the same click, the way the scanners are installed (decision 0034): from GitHub's own release, a fixed version, checked against a SHA-256 in the code, into Nightdog's tools folder. The archive holds `gh` in a subfolder, which `installScanner` does not handle yet. `findBin("gh")` also looks in the tools folder.
 3. **The list**. `gh api user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100`. The first page shows at once, further pages follow, 1,000 at most. Archived repositories are left out. *On this computer* compares the `origin` of the recent projects and of the folders directly in the projects folder, with `remoteName`.
 4. **Clone** (`cloneRepo`). For a repository from the list, `git clone --config` puts `gh` in as the credential helper for `https://github.com`, in that clone only. So a private repository clones, *Update folder* and a push from an agent work later, and the user's own Git settings stay as they are. `--progress` gives the percentage; *Cancel* stops Git and removes the half-made folder, but only a folder this clone made itself.
-5. **Screen** (`Onboarding.tsx`): the source switch, the states of the board, and the projects folder. *URL* keeps today's clone for GitLab and others, now with the projects folder filled in.
+5. **Screen** (`Onboarding.tsx`): the source switch, the states of the board, and the projects folder. *URL* keeps today's clone, now with the projects folder filled in, progress and *Cancel*.
+   **A private repository by URL.** A host answers the same for a private repository and a wrong address, so the screen names both. Today all three cases below give one line, "No access to this repository".
+   - `github.com`, not signed in: *Continue with GitHub*; after signing in the clone starts by itself. Access the computer already has (an SSH key, another credential helper) is tried first, so it keeps working without `gh`.
+   - `github.com`, signed in, still no: the account name, and that the owner can add it.
+   - Another host: Nightdog has no sign-in for it and never asks for a password (decision 0062). It shows one command to run in a terminal, `git ls-remote <url>`, where Git itself asks and, with a credential helper, remembers. Then *Try again*.
 6. **Elsewhere**: where the app now says `gh auth login` (`Fix.tsx`, the MCP page), a button that opens this sign-in. Separate pull request.
 
 ## Files
@@ -48,18 +52,20 @@ No new tool. Signing in and choosing what comes on the computer are the user's c
 
 ## Board
 
-Design canvas "Nightdog: project kiezen van GitHub": the clickable flow, boards 1 to 5, the five states when something is wrong, dark, and *URL*. It replaces board Onboarding 2.
+Design canvas "Nightdog: project kiezen van GitHub": the clickable flow, boards 1 to 5, the five states when something is wrong, dark, and *URL* with its three private cases. It replaces board Onboarding 2.
 
 ## To try first
 
 - The sign-in without a terminal, for real, on macOS and Windows. Only read in the source of `gh` 2.89.0 so far: from the development container GitHub refused the request (HTTP 415).
 - The credential helper with a path that has a space (`C:\Program Files\GitHub CLI`).
+- That a sign-in for GitLab in the terminal is remembered, so *Try again* works: macOS and Git for Windows usually come with a credential helper, Linux often does not.
 
 ## Done when
 
 - [ ] On a computer without `gh` and without a Git sign-in: from first start to an indexed private repository without a terminal
 - [ ] Tests with recorded answers: code and address read, another address refused, code expired, cancelled, no connection, list with two pages, empty list, already on this computer
 - [ ] Tests for the clone: helper only in that clone, progress, cancel leaves an existing folder alone
+- [ ] Tests for a private repository by URL: not signed in, no access with this account, another host, and an SSH key that still works without `gh`
 - [ ] Matches the board in light and dark, works with the keyboard, on the three systems
 - [ ] Docs updated; guard, typecheck and tests green
 
