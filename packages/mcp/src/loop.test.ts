@@ -124,6 +124,28 @@ it("looks for the problem again the way it was found", async () => {
   expect((await detectProblems(root, ["scanner:osv:a"], "0".repeat(40), async () => [], () => "/bin/x"))[0].state).toBe("later"); // the start is not known
 });
 
+it("calls a table closed only when the migrations say so", async () => {
+  const { root, git } = repo();
+  const dir = join(root, "supabase", "migrations");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "20260101000000_a.sql"), "create table orders (id int, user_id uuid);");
+  git("add", ".");
+  git("commit", "-q", "-m", "table");
+  const from = git("rev-parse", "HEAD");
+  const after = async (sql: string) => {
+    git("checkout", "-q", "--force", "main");
+    git("reset", "-q", "--hard", from);
+    writeFileSync(join(dir, "20260102000000_b.sql"), sql);
+    git("add", ".");
+    git("commit", "-q", "-m", "fix");
+    return (await detectProblems(root, ["access:rls-off:supabase/migrations/20260101000000_a.sql#orders"], from))[0].state;
+  };
+  expect(await after("alter table orders enable row level security;")).toBe("gone");
+  expect(await after("alter table orders enable row level security; create policy p on orders using (true);")).toBe("open");
+  expect(await after("do $$ begin raise notice 'check policy of orders'; end $$;")).toBe("later"); // not known
+  expect(await after("drop table orders;")).toBe("gone");
+});
+
 it("reads the project itself again too: gone only when it was in the pushed code", async () => {
   const { root, git } = repo();
   const file = join(root, ".nightdog", "memory", "0001-cache.md");

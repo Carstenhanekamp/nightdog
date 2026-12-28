@@ -142,8 +142,9 @@ function grantOf(flat: string) {
   const start = /^(grant|revoke)\s+(grant\s+option\s+for\s+)?/i.exec(flat);
   if (!start) return undefined;
   const rest = flat.slice(start[0].length);
-  const on = /\son\s+(?:table\s+)?/i.exec(rest);
-  const to = on && /\s(?:to|from)\s/i.exec(rest.slice(on.index + on[0].length));
+  const words = rest.replace(/"[^"]*"/g, (name) => "_".repeat(name.length)); // a name may hold "on" or "to"
+  const on = /\son\s+(?:table\s+)?/i.exec(words);
+  const to = on && /\s(?:to|from)\s/i.exec(words.slice(on.index + on[0].length));
   if (!to) return undefined;
   const tables = rest.slice(on.index + on[0].length).slice(0, to.index);
   return { verb: start[1], option: !!start[2], what: rest.slice(0, on.index), tables, to: rest.slice(on.index + on[0].length + to.index + to[0].length) };
@@ -166,10 +167,10 @@ export function parseSupabase(files: { path: string; text: string }[]): DataTabl
   let tables = new Map<string, SqlTable>();
   let enums = new Map<string, string[]>();
   const indexes = new Map<string, string[]>();
-  const blocks: { text: string; made?: Set<SqlTable> }[] = []; // `do` blocks and event triggers that set access; a `do` block only sees what was made before it
+  const blocks: { text: string; made: Set<SqlTable>; later: boolean }[] = []; // what sets access while it runs: a `do` block for the tables made before it, an event trigger for those that come later
   const ordered = [...files].sort((a, b) => (a.path < b.path ? -1 : 1)); // the Supabase CLI runs them in the order of their version, the number in front
-  let closed = (ordered.map((f) => dayOf(f.path)).find(Boolean) ?? "") >= CLOSED_NEW;
-  let defaults = grants(closed ? [] : COMMANDS); // what a new table gives the API
+  let defaults = grants((dayOf(ordered[0]?.path ?? "") ?? "") >= CLOSED_NEW ? [] : COMMANDS); // what a new table gives the API
+  let closed = false;
 
   const setType = (c: Column, text: string, groups: string[]) => {
     const full = oneLine(text.split(TYPE_END)[0].replace(/\((\d+)\)/g, (_, i) => `(${groups[Number(i)]})`));
@@ -251,7 +252,7 @@ export function parseSupabase(files: { path: string; text: string }[]): DataTabl
     if (!old && verb.toLowerCase() === "alter") return;
     const to = rest.match(sql`^ rename to (${ID})`);
     if (to && old) return void (t.policies = rename(t.policies, name, nameOf(to[1]))).set(nameOf(to[1]), { ...old, name: nameOf(to[1]), file });
-    const condition = (at: RegExp) => ((g) => g && oneLine(groups[Number(g[1])]))(rest.match(at)) || undefined;
+    const condition = (at: RegExp) => oneLine(groups[Number(rest.match(at)?.[1])] ?? "") || undefined;
     const roles = rest.match(sql`\bto (${ID}(?:\s*,\s*${ID})*)`);
     const using = condition(sql`\busing\s*\((\d+)\)`) ?? old?.using;
     const check = condition(sql`\bwith check\s*\((\d+)\)`) ?? old?.check;
@@ -318,14 +319,14 @@ export function parseSupabase(files: { path: string; text: string }[]): DataTabl
           const at = strings[1] === undefined ? values.length : values.indexOf(strings[1]) + (/'\s*before\s/i.test(m[2]) ? 0 : 1);
           enums.set(name, values.toSpliced(at, 0, strings[0]));
         }
-      } else if (/^do\b|\breturns\s+event_trigger\b/i.test(statement) && /\bpolicy\b|row\s+level\s+security/i.test(statement)) blocks.push({ text: statement, ...(/^do\b/i.test(statement) ? { made: new Set(tables.values()) } : {}) });
+      } else if (/^do\b|\breturns\s+event_trigger\b/i.test(statement) && /\bpolicy\b|row\s+level\s+security/i.test(statement)) blocks.push({ text: statement, made: new Set(tables.values()), later: !/^do\b/i.test(statement) });
     }
   }
 
   return [...tables].map(([name, t]) => {
     // A block that names this table, or builds its names while it runs, may have set what looks missing here.
     const unsure = blocks.some(
-      ({ text: b, made }) => (!made || made.has(t)) && (!t.rls || (!t.policies.size && /\bpolicy\b/i.test(b))) && (/%[Is]|\|\|/.test(b) || b.split(/[^\p{L}\w$]+/u).includes(name.split(".").pop()!)),
+      ({ text: b, made, later }) => made.has(t) !== later && (!t.rls || (!t.policies.size && /\bpolicy\b/i.test(b))) && (/%[Is]|\|\|/.test(b) || b.split(/[^\p{L}\w$]+/u).includes(name.split(".").pop()!)),
     );
     return {
       name,

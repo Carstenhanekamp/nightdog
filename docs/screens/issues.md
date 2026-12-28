@@ -60,11 +60,11 @@ Nightdog adds up the migrations in `supabase/migrations` (as the Database screen
 |---|---|
 | Row level security is off, and visitors may insert, update or delete | error |
 | The same, but only signed-in users may | warning |
-| A policy for update, delete or all is always `true` and holds for `public` or `anon` | error |
+| A policy for update, delete or all has `using (true)` and holds for `public` or `anon`. Not for update when its `with check` asks who it is | error |
 | The same for `authenticated`. Can be right when only people you trust get an account | warning |
 | Only insert is open to visitors. Sometimes meant (a form). Its own key, so ignoring it never hides a later open update or delete | warning |
 
-Who may reach a table comes from `grant`, `revoke` and `alter default privileges`. Without those, a table from a migration dated before 30 October 2026 counts as open to the API and a later one as closed: on that day Supabase stopped opening new tables by itself (for new projects on 30 May 2026, so a project whose first migration is later starts closed). A migration without a date in its name counts as old. Changing or deleting a row through the API also needs a policy that lets someone read it, so without one there is no issue. Reading alone is no issue either, because that is how public content works. Nothing is said about what a restrictive policy narrows, a table whose access is set in a `do` block, views, storage, and what was changed in Supabase itself.
+Who may reach a table comes from `grant`, `revoke` and `alter default privileges`. Without those, a table from a migration dated before 30 October 2026 counts as open to the API and a later one as closed: on that day Supabase stopped opening new tables by itself (for new projects on 30 May 2026, so a project whose first migration is later starts closed). A migration without a date in its name counts as old. Changing or deleting a row through the API also needs a policy that lets someone read it, such as `true` or `status = 'published'`, so without one there is no issue. Reading alone is no issue either, because that is how public content works. Nothing is said about what a restrictive policy narrows, a table whose access is set in a `do` block, views, storage, and what was changed in Supabase itself. Not read either: `revoke usage on schema`, which closes every table at once.
 
 ## Routes, server actions and keys
 
@@ -72,14 +72,14 @@ Nightdog reads every API route of the app router (`route.ts`) and every exported
 
 | Rule | Severity |
 |---|---|
-| An environment variable that starts with `NEXT_PUBLIC_` or `VITE_` and whose name ends like a secret (`SECRET`, `SERVICE_ROLE_KEY`, `PRIVATE_KEY`, `PASSWORD`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`). The build writes its value into the code of the browser. Only the name is read, never `.env`. A `TOKEN` or `API_KEY` alone is no issue: keys for maps and statistics are meant to be public | error |
+| An environment variable that starts with `NEXT_PUBLIC_` or `VITE_` and whose name ends like a secret (`SECRET`, `SERVICE_ROLE_KEY`, `PRIVATE_KEY`, `PASSWORD`, or the key of a service such as `OPENAI_API_KEY`). The build writes its value into the code of the browser wherever a page uses it. Only the name is read, never `.env`. A `TOKEN` or `API_KEY` alone is no issue: keys for maps and statistics are meant to be public | error |
 | No sign-in check on a route or action that changes or deletes a row the request chooses, or that stands under an `admin` folder and reads the database | warning |
 | No sign-in check and no limit on a route or action that calls an AI provider | warning |
 | No limit on a route or action that compares a password itself (`bcrypt`, `argon2`) | warning |
 
-What counts as a check: asking for a user, session, token or role, a function that does so, a signature or secret from the request headers, a comparison with a secret of the server, a cookie read by name, or an answer 401 or 403. For routes, a check in `middleware.ts` or `proxy.ts` counts for the paths its `matcher` runs on; not for a server action, which anyone can call directly. What counts as a limit: a rate limiter, Turnstile or a captcha.
+What counts as a check: asking for a user, session, token or role, a function that does so, a signature or secret from the request headers, a comparison with a secret of the server, a cookie read by name, or an answer 401 or 403. For routes, a check in `middleware.ts` or `proxy.ts` counts for the paths its `matcher` runs on, less those in a list it calls public; not for a server action, which can be called from every page that uses it. A function of the project that Nightdog cannot find, or one from a package for signing in, counts as a check too. What counts as a limit: a rate limiter, Turnstile or a captcha.
 
-No issue: a form that only adds a row, a counter, a link with a one-time token, a change through the visitor's own Supabase session (there the policies decide, see [Supabase](#supabase)), and signing in through Supabase, Clerk or Payload. Not seen: a check or limit at the host or inside a package, API routes under `pages/`, a server action inside a component, and methods of a class. Whether a row belongs to the person who asks is not something a rule can tell. The security review by your agent asks that question for every route and action that takes an id.
+No issue: a form that only adds a row, a list of e-mail addresses, a counter, a link with a one-time token, a visitor's own AI key, a change through the visitor's own Supabase session (there the policies decide, see [Supabase](#supabase)), and signing in through Supabase, Clerk or Payload. Not seen: a check or limit at the host or inside a package, API routes under `pages/`, a server action inside a component, methods of a class, a change written as `upsert`, and costs at services that are not AI. In a very large function Nightdog stops looking and says nothing. Whether a row belongs to the person who asks is not something a rule can tell. The security review by your agent asks that question for every route and action that takes an id.
 
 ## Documentation
 

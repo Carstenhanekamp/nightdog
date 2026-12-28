@@ -41,13 +41,14 @@ export function parseFile(path: string, text: string): IndexedFile {
 
 // `process.env.NEXT_PUBLIC_…` and `import.meta.env.VITE_…`: the build writes their value into the code of the browser.
 // Only a name that ends like a secret. TOKEN and API_KEY alone are not: keys of maps and statistics are meant to be public.
-const PUBLIC_SECRET = /^(?:NEXT_PUBLIC|VITE)_(?:\w+_)?(?:SECRET(?:_?KEY)?|SERVICE_ROLE(?:_?KEY)?|PRIVATE_?KEY|PASSWORD|(?:OPENAI|ANTHROPIC)(?:_API)?(?:_?(?:KEY|TOKEN))?)(?:_(?:LIVE|TEST|PROD|PRODUCTION|DEV))?$/;
+const PUBLIC_SECRET = /^(?:NEXT_PUBLIC|VITE)_(?:\w+_)?(?:SECRET(?:_?KEY)?|SERVICE_ROLE(?:_?KEY)?|PRIVATE_?KEY(?:_\w+)?|PASSWORD|SUPABASE_SERVICE_KEY|(?:OPENAI|ANTHROPIC|CLAUDE|GEMINI|GROQ|MISTRAL|DEEPSEEK|OPENROUTER|REPLICATE|RESEND|SENDGRID)(?:_API)?_?(?:KEY|TOKEN))(?:_(?:LIVE|TEST|PROD|PRODUCTION|DEV))?$/;
+const SWITCH = /_(?:ENABLED?|USE|SHOW|HIDE|HAS|REQUIRED?|FORGOT|RESET|CHANGE|DEMO)(?:_|$)/; // a setting about a secret, or one everyone may know
 function secretsOf(sf: SourceFile): [string, number][] {
   if (!/(?:NEXT_PUBLIC|VITE)_/.test(sf.getFullText())) return [];
   const out = new Map<string, number>();
   sf.forEachDescendant((n) => {
     const name = Node.isPropertyAccessExpression(n) ? n.getName() : Node.isElementAccessExpression(n) ? literal(n.getArgumentExpression()) : undefined;
-    if (name && PUBLIC_SECRET.test(name) && !out.has(name) && /^(?:process|import\.meta)\.env$/.test((n as PropertyAccessExpression).getExpression().getText())) out.set(name, n.getStartLineNumber());
+    if (name && PUBLIC_SECRET.test(name) && !SWITCH.test(name) && !out.has(name) && (n as PropertyAccessExpression).getExpression().getText() === (name.startsWith("VITE_") ? "import.meta.env" : "process.env")) out.set(name, n.getStartLineNumber());
   });
   return [...out];
 }

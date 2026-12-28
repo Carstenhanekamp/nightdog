@@ -122,7 +122,7 @@ const ACCESS: Record<string, Explained> = {
     learn: "Adding rows without an account is only allowed for public forms.",
   },
   "public-secret": {
-    what: "The name of this secret starts with a word that puts it in the code of your site, where every visitor can read it.",
+    what: "The name of this secret starts with a word that puts it in the code of your site as soon as a page uses it. Then every visitor can read it.",
     mark: "every visitor can read it",
     check: "Reads the names in the code again. The problem is gone when the secret has a name for the server only.",
     risk: "Whoever finds it can use it as if they were you.",

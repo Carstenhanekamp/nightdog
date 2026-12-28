@@ -1,10 +1,12 @@
 import type { Issue } from "@nightdog/protocol";
-import { Node, Project, SyntaxKind, type CallExpression, type SourceFile } from "ts-morph";
+import { setImmediate } from "node:timers/promises";
+import { Node, Project, SyntaxKind, type BinaryExpression, type CallExpression, type PropertyAccessExpression, type SourceFile } from "ts-morph";
 
 // Doors in the site's own code (plan 0084, steps 3 and 4): API routes and server actions without a sign-in check or a limit.
 // Syntax only, like parse.ts. When it is not clear, nothing is said: a false alarm costs more than a missed one.
-const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true, jsx: 4 /* preserve */ } });
 const HOPS = 2; // imports followed from a handler
+// Work in parts of the code looked at, so that a strange project never keeps the app busy: past it, nothing is said about that door, or the rest.
+const [DOOR_WORK, ALL_WORK, FILE_SIZE] = [150_000, 15_000_000, 500_000];
 
 export interface Door {
   file: string;
@@ -13,33 +15,48 @@ export interface Door {
 }
 export type OpenImport = (from: string, spec: string) => { path: string; text: string } | undefined;
 
-const NOUN = "User|Session|Auth|Authenticated|Authorized|Authed|Authentication|Authorization|Admin|Login|LoggedIn|SignedIn|Permissions?|Role|Token|Jwt|JWT|Viewer|Identity|Signature|Webhook|Secret|ApiKey|Claims|Principal|Actor";
-const SIGN_IN = new RegExp(`^(?:auth|protect|constructEvent(?:Async)?|timingSafeEqual|validateRequest|unauthorized|forbidden|(?:require|ensure|assert|check|verify|validate|get|with|is|has|can|current|load|fetch|authenticate|authorize)\\w*(?:${NOUN})(?:Id|Server|Safe|Cached|OrThrow|OrRedirect|OrFail|From\\w+)?|(?:require|ensure|assert|check|verify|is|has|authenticate|authorize)\\w*(?:Owner|Member|Access|Account)|authenticate|authorize|authorized)$`);
-const WRAPPED = /^(?:with|auth|authed|authenticated|authorized|protected|secured?|admin|private|user)\w*(?:Action|ActionClient|Client|Procedure|Handler|Route|Auth)$/;
-const HEADER = /^(?:authorization|svix-\w+|[\w-]*(?:signature|secret|token|api-?key|auth)[\w-]*)$/i;
+const NOUN = "User|Session|Auth|Authenticated|Authorized|Authed|Authentication|Authorization|Admin|Login|LoggedIn|SignedIn|Permissions?|Role|Token|Jwt|JWT|Viewer|Identity|Signature|Webhook|Secret|ApiKey|Claims|Principal|Actor|SessionCookie";
+const SIGN_IN = new RegExp(`^(?:auth|protect|constructEvent(?:Async)?|timingSafeEqual|createHmac|Webhooks|jwtVerify|jwtDecrypt|\\w*auth\\w*Middleware|unauthorized|forbidden|(?:require|ensure|assert|check|verify|validate|get|with|is|has|can|current|load|fetch|authenticate|authorize)\\w*(?:${NOUN})(?:Id|Server|Safe|Cached|OrThrow|OrRedirect|OrFail|AppRouter|From\\w+)?|(?:require|ensure|assert|check|verify|is|has|authenticate|authorize)\\w*(?:Owner|Member|Access|Account)|authenticate|authorize|authorized)$`);
+const WRAPPED = /^(?:with|auth|authed|authenticated|authorized|protected|secured?|admin|private|user)\w*(?:Action|ActionClient|Procedure|Handler|Route|Auth)$/;
+const AUTH_FROM = /auth|clerk|kinde|session|workos|supertokens|descope|logto|stytch/i; // a package or file that is about signing in
+const IN_PROJECT = /^(?:\.|@\/|~|#)/; // an import from the project itself
+const SENT = /^(?:authorization|svix-\w+|[\w-]+-(?:signature|hmac)[\w-]*)$/i; // headers of one kind of request only
+const HEADER = /^(?:authorization|cookie|svix-\w+|[\w-]*(?:signature|secret|token|api-?key|auth)[\w-]*)$/i;
 const REFUSED = /\bunauthori[sz]ed\b|\bunauthenticated\b|\bforbidden\b|\bnot (?:authenticated|authori[sz]ed|allowed|(?:signed|logged) in)\b|\b(?:sign|log) in first\b/i;
 const LIMIT = /rate[-_]?limit|limiter|throttle|turnstile|captcha|arcjet|botid|checkbot|quota|credits/i;
 const AI_CALL = /^(?:generateText|streamText|generateObject|streamObject|experimental_generateImage|generateImage|generateSpeech|generateContent(?:Stream)?)$/;
-const AI_CHAIN = /\.(?:chat\.completions|responses|images|audio\.\w+)\.(?:create|generate|edit|stream|parse)$|\breplicate\.(?:run|stream)$/;
+const AI_CHAIN = /^(?!(?:prisma|db|tx|payload|supabase)\b).*\.(?:chat\.completions|responses|images|audio\.\w+)\.(?:create|generate|edit|stream|parse)$|\breplicate\.(?:run|stream)$/;
 const AI_HOST = /^https:\/\/(?:api\.(?:openai|anthropic|groq|mistral|replicate|x|together|perplexity|deepseek|elevenlabs|cohere)\.(?:com|ai|io|xyz)|generativelanguage\.googleapis\.com|openrouter\.ai|(?:queue\.)?fal\.run)\//;
 const ONE_TIME = /token|secret|hash|otp|nonce|signature|verif|confirm|invit|unsubscri|^(?:\w+_)?code$/i; // who knows it may do it: a link in a mail
 const SIGN_IN_PAGE = /^(?:login|log-in|logout|log-out|signin|sign-in|signout|sign-out|signup|sign-up|register|auth|callback)$/i;
+const TASTE = /theme|locale|lang|cart|sidebar|consent|currency|timezone/i; // a cookie that says nothing about who it is
+const COUNTER = /\bincrement(?::|\()\s*\d|\bdecrement\b|\$inc["']?:\s*\{\s*[\w"'.$]+\s*:\s*-?\d|[\w)}\]"]\s?\+\s?1\b/;
+const LOOKUP = /^(?:find\w*|select|query|execute|where|eq|match|getDocs?)$/;
 const SERVICE = /service_?role|supabase_?secret|admin/i;
 
 interface Seen {
   signIn: boolean; // asks who it is
+  unclear: boolean; // calls something of the project, or about signing in, that cannot be read
   refuses: boolean; // turns someone away
   limit: boolean;
   ai: boolean;
+  ownKey: boolean; // of the visitor, for the AI
   password: boolean;
   reads: boolean; // of a database, past its own rules
   service: boolean; // a Supabase client that skips the policies
   policies: boolean; // a Supabase query: without such a client its policies decide
 }
-const NOTHING: Seen = { signIn: false, refuses: false, limit: false, ai: false, password: false, reads: false, service: false, policies: false };
+const NOTHING: Seen = { signIn: false, unclear: false, refuses: false, limit: false, ai: false, ownKey: false, password: false, reads: false, service: false, policies: false };
 
-export function routeIssues(doors: Door[], open: OpenImport, middleware?: { path: string; text: string }): Issue[] {
-  const files = new Map<string, SourceFile | undefined>();
+export async function routeIssues(doors: Door[], open: OpenImport, middleware?: { path: string; text: string }): Promise<Issue[]> {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true, jsx: 4 /* preserve */ } });
+  let [work, all] = [0, 0];
+  const spend = (n = 1) => {
+    work += n;
+    all += n;
+    if (work > DOOR_WORK) throw new Error("too much to look at");
+  };
+  const files = new Map<string, SourceFile>();
   const load = (path: string, text: string) => {
     if (!files.has(path)) files.set(path, project.createSourceFile(`/${path}`, text, { overwrite: true }));
     return files.get(path)!;
@@ -50,7 +67,7 @@ export function routeIssues(doors: Door[], open: OpenImport, middleware?: { path
     const key = `${from}\n${spec}`;
     if (!opened.has(key)) {
       const hit = open(from, spec);
-      if (hit) load(hit.path, hit.text);
+      if (hit && hit.text.length <= FILE_SIZE) load(hit.path, hit.text);
       opened.set(key, hit?.path);
     }
     const path = opened.get(key);
@@ -85,6 +102,23 @@ export function routeIssues(doors: Door[], open: OpenImport, middleware?: { path
     const node = other && exported(other, from[1]);
     return node && { node, hop: 1 };
   };
+  // The same for `orders.remove`: from a whole imported file, or from an object with functions.
+  const member = (e: PropertyAccessExpression): ReturnType<typeof target> => {
+    const owner = e.getExpression();
+    if (!Node.isIdentifier(owner)) return undefined;
+    const from = importsOf(e.getSourceFile()).get(owner.getText());
+    if (from?.[1] === "*") {
+      const other = importOf(e.getSourceFile(), from[0]);
+      const node = other && exported(other, e.getName());
+      return node && { node, hop: 1 };
+    }
+    const to = target(owner);
+    const object = Node.isVariableDeclaration(to?.node) ? to.node.getInitializer() : undefined;
+    const part = Node.isObjectLiteralExpression(object) ? object.getProperty(e.getName()) : undefined;
+    if (Node.isShorthandPropertyAssignment(part)) return ((t) => t && { node: t.node, hop: (to!.hop || t.hop) as 0 | 1 })(target(part.getNameNode()));
+    const node = Node.isPropertyAssignment(part) ? part.getInitializer() : part;
+    return node && { node, hop: to!.hop };
+  };
 
   // Everything a handler uses: its own code and the declarations it names, up to HOPS files away.
   const look = (start: Node): Seen => {
@@ -106,146 +140,210 @@ export function routeIssues(doors: Door[], open: OpenImport, middleware?: { path
     if (known) return known;
     const s = { ...NOTHING };
     const ids = new Map<string, Node>();
+    const envs = new Set<string>(); // names here that hold a value of the server's environment
+    const isEnv = (x: Node) => /\bprocess\.env\b|\benv\.[A-Z]/.test(x.getText().slice(0, 500)) || (Node.isIdentifier(x) && (envs.has(x.getText()) || ((d) => Node.isVariableDeclaration(d) && /\bprocess\.env\b/.test(d.getInitializer()?.getText().slice(0, 500) ?? ""))(local(x.getSourceFile(), x.getText()))));
+    // Against a secret of the server, or a token against the one that was kept. Against a fixed word only when it then stops: a route for your own computer.
+    const compares = (b: BinaryExpression) => {
+      const sides = [b.getLeft(), b.getRight()];
+      if (!sides.some(isFixed)) return sides.some((x) => isEnv(x) || ONE_TIME.test(lastName(x)));
+      const when = b.getFirstAncestorByKind(SyntaxKind.IfStatement);
+      return sides.some(isEnv) && sides.some((x) => Node.isStringLiteral(x)) && !!when?.getExpression().containsRange(b.getPos(), b.getEnd()) && stops(when.getThenStatement());
+    };
     let names: Map<Node, 0 | 1> | undefined;
     facts.set(node, {
       seen: s,
-      names: () => (names ??= new Map([...ids.values()].flatMap((id) => ((to) => (to ? [[to.node, to.hop] as const] : []))(target(id))))),
+      names: () => (names ??= new Map([...ids.values()].flatMap((id) => ((to) => (to ? [[to.node, to.hop] as const] : []))(Node.isPropertyAccessExpression(id) ? member(id) : target(id))))),
     });
     node.forEachDescendant((n) => {
-        if (Node.isIdentifier(n)) {
-          if (!propertyName(n)) ids.set(n.getText(), n);
-          const name = n.getText();
-          if (LIMIT.test(name)) s.limit = true;
-          if (WRAPPED.test(name) && !Node.isPropertyAssignment(n.getParent())) s.signIn = true;
-          if (SERVICE.test(name)) s.service = true;
-          const from = propertyName(n) ? undefined : importsOf(n.getSourceFile()).get(name)?.[0];
-          if (from && LIMIT.test(from)) s.limit = true;
-          if (from && SERVICE.test(from)) s.service = true;
-        } else if (Node.isCallExpression(n)) {
-          const [name, callee] = [nameOf(n), n.getExpression().getText().replace(/\s+/g, "")];
-          const first = n.getArguments()[0];
-          const text = Node.isStringLiteral(first) || Node.isNoSubstitutionTemplateLiteral(first) ? first.getLiteralText() : undefined;
-          if (SIGN_IN.test(name)) s.signIn = true;
-          if (name === "get" || name === "has") {
-            if (text && HEADER.test(text) && /header/i.test(callee)) s.signIn = true;
-            // `cookies.get(name)` alone is how a Supabase client is made; a cookie by its own name is looked at for a reason.
-            if (/cookie/i.test(callee) && first && !/^(?:name|key)$/.test(first.getText())) s.signIn = true;
-          }
-          if (AI_CALL.test(name) || AI_CHAIN.test(callee) || (/\.messages\.(?:create|stream)$/.test(callee) && uses(n, /anthropic/i)) || (name === "fetch" && first && AI_HOST.test(first.getText().slice(1)))) s.ai = true;
-          if ((/^compare(?:Sync)?$/.test(name) && uses(n, /bcrypt/)) || (name === "verify" && uses(n, /argon2/))) s.password = true;
-          if (name === "from" && text !== undefined && !/^(?:Array|Buffer|\w*Array)\.from$/.test(callee)) s.policies = true;
-          if (database(n)) s.reads = true;
-        } else if (Node.isNewExpression(n)) {
-          if (/^Chat(?:OpenAI|AzureOpenAI|Anthropic|Google\w*|Vertex\w*|Groq|Mistral\w*|XAI|DeepSeek)$/.test(n.getExpression().getText())) s.ai = true; // LangChain
-        } else if (Node.isBinaryExpression(n) && /^[!=]==?$/.test(n.getOperatorToken().getText())) {
-          const env = /process\.env\.(\w+)|process\.env\[["'](\w+)["']\]/.exec(n.getText());
-          // A route that only answers on your own computer is no open door; `secure: NODE_ENV === "production"` says nothing.
-          if (env && (!/^(?:NODE|VERCEL)_/.test(env[1] ?? env[2]) || n.getFirstAncestorByKind(SyntaxKind.IfStatement)?.getExpression().containsRange(n.getPos(), n.getEnd()))) s.signIn = true;
-        } else if (Node.isPropertyAccessExpression(n)) {
-          if (/^authorization$/i.test(n.getName()) && /headers\??$/i.test(n.getExpression().getText())) s.signIn = true;
-        } else if (Node.isNumericLiteral(n)) {
-          if (/^40[13]$/.test(n.getText()) && !Node.isBinaryExpression(n.getParent())) s.refuses = true;
-        } else if (Node.isStringLiteral(n) || Node.isNoSubstitutionTemplateLiteral(n)) {
-          if (REFUSED.test(n.getLiteralText())) s.refuses = true;
-        } else if (Node.isTaggedTemplateExpression(n) && /(?:^|\.)(?:sql|\$queryRaw|\$executeRaw)$/.test(n.getTag().getText())) s.reads = true;
+      spend();
+      if (Node.isIdentifier(n)) {
+        if (!propertyName(n)) ids.set(n.getText(), n);
+        const name = n.getText();
+        if (LIMIT.test(name) && !/(?:Error|Exception)$/.test(name)) s.limit = true;
+        if (WRAPPED.test(name) && !/error/i.test(name) && !Node.isPropertyAssignment(n.getParent())) s.signIn = true;
+        if (SERVICE.test(name)) s.service = true;
+        const from = propertyName(n) ? undefined : importsOf(n.getSourceFile()).get(name)?.[0];
+        if (from && LIMIT.test(from)) s.limit = true;
+        if (from && SERVICE.test(from)) s.service = true;
+      } else if (Node.isCallExpression(n)) {
+        const [name, callee, at] = [nameOf(n), n.getExpression().getText().slice(-500).replace(/\s+/g, ""), n.getExpression()];
+        const first = n.getArguments()[0];
+        const text = Node.isStringLiteral(first) || Node.isNoSubstitutionTemplateLiteral(first) ? first.getLiteralText() : undefined;
+        // `getUser(id)` looks someone up; it does not ask who is there.
+        if (SIGN_IN.test(name) && !(/^(?:get|load|fetch)\w*$/.test(name) && first && /(?:id|email|slug|username)$/i.test(lastName(first)))) s.signIn = true;
+        if (name === "validateRequest" && !first) s.signIn = true; // Lucia; with something in it, it is about the form
+        if (name === "unwrap" && /webhooks/i.test(callee)) s.signIn = true;
+        if (name === "verify" && (/^(?:jwt|jose|jsonwebtoken)\./i.test(callee) || uses(n, /jsonwebtoken/))) s.signIn = true;
+        const from = importsOf(n.getSourceFile()).get(/^\w+/.exec(callee)?.[0] ?? "")?.[0];
+        if (from && AUTH_FROM.test(from) && !IN_PROJECT.test(from)) s.unclear = true;
+        if (from && Node.isIdentifier(at) && IN_PROJECT.test(from) && !target(at)) s.unclear = true;
+        if (name === "get" || name === "has") {
+          if (text && (SENT.test(text) || (HEADER.test(text) && /header/i.test(callee)))) s.signIn = true;
+          // `cookies.get(name)` alone is how a Supabase client is made; a cookie by its own name is looked at for a reason.
+          if (/cookie/i.test(callee) && first && !/^(?:name|key)$/.test(first.getText()) && !TASTE.test(text ?? "")) s.signIn = true;
+        }
+        const url = Node.isIdentifier(first) ? ((d) => (Node.isVariableDeclaration(d) ? d.getInitializer() : undefined))(local(first.getSourceFile(), first.getText())) : first;
+        const ai = (AI_CALL.test(name) && !(Node.isIdentifier(at) && target(at))) || AI_CHAIN.test(callee) || (/\.messages\.(?:create|stream)$/.test(callee) && uses(n, /anthropic/i)) || (name === "fetch" && url && AI_HOST.test(url.getText().slice(1, 200)));
+        if (ai && !uses(n, /ollama/)) s.ai = true;
+        if ((/^compare(?:Sync)?$/.test(name) && uses(n, /bcrypt/)) || (name === "verify" && uses(n, /argon2/))) s[name !== "verify" && first && ONE_TIME.test(lastName(first)) ? "signIn" : "password"] = true;
+        if (name === "from" && text !== undefined && !/^(?:Array|Buffer|\w*Array)\.from$/.test(callee)) s.policies = true;
+        if (database(n)) s.reads = true;
+      } else if (Node.isNewExpression(n)) {
+        if (/^Chat(?:OpenAI|AzureOpenAI|Anthropic|Google\w*|Vertex\w*|Groq|Mistral\w*|XAI|DeepSeek)$/.test(n.getExpression().getText())) s.ai = true; // LangChain
+        if (n.getExpression().getText() === "Webhook") s.signIn = true;
+      } else if (Node.isBinaryExpression(n) && /^[!=]==?$/.test(n.getOperatorToken().getText())) {
+        if (compares(n)) s.signIn = true;
+      } else if (Node.isVariableDeclaration(n)) {
+        const value = n.getInitializer()?.getText().slice(0, 500) ?? "";
+        if (Node.isIdentifier(n.getNameNode()) && /\bprocess\.env\b/.test(value)) envs.add(n.getName());
+        if (/\.json\(\)|\bbody\b/.test(value) && bound(n.getNameNode()).some((b) => /api_?key/i.test(b))) s.ownKey = true;
+      } else if (Node.isPropertyAssignment(n)) {
+        if (/^api_?key$/i.test(n.getName()) && /^(?:body|json|data|input|req|request|params|formData)\b/.test(n.getInitializer()?.getText() ?? "")) s.ownKey = true;
+      } else if (Node.isPropertyAccessExpression(n)) {
+        if (/^authorization$/i.test(n.getName()) && /headers\??$/i.test(n.getExpression().getText())) s.signIn = true;
+        if (Node.isIdentifier(n.getExpression())) ids.set(n.getText(), n);
+      } else if (Node.isNumericLiteral(n)) {
+        if (/^40[13]$/.test(n.getText()) && !Node.isBinaryExpression(n.getParent())) s.refuses = true;
+      } else if (Node.isStringLiteral(n) || Node.isNoSubstitutionTemplateLiteral(n)) {
+        if (REFUSED.test(n.getLiteralText())) s.refuses = true;
+      } else if (Node.isTaggedTemplateExpression(n) && /(?:^|\.)(?:sql|\$queryRaw|\$executeRaw)$/.test(n.getTag().getText())) s.reads = true;
     });
     return facts.get(node)!;
   };
 
   // The first change of a row that the request itself chooses: a parameter, or something read from it, stands in the filter.
   const chosenWrite = (start: Node, service: boolean): boolean => {
-    const done = new Set<string>();
-    const visit = (fn: Node, names: Set<string>, hops: number): boolean => {
-      const id = `${fn.getSourceFile().getFilePath()}:${fn.getPos()}:${[...names].sort()}`;
-      if (done.has(id)) return false;
-      done.add(id);
-      const from = (n: Node | undefined): boolean => !!n && [n, ...n.getDescendants()].some((d) => Node.isIdentifier(d) && names.has(d.getText()) && !propertyName(d));
+    const done = new Map<Node, Set<string>>();
+    const parts = (n: Node) => ((all) => (spend(all.length), all))([n, ...n.forEachDescendantAsArray()]);
+    const visit = (fn: Node, given: string[], hops: number): boolean => {
+      const names = done.get(fn) ?? new Set<string>();
+      if (done.has(fn) && given.every((g) => names.has(g))) return false;
+      for (const g of given) names.add(g);
+      done.set(fn, names);
+      const from = (n: Node | undefined): boolean => !!n && parts(n).some((d) => Node.isIdentifier(d) && names.has(d.getText()) && !propertyName(d));
+      const nodes = parts(fn);
+      // What gets its value from what: names that lead to other names.
+      const steps = nodes.flatMap((n): { by: Set<string>; into: string[] }[] => {
+        const [value, into] = Node.isVariableDeclaration(n)
+          ? [n.getInitializer(), bound(n.getNameNode())]
+          : Node.isForOfStatement(n)
+            ? [n.getExpression(), bound(n.getInitializer())]
+            : (Node.isArrowFunction(n) || Node.isFunctionExpression(n)) && Node.isCallExpression(n.getParent())
+              ? [(n.getParent() as CallExpression).getExpression(), n.getParameters().flatMap((p) => bound(p.getNameNode()))]
+              : [undefined, []];
+        if (!value || !into.length) return [];
+        const inside = parts(value);
+        // A row this request made, or found by a token from a mail, is not one that a stranger can choose.
+        if (!Node.isArrowFunction(n) && !Node.isFunctionExpression(n) && inside.some((c) => makesRow(c) || (Node.isCallExpression(c) && LOOKUP.test(nameOf(c)) && c.getArguments().some((a) => keysIn(a).some((k) => ONE_TIME.test(k)))) || (Node.isTaggedTemplateExpression(c) && sqlKeys(c.getText()).some((k) => ONE_TIME.test(k))))) return [];
+        return [{ by: new Set(inside.filter((d) => Node.isIdentifier(d) && !propertyName(d)).map((d) => d.getText())), into }];
+      });
       for (let grown = -1; grown !== names.size; ) {
         grown = names.size;
-        fn.forEachDescendant((n) => {
-          if (Node.isVariableDeclaration(n) || Node.isForOfStatement(n)) {
-            const value = Node.isVariableDeclaration(n) ? n.getInitializer() : n.getExpression();
-            const into = Node.isVariableDeclaration(n) ? n.getNameNode() : n.getInitializer();
-            if (from(value) && !makesRow(value!)) for (const name of bound(into)) names.add(name);
-          } else if ((Node.isArrowFunction(n) || Node.isFunctionExpression(n)) && Node.isCallExpression(n.getParent()) && from((n.getParent() as CallExpression).getExpression())) for (const p of n.getParameters()) for (const name of bound(p.getNameNode())) names.add(name);
-        });
+        spend(steps.length);
+        for (const step of steps) if (!step.into.every((n) => names.has(n)) && [...names].some((n) => step.by.has(n))) for (const n of step.into) names.add(n);
       }
-      return [fn, ...fn.getDescendants()].some((n) => {
+      // `userId: user.id` next to it, with a user that the request did not bring.
+      const asker = (n: Node) => parts(n).some((d) => Node.isIdentifier(d) && !propertyName(d) && ((/^(?:user|session|currentUser|viewer|me|member)$/.test(d.getText()) && !names.has(d.getText())) || (/^(?:ctx|context)$/.test(d.getText()) && /^(?:ctx|context)\??\.(?:user|session|auth)\b/.test(d.getParent()?.getText() ?? ""))));
+      const makes = () => nodes.some(makesRow);
+      return nodes.some((n) => {
         const filter = filterOf(n, service);
-        if (filter) return filter.by.some(from) && !filter.keys.some((k) => ONE_TIME.test(k));
-        if (!Node.isCallExpression(n) || !Node.isIdentifier(n.getExpression())) return false;
+        if (filter)
+          return (
+            filter.by.some(from) &&
+            !filter.by.some(asker) &&
+            !filter.keys.some((k) => ONE_TIME.test(k)) &&
+            !COUNTER.test(statementOf(n).getText().slice(0, 5000)) &&
+            !(filter.keys.some((k) => /^e?mail/i.test(k)) && !filter.keys.some((k) => /id$/i.test(k)) && makes()) // a list of addresses: added, or changed when already there
+          );
+        if (!Node.isCallExpression(n)) return false;
+        const callee = n.getExpression();
+        if (!Node.isIdentifier(callee) && !Node.isPropertyAccessExpression(callee)) return false;
         const given = n.getArguments().map(from);
-        const to = given.some(Boolean) ? target(n.getExpression()) : undefined;
+        let to = given.some(Boolean) ? (Node.isIdentifier(callee) ? target(callee) : member(callee)) : undefined;
+        const alias = Node.isVariableDeclaration(to?.node) ? to.node.getInitializer() : undefined; // `const remove = drop`
+        if (Node.isIdentifier(alias)) to = ((t) => t && { node: t.node, hop: (to!.hop || t.hop) as 0 | 1 })(target(alias));
         const called = to && hops + to.hop <= HOPS ? functionOf(to.node) : undefined;
-        return !!called && visit(called, new Set(called.getParameters().flatMap((p, i) => (given[i] ? bound(p.getNameNode()) : []))), hops + to!.hop);
+        return !!called && visit(called, called.getParameters().flatMap((p, i) => (given[i] ? bound(p.getNameNode()) : [])), hops + to!.hop);
       });
     };
     const fn = functionOf(start);
-    const entries = fn ? [fn] : start.getDescendants().filter((n) => Node.isArrowFunction(n) || Node.isFunctionExpression(n)); // withSomething(async (req) => …)
-    return entries.some((f) => visit(f, new Set(f.getParameters().flatMap((p) => bound(p.getNameNode()))), 0));
+    const entries = fn ? [fn] : start.forEachDescendantAsArray().filter((n) => Node.isArrowFunction(n) || Node.isFunctionExpression(n)); // withSomething(async (req) => …)
+    return entries.some((f) => {
+      const given = f.getParameters().flatMap((p) => bound(p.getNameNode()));
+      return !(f !== fn && given.some((g) => /^(?:user|session|currentUser|viewer)$/.test(g))) && visit(f, given, 0); // a wrapper that hands over the user has asked
+    });
   };
 
-  try {
-    const guard = middleware && look(load(middleware.path, middleware.text));
-    const covers = middleware ? matcherOf(load(middleware.path, middleware.text)) : () => false;
-    const check = (door: Door): Issue[] => {
-      const other = open(door.file, `./${door.file.split("/").pop()}`);
-      if (!other) return [];
-      const start = exported(load(other.path, other.text), door.name);
-      if (!start) return [];
-      const seen = look(start);
-      const before = door.route !== undefined && covers(door.route) ? guard! : undefined;
-      const limit = seen.limit || !!before?.limit;
-      const checked = seen.signIn || !!before?.signIn;
-      const what = door.route === undefined ? `the action ${door.name}` : `${door.name} ${door.route}`;
-      const issue = (rule: string, title: string, fix: string): Issue => ({
-        key: `access:${rule}:${door.file}#${door.name}`,
-        source: "access",
-        severity: "warning",
-        title,
-        place: { file: door.file, line: start.getStartLineNumber() },
-        area: "security",
-        fix,
-      });
-      const out: Issue[] = [];
-      if (!checked && !seen.refuses && !seen.password) {
-        const folders = door.file.split("/").map((p) => p.replace(/^\((.*)\)$/, "$1"));
-        const admin = folders.includes("admin") && !folders.some((p) => SIGN_IN_PAGE.test(p)) && !SIGN_IN_PAGE.test(door.name) && seen.reads;
-        if (admin || chosenWrite(start, seen.service))
-          out.push(
-            issue(
-              "no-sign-in",
-              `No sign-in check on ${what}`,
-              `${door.route === undefined ? "A server action is a public address too: anyone can call it, also when the page around it needs an account." : "Anyone who knows the address can call it."} Check who is asking before anything else, with the way of signing in this project already has, and answer 401 without a user. Then check that the row belongs to that user, or that the user is an admin: being signed in alone is not enough. If this is meant to be open, or something outside the code protects it, leave it and say so.`,
-            ),
-          );
-        if (seen.ai && !limit)
-          out.push(
-            issue(
-              "ai-open",
-              `Anyone can use your AI credit through ${what}`,
-              "It calls an AI provider for whoever asks, and there is no sign-in check and no limit in the code. Ask for an account, or allow a number of questions per visitor per hour (a rate limiter the project already has, else one that fits its host). Also cap the length of the question and of the answer, and tell me to set a monthly limit at the provider. A limit set at the host cannot be seen from the code.",
-            ),
-          );
-      }
-      if (seen.password && !limit && !seen.signIn)
-        out.push(issue("login-limit", `No limit on sign-in attempts at ${what}`, "It compares a password itself, and nothing in the code stops someone from trying thousands. Allow a few attempts per account and per visitor in a quarter of an hour, and give the same answer for a wrong name and a wrong password. A limit set at the host cannot be seen from the code."));
-      return out;
-    };
-    return doors.flatMap((door) => {
-      try {
-        return check(door);
-      } catch {
-        return []; // one odd file never hides the others
-      }
+  // What middleware does; one that hands the work to a package for signing in, or cannot be read, counts as a check.
+  const guardOf = (text: string): Seen => {
+    try {
+      const sf = load(middleware!.path, text);
+      const about = [...sf.getImportDeclarations(), ...sf.getExportDeclarations()].some((d) => AUTH_FROM.test(d.getModuleSpecifierValue() ?? ""));
+      return ((s) => ({ ...s, signIn: s.signIn || s.unclear || about }))(look(sf));
+    } catch {
+      return { ...NOTHING, signIn: true };
+    }
+  };
+  const guard = middleware && guardOf(middleware.text.slice(0, FILE_SIZE));
+  const covers = middleware ? matcherOf(load(middleware.path, middleware.text.slice(0, FILE_SIZE))) : () => false;
+  const check = (door: Door): Issue[] => {
+    const other = open(door.file, `./${door.file.split("/").pop()}`);
+    if (!other || other.text.length > FILE_SIZE) return [];
+    const start = exported(load(other.path, other.text), door.name);
+    if (!start) return [];
+    const seen = look(start);
+    const before = door.route !== undefined && covers(door.route) ? guard! : undefined;
+    const limit = seen.limit || !!before?.limit;
+    const checked = seen.signIn || seen.unclear || !!before?.signIn;
+    const what = door.route === undefined ? `the action ${door.name}` : `${door.name} ${door.route}`;
+    const issue = (rule: string, title: string, fix: string): Issue => ({
+      key: `access:${rule}:${door.file}#${door.name}`,
+      source: "access",
+      severity: "warning",
+      title,
+      place: { file: door.file, line: start.getStartLineNumber() },
+      area: "security",
+      fix,
     });
-  } finally {
-    for (const sf of files.values()) if (sf) project.removeSourceFile(sf);
-    names.clear();
+    const out: Issue[] = [];
+    if (!checked && !seen.refuses && !seen.password) {
+      const folders = door.file.split("/").map((p) => p.replace(/^\((.*)\)$/, "$1"));
+      const admin = folders.includes("admin") && !folders.some((p) => SIGN_IN_PAGE.test(p)) && !SIGN_IN_PAGE.test(door.name) && seen.reads;
+      if (admin || chosenWrite(start, seen.service))
+        out.push(
+          issue(
+            "no-sign-in",
+            `No sign-in check on ${what}`,
+            `${door.route === undefined ? "A server action is an address of its own: whoever can open a page that uses it can call it with any value they like." : "Anyone who knows the address can call it."} Check who is asking before anything else, with the way of signing in this project already has, and ${door.route === undefined ? "return an error" : "answer 401"} without a user. Then check that the row belongs to that user, or that the user is an admin: being signed in alone is not enough. If this is meant to be open, or something outside the code protects it, leave it and say so.`,
+          ),
+        );
+      if (seen.ai && !limit && !seen.ownKey)
+        out.push(
+          issue(
+            "ai-open",
+            `Anyone can use your AI credit through ${what}`,
+            "It calls an AI provider for whoever asks, and there is no sign-in check and no limit in the code. Ask for an account, or allow a number of questions per visitor per hour (a rate limiter the project already has, else one that fits its host). Also cap the length of the question and of the answer, and tell me to set a monthly limit at the provider. A limit set at the host cannot be seen from the code.",
+          ),
+        );
+    }
+    if (seen.password && !limit && !seen.signIn && door.name !== "GET")
+      out.push(issue("login-limit", `No limit on sign-in attempts at ${what}`, "It compares a password itself, and nothing in the code stops someone from trying thousands. Allow a few attempts per account and per visitor in a quarter of an hour, and give the same answer for a wrong name and a wrong password. A limit set at the host cannot be seen from the code."));
+    return out;
+  };
+  const out: Issue[] = [];
+  let last = performance.now();
+  for (const door of doors) {
+    if (all > ALL_WORK) break;
+    work = 0;
+    try {
+      out.push(...check(door));
+    } catch {} // one odd file never hides the others
+    if (performance.now() - last > 30) last = (await setImmediate(), performance.now()); // the app stays usable
   }
+  return out;
 }
 
-const names = new Map<SourceFile, Map<string, [spec: string, name: string]>>(); // per run: the imports of a file by their name there
+const names = new WeakMap<SourceFile, Map<string, [spec: string, name: string]>>(); // the imports of a file by their name there
 function importsOf(sf: SourceFile) {
   const hit = names.get(sf);
   if (hit) return hit;
@@ -260,7 +358,22 @@ function importsOf(sf: SourceFile) {
   names.set(sf, out);
   return out;
 }
-const local = (sf: SourceFile, name: string): Node | undefined => sf.getFunction(name) ?? sf.getVariableDeclaration(name) ?? sf.getClass(name);
+const locals = new WeakMap<SourceFile, Map<string, Node>>();
+function local(sf: SourceFile, name: string): Node | undefined {
+  if (!locals.has(sf)) locals.set(sf, new Map([...sf.getClasses(), ...sf.getVariableDeclarations(), ...sf.getFunctions()].map((n) => [n.getName() ?? "", n])));
+  return locals.get(sf)!.get(name);
+}
+const lastName = (n: Node) => (Node.isIdentifier(n) ? n.getText() : Node.isPropertyAccessExpression(n) ? n.getName() : "");
+const isFixed = (n: Node) => Node.isStringLiteral(n) || Node.isNumericLiteral(n) || Node.isNoSubstitutionTemplateLiteral(n) || Node.isTypeOfExpression(n) || /^(?:undefined|null|true|false)$/.test(n.getText().slice(0, 10));
+const stops = (n: Node | undefined): boolean => Node.isReturnStatement(n) || Node.isThrowStatement(n) || (Node.isBlock(n) && stops(n.getStatements().at(-1)));
+// `db.update(a).set(b).where(c)` for the call `db.update(a)`.
+function statementOf(n: Node): Node {
+  for (let at = n; ; ) {
+    const [dot, call] = [at.getParent(), at.getParent()?.getParent()];
+    if (!Node.isPropertyAccessExpression(dot) || !Node.isCallExpression(call)) return at;
+    at = call;
+  }
+}
 const uses = (n: Node, spec: RegExp) => [...importsOf(n.getSourceFile()).values()].some(([s]) => spec.test(s));
 const nameOf = (c: CallExpression) => ((e) => (Node.isPropertyAccessExpression(e) ? e.getName() : e.getText()))(c.getExpression());
 // `b` in `a.b` and in `{ b: 1 }`: a name of something else's part, not of a value here.
@@ -268,24 +381,24 @@ const propertyName = (id: Node) => ((p) => (Node.isPropertyAccessExpression(p) &
 const bound = (n: Node | undefined): string[] => (!n ? [] : Node.isIdentifier(n) ? [n.getText()] : n.getDescendantsOfKind(SyntaxKind.BindingElement).map((b) => b.getName()).concat(n.getDescendantsOfKind(SyntaxKind.VariableDeclaration).map((d) => d.getName())));
 const functionOf = (n: Node | undefined) => {
   const f = Node.isVariableDeclaration(n) ? n.getInitializer() : n;
-  return Node.isFunctionDeclaration(f) || Node.isArrowFunction(f) || Node.isFunctionExpression(f) ? f : undefined;
+  return Node.isFunctionDeclaration(f) || Node.isMethodDeclaration(f) || Node.isArrowFunction(f) || Node.isFunctionExpression(f) ? f : undefined;
 };
 // A row this request just made is its own, also when it was made from what was sent (a form that saves, then marks it as mailed).
 // And what another service gives back for an id is that service's word, not the visitor's (a Stripe checkout session).
-const makesRow = (value: Node) => [value, ...value.getDescendants()].some((n) => Node.isCallExpression(n) && /^(?:insert|create|upsert|save|add|register|submit|retrieve)/i.test(nameOf(n)) && !/^createHash|^create\w*Client/i.test(nameOf(n)));
+const makesRow = (n: Node) => Node.isCallExpression(n) && /^(?:insert|create|upsert|save|add|register|submit|retrieve)/i.test(nameOf(n)) && !/^createHash|^create\w*Client/i.test(nameOf(n));
 
 const objectArg = (c: CallExpression) => ((a) => (Node.isObjectLiteralExpression(a) ? a : undefined))(c.getArguments()[0]);
 const database = (c: CallExpression) =>
   /^(?:findMany|findFirst|findUnique|findFirstOrThrow|findUniqueOrThrow|findOne|findAll|findById|findByID|aggregate|groupBy|deleteMany|updateMany|createMany|selectFrom|deleteFrom|insertInto|updateTable)$/.test(nameOf(c)) ||
   (/^(?:find|create|update|delete|count)$/.test(nameOf(c)) && !!objectArg(c)?.getProperty("collection")) ||
-  (/^(?:select|insert|update|delete)$/.test(nameOf(c)) && /^(?:db|tx|database|drizzle)$/i.test(/^\w+/.exec(c.getExpression().getText())?.[0] ?? ""));
+  (/^(?:select|insert|update|delete|create|upsert|count|query|execute)$/.test(nameOf(c)) && /^(?:db|tx|database|drizzle|prisma|pool|connection|conn)\b/i.test(c.getExpression().getText().slice(0, 20))) ||
+  (/^(?:find|insertOne|countDocuments)$/.test(nameOf(c)) && /^[A-Z]\w*\.find$|\.collection\(/.test(c.getExpression().getText().slice(0, 200)));
 
 // The part of an update or delete that says which rows, for the ways to write one that are common in Next.js.
 function filterOf(n: Node, service: boolean): { by: Node[]; keys: string[] } | undefined {
   const sql = Node.isTaggedTemplateExpression(n) ? n.getTemplate().getText() : Node.isCallExpression(n) && /^(?:query|execute|run|unsafe|prepare)$/.test(nameOf(n)) ? n.getArguments()[0]?.getText() : undefined;
   if (sql && /^.\s*(?:update\s+\S+\s+set|delete\s+from)\b/i.test(sql)) {
-    const where = /\bwhere\b[^]*$/i.exec(sql)?.[0] ?? "";
-    return { by: Node.isCallExpression(n) ? n.getArguments() : [n], keys: where.match(/\w+(?=\s*=)/g) ?? [] };
+    return { by: Node.isCallExpression(n) ? n.getArguments() : [n], keys: sqlKeys(sql) };
   }
   if (!Node.isCallExpression(n)) return undefined;
   const [name, callee, args] = [nameOf(n), n.getExpression(), n.getArguments()];
@@ -294,7 +407,7 @@ function filterOf(n: Node, service: boolean): { by: Node[]; keys: string[] } | u
   const object = objectArg(n);
   const where = object?.getProperty("where") ?? (object?.getProperty("collection") ? object.getProperty("id") : undefined);
   if (where) {
-    if (/overrideAccess:\s*false|\bincrement:/.test(object!.getText())) return undefined; // Payload's own rules decide; a counter is for everyone
+    if (/overrideAccess:\s*false/.test(object!.getText())) return undefined; // Payload's own rules decide
     return { by: [where], keys: keysIn(where) };
   }
   const receiver = callee.getExpression();
@@ -310,18 +423,24 @@ function filterOf(n: Node, service: boolean): { by: Node[]; keys: string[] } | u
   }
   return by.length ? { by, keys: by.flatMap(keysIn) } : undefined;
 }
+const sqlKeys = (sql: string): string[] => (/\bwhere\b[^]*$/i.exec(sql.slice(0, 10_000))?.[0] ?? "").match(/\b\w+(?=\s*=)/g) ?? [];
 const keysIn = (n: Node | undefined): string[] =>
-  !n ? [] : [n, ...n.getDescendants()].flatMap((d) => (Node.isStringLiteral(d) ? [d.getLiteralText()] : Node.isPropertyAssignment(d) || Node.isShorthandPropertyAssignment(d) ? [d.getName()] : Node.isPropertyAccessExpression(d) ? [d.getName()] : []));
+  !n ? [] : [n, ...n.forEachDescendantAsArray()].flatMap((d) => (Node.isStringLiteral(d) ? [d.getLiteralText()] : Node.isPropertyAssignment(d) || Node.isShorthandPropertyAssignment(d) ? [d.getName()] : Node.isPropertyAccessExpression(d) ? [d.getName()] : []));
 
-// Does the middleware run for this path? By the fixed start of each matcher and what it leaves out.
-// shortcut: which paths it then asks to sign in for is not read; it counts for every path it runs on.
+// Does the middleware guard this path? By the fixed start of each matcher and what it leaves out, less the paths it calls public.
+// shortcut: other ways to let a path through are not read; it then counts for every path it runs on.
 function matcherOf(sf: SourceFile): (path: string) => boolean {
   const list = (sf.getVariableDeclaration("config")?.getDescendantsOfKind(SyntaxKind.StringLiteral) ?? []).map((s) => s.getLiteralText()).filter((t) => t.startsWith("/"));
-  if (!list.length) return () => true;
+  const open = sf
+    .forEachDescendantAsArray()
+    .filter((n) => (Node.isVariableDeclaration(n) || Node.isPropertyAssignment(n)) && /public/i.test(n.getName()))
+    .flatMap((n) => n.getDescendantsOfKind(SyntaxKind.StringLiteral).map((s) => s.getLiteralText()))
+    .map((t) => [/^[^:(*]*/.exec(t)![0], /[:(*]/.test(t)] as const);
   return (path) =>
-    list.some((m) => {
+    !open.some(([start, more]) => (more ? start.length > 1 && path.startsWith(start) : path === start)) &&
+    (!list.length || list.some((m) => {
       const start = /^[^:(*]*/.exec(m)![0];
       const not = /\(\?!([^)]*)/.exec(m)?.[1].split("|") ?? [];
       return `${path}/`.startsWith(start) && !not.some((n) => n && path.slice(start.length).startsWith(n));
-    });
+    }));
 }

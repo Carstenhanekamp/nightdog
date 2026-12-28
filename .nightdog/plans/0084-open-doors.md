@@ -66,14 +66,14 @@ Issues, as it is. No new screen.
 
 ## False alarms
 
-A rough version of steps 2 to 4 was counted on the test project, two fixtures and one real Payload site. It found the test project's mistakes. On the real site it gave one false alarm: a contact form that updates the row it had just made. That is why step 3 asks that the request chooses the row. One real site is little, so the finished rules were counted on 2026-12-28 on 82 public Next.js and Supabase projects and a few private ones. Of the hits in steps 1 to 4 (about sixty), a sample from every rule and project was read against the code. One was a false alarm: a Stripe checkout session that is looked up at Stripe. What another service gives back for an id no longer counts as chosen by the request. Row level security switched off did not occur in any of the 101 tables there, so that rule is only proven on the example project and the tests.
+A rough version of steps 2 to 4 was counted on the test project, two fixtures and one real Payload site. It found the test project's mistakes. On the real site it gave one false alarm: a contact form that updates the row it had just made. That is why step 3 asks that the request chooses the row. One real site is little, so the finished rules were counted on 2026-12-28 on 79 public apps made with Next.js or Supabase, and on a few private ones. A separate reviewer read the code behind each of the 56 hits: 52 right, 4 debatable (forms that are open on purpose, and an AI key that belongs to the user), none wrong. After the last changes there were three more, all right. Eighteen of the hits without a sign-in check come from two kinds of project, so that rule is tested on less variety than the number suggests; about 150 made-up snippets of common ways to write it cover the rest. Row level security switched off did not occur in any of the 101 tables there, so that rule is only proven on the example project and the tests.
 
 ## Done when
 
 - [x] Each rule has tests that find it and tests that rightly stay silent (contact form, webhook, cron, public content, revoked table, table made after 2026-10-30 without a grant)
 - [x] The test project with the mistakes is a fixture, with made-up names and no key-like values
 - [x] The lists of issues of `fixtures/example-shop` and `fixtures/data-paths` do not change
-- [ ] Ignoring one works and survives an edit above it
+- [x] Ignoring one works and survives an edit above it
 - [x] Docs updated; guard, typecheck and tests green on the three systems
 
 ## Out of scope

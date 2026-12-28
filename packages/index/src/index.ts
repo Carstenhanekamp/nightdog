@@ -1,4 +1,4 @@
-import type { Collection, Component, ComponentInfo, DataPath, IndexedFile, IndexSummary, Issue, PathEdge, PathGap, PreviewStatus, Route, Structure, StructureMap } from "@nightdog/protocol";
+import type { Collection, Component, ComponentInfo, DataPath, DataTable, IndexedFile, IndexSummary, Issue, PathEdge, PathGap, PreviewStatus, Route, Structure, StructureMap } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -26,7 +26,7 @@ export { routeIssues } from "./routeChecks.ts";
 export { accessOf, diffTables, parsePrisma, parseSupabase, payloadTables, payloadTablesOf } from "./datamodel.ts";
 
 // Bump when parseFile's output changes, so old cache rows are thrown away.
-const SCHEMA = 17;
+const SCHEMA = 18;
 const sourceFile = /\.(tsx?|jsx?|mjs|cjs|mts|cts)$/;
 const skipDirs = new Set(["node_modules", "dist", "build", "out", "coverage", "target"]);
 // Hidden folders (.git, .next, .claude/worktrees, ...) and the folders above are never app source.
@@ -61,6 +61,7 @@ export class ProjectIndex {
   private changedAt = 0;
   parsed = 0; // files parsed by the last update
   private files = new Map<string, IndexedFile>();
+  private stamps = new Map<string, string>(); // the state of each file in memory: the other process may have read a newer one
   private db: DatabaseSync;
   private ig: Ignore;
   // Folders with their own package.json in a project that is not a monorepo: separate apps (sandboxes, examples).
@@ -116,6 +117,7 @@ export class ProjectIndex {
   private async sync(): Promise<void> {
     this.parsed = 0;
     let changedAt = 0;
+    let dirty = false; // something in memory changed, wherever it came from
     const rows = new Map<string, { mtime_ms: number; size: number }>();
     for (const r of this.db.prepare("SELECT path, mtime_ms, size FROM files").all() as any[]) rows.set(r.path, r);
     const seen = new Set<string>();
@@ -134,27 +136,31 @@ export class ProjectIndex {
       seen.add(path);
       changedAt = Math.max(changedAt, st.mtimeMs);
       const row = rows.get(path);
+      const stamp = `${st.mtimeMs}:${st.size}`;
       if (row && row.mtime_ms === st.mtimeMs && row.size === st.size) {
-        if (this.files.has(path)) continue;
+        if (this.files.has(path) && this.stamps.get(path) === stamp) continue;
         const hit = cached.get(path) as { data: string } | undefined; // the other process may have just removed it
         if (hit) {
           this.files.set(path, JSON.parse(hit.data));
-          this.doors = undefined; // the other process has read a change
+          this.stamps.set(path, stamp);
+          dirty = true;
           continue;
         }
       }
       const data = parseFile(path, await readFile(abs, "utf8"));
       this.parsed++;
       this.files.set(path, data);
+      this.stamps.set(path, stamp);
+      dirty = true;
       changed.push([path, st.mtimeMs, st.size, JSON.stringify(data)]);
     }
     // One short write at the end: no lock held across the awaits above, none when nothing changed.
     const removed = [...rows.keys()].filter((path) => !seen.has(path));
     if (changed.length || removed.length) this.write(changed, removed);
+    for (const path of this.files.keys()) if (!seen.has(path)) dirty = this.files.delete(path);
     const tsconfig = this.tsconfig(); // where an import leads to
-    if (changed.length || removed.length || tsconfig !== this.lastTsconfig) this.doors = undefined;
+    if (dirty || tsconfig !== this.lastTsconfig) this.doors = undefined;
     this.lastTsconfig = tsconfig;
-    for (const path of this.files.keys()) if (!seen.has(path)) this.files.delete(path);
     this.changedAt = changedAt;
     this.indexedAt = Date.now();
   }
@@ -237,10 +243,14 @@ export class ProjectIndex {
   }
 
   // What the code itself says about the database and who may reach it: Payload's rules and the open doors.
-  codeIssues(): Promise<Issue[]> {
-    const none = () => []; // one source that cannot read a file never takes the others with it
+  // strict: throws when a source fails, for who must know that nothing found means nothing there.
+  codeIssues(strict = false): Promise<Issue[]> {
+    const none = (error: unknown): Issue[] => { // one source that cannot read a file never takes the others with it
+      if (strict) throw error;
+      return [];
+    };
     const secrets = secretIssues([...this.files.values()]);
-    return Promise.all([this.payloadIssues(), this.supabaseIssues().catch(none), this.routeIssues().catch(none)]).then((l) => [...l.flat(), ...secrets]);
+    return Promise.all([this.payloadIssues(), this.supabaseTables().then(supabaseIssues).catch(none), this.routeIssues().catch(none)]).then((l) => [...l.flat(), ...secrets]);
   }
 
   // Plan 0084: API routes and server actions, with what they import. Middleware stands beside the app folder.
@@ -277,11 +287,11 @@ export class ProjectIndex {
   }
 
   // Plan 0084: the tables the migrations in supabase/migrations add up to.
-  private async supabaseIssues(): Promise<Issue[]> {
+  async supabaseTables(): Promise<DataTable[]> {
     const dir = join(this.root, "supabase", "migrations");
     const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => /^\d+_[^/]*\.sql$/.test(n));
     const files = await Promise.all(names.map(async (n) => ({ path: `supabase/migrations/${n}`, text: await readFile(join(dir, n), "utf8").catch(() => "") })));
-    return supabaseIssues(parseSupabase(files));
+    return parseSupabase(files);
   }
 
   // Plan 0063: Payload's rules on the files with a collection or buildConfig, read again on every call (a few files).
@@ -361,11 +371,11 @@ export class ProjectIndex {
   }
 
   private tsconfig(): string | undefined {
-    try {
-      return readFileSync(join(this.root, "tsconfig.json"), "utf8");
-    } catch {
-      return undefined;
-    }
+    for (const name of ["tsconfig.json", "jsconfig.json"])
+      try {
+        return readFileSync(join(this.root, name), "utf8");
+      } catch {}
+    return undefined;
   }
 
   summary(): IndexSummary {

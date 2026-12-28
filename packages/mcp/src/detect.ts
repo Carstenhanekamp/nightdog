@@ -69,16 +69,19 @@ async function look(at: string, keys: string[], scan: typeof runScanner, has: ty
   const isIndex = (k: string) => /^(index|payload|access|memory):/.test(k);
   const scanned = async (s: "semgrep" | "osv") => (keys.some((k) => k.startsWith(`scanner:${s}:`)) && has(s) ? scan(s, at).then((f) => f.map((x) => `scanner:${x.key}`), () => undefined) : undefined);
   const docs = keys.some((k) => k.startsWith("docs:")) ? await readDocsReport(at).then((r) => (r.error ? undefined : r.issues.map((i) => i.key))) : undefined;
-  const [indexed, semgrep, osv] = [keys.some(isIndex) ? await fromIndex(at).catch(() => undefined) : undefined, ...(await Promise.all([scanned("semgrep"), scanned("osv")]))];
-  return (key: string) => (isIndex(key) ? indexed : key.startsWith("docs:") ? docs : key.startsWith("scanner:osv:") ? osv : key.startsWith("scanner:semgrep:") ? semgrep : undefined);
+  const [indexed, semgrep, osv] = [keys.some(isIndex) ? await fromIndex(at, keys).catch(() => undefined) : undefined, ...(await Promise.all([scanned("semgrep"), scanned("osv")]))];
+  return (key: string) => (isIndex(key) ? indexed?.(key) : key.startsWith("docs:") ? docs : key.startsWith("scanner:osv:") ? osv : key.startsWith("scanner:semgrep:") ? semgrep : undefined);
 }
 
-async function fromIndex(at: string): Promise<string[]> {
+async function fromIndex(at: string, keys: string[]): Promise<(key: string) => string[] | undefined> {
   const dir = await mkdtemp(join(tmpdir(), "nightdog-index-")); // the copy is gone in a minute, so its index is not kept either
   const index = new ProjectIndex(at, dir);
   try {
     await index.update();
-    return buildIssues(index.componentInfo(), null, [], [], [], await readMemory(at), await index.codeIssues()).map((i) => i.key);
+    const found = buildIssues(index.componentInfo(), null, [], [], [], await readMemory(at), await index.codeIssues(true)).map((i) => i.key);
+    // A table whose access is set while a migration runs: not found does not mean closed.
+    const unclear = keys.some((k) => TABLE.test(k)) ? (await index.supabaseTables()).filter((t) => t.rls === undefined).map((t) => `#${t.name}`) : [];
+    return (key) => (TABLE.test(key) && unclear.includes(partsOf(key)[2]) ? undefined : found);
   } finally {
     index.close();
     await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
