@@ -80,10 +80,9 @@ jobs:
           node apps/desktop/scripts/check-app.mjs "$target/bundle/macos/Nightdog.app/Contents/MacOS/nightdog"
       - name: Check the finished app (Windows)
         if: runner.os == 'Windows'
-        shell: bash
         run: |
-          "$(ls "$target"/bundle/nsis/*-setup.exe)" //S "//D=$(cygpath -w "$RUNNER_TEMP")\\nightdog"
-          node apps/desktop/scripts/check-app.mjs "$RUNNER_TEMP/nightdog/nightdog.exe"
+          Start-Process -Wait (Get-Item "$env:target/bundle/nsis/*-setup.exe").FullName /S
+          node apps/desktop/scripts/check-app.mjs "$env:LOCALAPPDATA/Nightdog/nightdog.exe"
       - name: Check the finished app (Linux)
         if: runner.os == 'Linux'
         run: |
