@@ -15,6 +15,7 @@ import { isMac, matchShortcut, shortcutLabel, type ShortcutId } from "./shortcut
 import { runningText, useRunning } from "./running.ts";
 import { snapshotOf, useTraySync } from "./tray.ts";
 import { call, on } from "./sidecar.ts";
+import { startUpdates, updates, useUpdate } from "./updates.ts";
 import { keysOf } from "@nightdog/mcp/task-prompt";
 import { OpenTask, progress, TaskNews, useTasks } from "./Tasks.tsx";
 import { ComponentsPage, type ComponentsLoad } from "./Components.tsx";
@@ -297,6 +298,8 @@ export function App() {
   useEffect(() => on("task.ended", () => fetchGit(true)), []);
   useEffect(() => on("security.changed", () => fetchIssues()), []); // leaks checked again after a lockfile changed
   useEffect(startNotices, []);
+  useEffect(() => startUpdates(() => loadSettings().checkUpdates), []);
+  const update = useUpdate();
 
   useEffect(() => {
     if (recent[0] && loadSettings().openLast) openProject(recent[0].path);
@@ -385,6 +388,7 @@ export function App() {
   const openIssue = (key: string) => (navigate("issues"), setAt({ issue: key }));
   const openMemory = (id: string, line?: number) => (navigate("memory"), setMemoryFocus({ id, line }));
   const openTask = (id: string) => (navigate("fix"), setAt({ task: id }));
+  const openAbout = () => (navigate("settings"), setSettingsAt((s) => ({ section: "about", n: s.n + 1 })));
   const projects = [...(project ? [{ path: project.path, name: project.name, current: true }] : []), ...recent.filter((r) => r.path !== project?.path)];
 
   // Bezig (plan 0051): what the sidecar runs, and the task at Claude.
@@ -421,6 +425,7 @@ export function App() {
     else if (action.kind === "scan" || action.kind === "deploy") project && (navigate(action.kind === "scan" ? "security" : "hosting"), setPending(action.kind));
     else if (action.kind === "docs") void openUrl(`${REPO}/tree/main/docs`).catch(console.error);
     else if (action.kind === "report") void openUrl(`${REPO}/issues/new`).catch(console.error);
+    else if (action.kind === "update") (openAbout(), void updates.look(true));
     else if (action.kind === "shortcuts") (navigate("settings"), setSettingsAt((s) => ({ section: "shortcuts", n: s.n + 1 })));
     else if (action.kind === "theme") {
       const next = { ...loadSettings(), theme: action.theme }; // the same setting as Instellingen › Weergave
@@ -523,7 +528,8 @@ export function App() {
         active={page === "workflow-edit" ? "setup" : page === "fix" ? "issues" : page}
         onNavigate={navigate}
         user={user}
-        onSettings={() => navigate("settings")}
+        onSettings={() => (update.state === "available" ? openAbout() : navigate("settings"))}
+        settingsNote={update.state === "available" ? `version ${update.version} is available` : undefined}
         running={running.map((r) => ({ ...r, onPress: () => ("task" in r ? openTask(r.id) : navigate(r.page)) }))}
         status={project ? indexLine(index, now, refreshIndex, project.framework !== "nextjs") : undefined}
         search={{ onPress: () => (setQuery(""), setPalette("all")), shortcut: shortcutLabel("search") }}

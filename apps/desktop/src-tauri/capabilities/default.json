@@ -10,6 +10,8 @@
     "notification:allow-is-permission-granted",
     "notification:allow-request-permission",
     { "identifier": "shell:allow-spawn", "allow": [{ "name": "binaries/nightdog", "sidecar": true }] },
-    "shell:allow-stdin-write"
+    "shell:allow-stdin-write",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

@@ -9,12 +9,13 @@ export interface AppSettings {
   reduceMotion?: boolean; // unset: follow the OS
   projectsDir?: string; // where Project openen starts
   openLast: boolean; // open the last project at start
+  checkUpdates: boolean; // look for a new version at start and once a day (decision 0132)
   profile: McpProfile; // for projects without a profile of their own
   aiLimit: number; // requests of the AI test questions per month (decision 0077)
 }
 
 const key = "nightdog.settings";
-export const DEFAULTS: AppSettings = { theme: "light", openLast: true, profile: "build", aiLimit: 200 };
+export const DEFAULTS: AppSettings = { theme: "light", openLast: true, checkUpdates: true, profile: "build", aiLimit: 200 };
 export const MAX_AI_LIMIT = 10_000;
 export const isAiLimit = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MAX_AI_LIMIT;
 
@@ -29,6 +30,7 @@ export function parseSettings(raw: string | null): AppSettings {
     ...(typeof v.reduceMotion === "boolean" && { reduceMotion: v.reduceMotion }),
     ...(typeof v.projectsDir === "string" && v.projectsDir && { projectsDir: v.projectsDir }),
     openLast: typeof v.openLast === "boolean" ? v.openLast : DEFAULTS.openLast,
+    checkUpdates: typeof v.checkUpdates === "boolean" ? v.checkUpdates : DEFAULTS.checkUpdates,
     profile: ["design", "build", "ship"].includes(v.profile as string) ? (v.profile as McpProfile) : DEFAULTS.profile,
     aiLimit: isAiLimit(v.aiLimit) ? v.aiLimit : DEFAULTS.aiLimit,
   };

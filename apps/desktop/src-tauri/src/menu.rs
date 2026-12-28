@@ -53,6 +53,7 @@ pub mod mac {
             .item(
                 &SubmenuBuilder::new(app, "Nightdog")
                     .about_with_text("About Nightdog", None)
+                    .item(&item("update", "Check for Updates…", "")?)
                     .separator()
                     .item(&item("settings", "Settings…", "Cmd+,")?)
                     .separator()

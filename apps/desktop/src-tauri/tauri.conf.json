@@ -44,10 +44,21 @@
       "binaries/nightdog",
       "binaries/nightdog-esbuild"
     ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "12.0",
       "signingIdentity": "-",
       "entitlements": "entitlements.plist"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/Carstenhanekamp/nightdog/releases/latest/download/latest.json"]
     }
   }
 }
