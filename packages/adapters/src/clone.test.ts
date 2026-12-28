@@ -67,7 +67,7 @@ describe("progress and cancel", () => {
   });
 
   it("stops git and removes only what it made", async () => {
-    const server = createServer(() => {}).listen(0, "127.0.0.1"); // answers nothing
+    const server = createServer((s) => s.on("error", () => {})).listen(0, "127.0.0.1"); // answers nothing; on Windows a stopped git breaks the connection off
     await new Promise((r) => server.once("listening", r));
     const slow = `http://127.0.0.1:${(server.address() as { port: number }).port}/noor-dev/website.git`;
     const parent = folder("cancel");

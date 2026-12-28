@@ -196,7 +196,7 @@ it("answers a clone that cannot work, and stops one that runs (plan 0086)", asyn
   expect(dir.path).toBe(join(dir.home, "Nightdog"));
   const parent = mkdtempSync(join(tmpdir(), "nightdog-rpc-clone-"));
   expect(await rpc("project.clone", { id: "1", url: "nonsense", parent })).toMatchObject({ state: "failed" });
-  const server = createServer(() => {}).listen(0, "127.0.0.1"); // answers nothing
+  const server = createServer((s) => s.on("error", () => {})).listen(0, "127.0.0.1"); // answers nothing; on Windows a stopped git breaks the connection off
   await new Promise((r) => server.once("listening", r));
   const running = rpc("project.clone", { id: "2", url: `http://127.0.0.1:${(server.address() as { port: number }).port}/noor-dev/website.git`, parent });
   await new Promise((r) => setTimeout(r, 300));
