@@ -6,8 +6,8 @@ import { constant, isFunction, keyOf, literal, reachOf, scoped, unwrap, type May
 
 // Reading a Payload collection runs its hooks, and those can do anything. For the live check: which can be read without.
 // Also what is read along with it: a relationship is filled in with the other document, and that runs the hooks of that one.
-const ON_READ = /^(?:beforeOperation|beforeRead|afterRead|afterOperation)$/;
-const NOT_ON_READ = /^(?:admin|validate|endpoints|custom|typescript|indexes|label|labels|filterOptions)$/;
+const ON_READ = /^(?:beforeOperation|beforeRead|afterRead|afterOperation|afterError)$/; // afterError: also when someone is refused
+const NOT_ON_READ = /^(?:admin|validate|custom|typescript|indexes|label|labels|filterOptions)$/;
 
 interface Seen {
   hooked: boolean;
@@ -66,6 +66,14 @@ function look(r: Reader, start: ObjectLiteralExpression): Seen {
       return;
     }
     if (key === "strategies" || key === "blockReferences") return void (out.hooked = true); // asked on every request; or named somewhere else
+    if (key === "endpoints") {
+      // An own GET comes before Payload's, and `/:id` also catches `/init`.
+      const list = Node.isPropertyAssignment(n) ? unwrap(n.getInitializer()) : undefined;
+      if (/^false$/.test(list?.getText() ?? "")) return;
+      const posts = (e: Node) => Node.isObjectLiteralExpression(e) && !e.getProperties().some(Node.isSpreadAssignment) && /^(?:post|put|patch|delete)$/i.test(stringProp(e, "method") ?? "");
+      if (!Node.isArrayLiteralExpression(list) || !list.getElements().every((e) => posts(unwrap(e)!))) out.hooked = true;
+      return;
+    }
     if (key && NOT_ON_READ.test(key)) return;
     if (key === "access") {
       const rules = Node.isPropertyAssignment(n) ? unwrap(n.getInitializer()) : undefined;
@@ -122,6 +130,7 @@ function wrapped(r: Reader, path: string): boolean {
   const sf = r.source(path);
   const config = sf?.getDescendantsOfKind(SyntaxKind.CallExpression).find((c) => nameOf(c) === "buildConfig")?.getArguments()[0];
   if (!Node.isObjectLiteralExpression(config) || /\.hooks\b/.test(sf!.getText()) || config.getProperties().some(Node.isSpreadAssignment)) return true;
+  if (config.getProperty("hooks")) return true; // afterError runs when a stranger is refused
   const list = config.getProperty("collections");
   if (!list) return false;
   const value = Node.isPropertyAssignment(list) ? unwrap(list.getInitializer()) : undefined;

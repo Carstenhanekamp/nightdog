@@ -130,11 +130,11 @@ export function LiveCheckCard({ project, run, open, onDone, onDomains }: { proje
           ) : (
             <p className="mt-3 mb-0 font-medium">{new URL(target).host}</p>
           )}
-          <p className="mt-3 mb-0 text-fg-2">Nightdog asks your site, and your Supabase project if it has the proof file too, what any visitor can ask: at most 200 times. It only reads, and skips routes that seem to change something. Answers are not kept.</p>
+          <p className="mt-3 mb-0 text-fg-2">Nightdog asks your site, and your Supabase project if it has the proof file too, what any visitor can ask: at most 200 times. It skips routes that seem to change something, going by the code in this folder, so deploy that first. Answers are not kept.</p>
           <div className="mt-3 flex items-start justify-between gap-4 border-t border-line pt-3">
             <div>
               <div className="font-medium">Also try the sign-in limit</div>
-              <div className={small}>Ten tries with an account that does not exist. Your site may refuse this computer for a while.</div>
+              <div className={small}>Ten tries per sign-in address, five addresses at most, with an account that does not exist. Your site may refuse this computer for a while.</div>
             </div>
             <Switch label="Also try the sign-in limit" isSelected={login} onChange={setLogin} />
           </div>

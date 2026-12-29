@@ -38,10 +38,10 @@ Risks in the Payload config itself (write access for everyone, a secret in the c
 The card *Your live site* asks your site what any visitor can ask (plan 0088, decision 0133). It works on your own site only:
 
 1. Add your domain on [Domains](domains.md), or the production address on Hosting. There is no field for another address.
-2. Click *Add proof file*. Nightdog makes a random code, keeps it in the keychain of this computer and writes its hash to `public/.well-known/nightdog.txt` (or `static/`). Commit and deploy that file.
+2. Click *Add proof file*. Nightdog makes a random code, keeps it in the keychain of this computer and writes its hash to `public/.well-known/nightdog.txt` (or `static/`). Commit and deploy that file. The address is part of the hash, so each address has its own line; after you add a domain, click it again.
 3. Click *Check*. Nightdog asks for the proof file first. Without your line on the live site it stops there.
 
-A colleague clicks *Add proof file* too; each computer has its own line. Someone who copies the repo has the hash, not the code, so they cannot start the check.
+A colleague clicks *Add proof file* too; each project folder on each computer has its own line, so a moved folder needs a new one. Someone who copies the repo has the hash, not the code, so they cannot start the check. And when they put their copy online, your line does not count for their address, so you cannot check their site either.
 
 **Supabase** is another address, so it needs its own proof: in your Supabase project, make a public storage bucket named `nightdog` and upload the same `nightdog.txt`. Without it Nightdog asks your Supabase project for that file and nothing else, and the card says that the tables were not tried.
 
@@ -54,9 +54,9 @@ A colleague clicks *Add proof file* too; each computer has its own line. Someone
 | Payload | collections anyone can read with personal fields, and a first admin that still has to be made |
 | Supabase | tables that are open on the live site while your migrations close them, or that hold personal columns; accounts without a confirmed address |
 | Sign-in pages | admin pages that open without signing in, and database tools anyone can reach |
-| Sign-in limit | ten tries with an account that does not exist. Only when you switch it on in the window |
+| Sign-in limit | ten tries per sign-in address, five addresses at most, with an account that does not exist. Only when you switch it on in the window |
 
-It sends `GET` and `HEAD`, at most 200 times in all; the sign-in tries are the only `POST`. It leaves out every route that has a parameter in its address or seems to change something, and says how many were tried. Nightdog reads that from the code: code that runs on every visit, such as a visitor log, runs for these requests too. Answers are looked at in memory and not kept: a finding has the address and the names of fields, never their content. Your site can refuse this computer for a while after the sign-in tries.
+It sends `GET` and `HEAD`, at most 200 times in all; the sign-in tries are the only `POST`. It leaves out every route that has a parameter in its address or seems to change something, and says how many were tried. Nightdog reads that from the code in your folder, not from what is online, so deploy first: a route you made safe only here still runs its old code there. Code that runs on every visit, such as a visitor log, runs for these requests too. Answers are looked at in memory and not kept: a finding has the address and the names of fields, never their content. Your site can refuse this computer for a while after the sign-in tries.
 
 Not checked: whether a stranger can *change* data (that cannot be tried without changing it), whether one user can see what belongs to another, database functions, and Supabase on your own domain. A site with a `basePath`, or an app in a subfolder of the repo, cannot be checked yet. *Nothing found* is about what was tried, not a promise that the site is safe.
 

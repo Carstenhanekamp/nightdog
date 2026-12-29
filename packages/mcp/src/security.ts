@@ -43,23 +43,24 @@ export async function readSecurity(root: string): Promise<SecurityOverview> {
 }
 
 type Result = { findings: Finding[]; partial?: string; skipped?: string[]; site?: string } | { error: string };
+type Seen = (f: Finding) => boolean | "dropped"; // dropped: not solved and not open, such as of a site that is not in the project any more
 // The same kind of key in the same file, in whichever commit or in none yet.
 const leakOf = (f: Finding) => f.key.replace(/:[^:]+:[^:]*$/, "");
 // A finding of the run before that is gone now is resolved, but only when this run could have seen it; else it stays.
 // A failed run keeps the last findings and says why.
-function nextRun(last: SourceRun | undefined, source: SecuritySource, result: Result, ranAt = Date.now(), seen: (f: Finding) => boolean = () => true): SourceRun {
+function nextRun(last: SourceRun | undefined, source: SecuritySource, result: Result, ranAt = Date.now(), seen: Seen = () => true): SourceRun {
   if ("error" in result) return { source, ranAt, error: result.error, ...(last?.site ? { site: last.site } : {}), findings: last?.findings ?? [], resolved: last?.resolved ?? [] };
   const { findings, partial, skipped, site } = result;
   const keys = new Set(findings.map((f) => f.key));
   const committed = new Set(findings.filter((f) => f.commit).map(leakOf));
   // A key that was not committed yet and now is: the same leak, not a solved one.
   const gone = (last?.findings ?? []).filter((f) => !keys.has(f.key) && !(/^gitleaks:.*:new:\d+$/.test(f.key) && committed.has(leakOf(f))));
-  return { source, ranAt, ...(partial ? { partial } : {}), ...(skipped?.length ? { skipped } : {}), ...(site ? { site } : {}), findings: [...findings, ...gone.filter((f) => !seen(f))], resolved: gone.filter(seen) };
+  return { source, ranAt, ...(partial ? { partial } : {}), ...(skipped?.length ? { skipped } : {}), ...(site ? { site } : {}), findings: [...findings, ...gone.filter((f) => seen(f) === false)], resolved: gone.filter((f) => seen(f) === true) };
 }
 
 // Saves a run that something else than a scanner did: the live check. seen: whether this run looked where the finding was.
 // A run that started later and is saved already counts.
-export async function saveRun(root: string, source: SecuritySource, result: Result, o: { at?: number; seen?: (f: Finding) => boolean } = {}): Promise<SourceRun> {
+export async function saveRun(root: string, source: SecuritySource, result: Result, o: { at?: number; seen?: Seen } = {}): Promise<SourceRun> {
   const at = o.at ?? Date.now();
   const last = (await readRuns(root)).find((r) => r.source === source);
   if ((last?.ranAt ?? 0) > at) return last!;

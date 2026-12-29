@@ -13,7 +13,8 @@ export const PROOF_PATH = "/.well-known/nightdog.txt";
 export const SUPABASE_PROOF = "/storage/v1/object/public/nightdog/nightdog.txt"; // a public bucket "nightdog": only the owner of a project can make one
 export const newProofCode = () => randomBytes(32).toString("hex");
 const sha256 = (text: string) => createHash("sha256").update(text).digest();
-export const proofLine = (code: string) => `nightdog-site-proof=${sha256(code).toString("hex")}`;
+// The site is in the hash: the file is in Git, so a fork that someone else puts online shows it too, and must prove nothing.
+export const proofLine = (code: string, site: string) => `nightdog-site-proof=${sha256(`${code}:${new URL(site).host}`).toString("hex")}`;
 
 const UA = "Mozilla/5.0 (compatible; Nightdog)";
 const TIMEOUT = 10_000;
@@ -214,11 +215,11 @@ function pace(net: LiveNet) {
 type Pace = ReturnType<typeof pace>;
 
 // The one judgement on a proof, for the site and for its Supabase project.
-function shows(r: Answer | undefined, code: string): boolean {
+function shows(r: Answer | undefined, code: string, site: string): boolean {
   if (r?.status !== 200 || /^\s*</.test(r.body)) return false;
   const type = r.headers.get("content-type") ?? "";
   if (type && !/^text\/(?!html)/i.test(type)) return false;
-  const wanted = sha256(proofLine(code));
+  const wanted = sha256(proofLine(code, site));
   // Hashed first, so that both sides are equally long and the comparison takes as long for any line.
   return r.body.split(/\r?\n/).map((l) => timingSafeEqual(sha256(l.trim()), wanted)).includes(true);
 }
@@ -268,7 +269,7 @@ export async function proveSite(site: string, code: string, net: LiveNet = {}, l
       if (next && next.origin !== origin && /^https?:$/.test(next.protocol)) throw new Error(`${hostname} sends visitors on to ${next.hostname}. Add ${next.hostname} to Domains and check that address`);
       throw new Error(`${hostname} sends ${PROOF_PATH} on to another page, so it cannot be read. Nothing else was tried`);
     }
-    if (!shows(r, code)) throw new Error(`${hostname} does not show this computer's proof yet. Put the proof file online with a deploy, and check again. Nothing else was tried`);
+    if (!shows(r, code, origin)) throw new Error(`${hostname} does not show this computer's proof for this address yet. Put the proof file online with a deploy, and check again. Nothing else was tried`);
 
     const client = locked(origin, send, p);
     const allowed = new Set(logins.filter((l) => safePath(l) && !/[?#]/.test(l)));
@@ -280,7 +281,7 @@ export async function proveSite(site: string, code: string, net: LiveNet = {}, l
         return p.run(send.ask, new URL(path, origin).href, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(body) }, 32_000, true);
       },
       async still() {
-        const once = async () => shows(await p.run(send.ask, origin + PROOF_PATH, PLAIN, 64_000, true, true), code);
+        const once = async () => shows(await p.run(send.ask, origin + PROOF_PATH, PLAIN, 64_000, true, true), code, origin);
         return (await once()) || (await once()); // one lost answer is no block
       },
       async supabase(ref, key) {
@@ -289,7 +290,7 @@ export async function proveSite(site: string, code: string, net: LiveNet = {}, l
         const other = await connect(base, net);
         opened.push(other);
         const r = await p.run(other.ask, base + SUPABASE_PROOF, PLAIN, 64_000, true);
-        if (!shows(r, code)) throw new NoProof("This Supabase project does not show the proof");
+        if (!shows(r, code, origin)) throw new NoProof("This Supabase project does not show the proof");
         // The new keys are no JWT and go in `apikey` alone; the old anon key goes in both.
         return locked(base, other, p, { apikey: key, ...(key.startsWith("eyJ") ? { authorization: `Bearer ${key}` } : {}) });
       },

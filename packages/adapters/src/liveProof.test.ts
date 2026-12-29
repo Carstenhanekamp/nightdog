@@ -13,7 +13,7 @@ function net(answer: (url: string) => Response, more: LiveNet = {}) {
   return { log, o };
 }
 const text = (body: string, type = "text/plain") => new Response(body, { headers: { "content-type": type } });
-const proof = () => text(`nightdog-site-proof=${"0".repeat(64)}\r\n${proofLine(CODE)}\r\n`);
+const proof = () => text(`nightdog-site-proof=${"0".repeat(64)}\r\n${proofLine(CODE, SITE)}\r\n`);
 
 describe("the gate", () => {
   it("opens for this computer's line, also next to those of others", async () => {
@@ -24,13 +24,14 @@ describe("the gate", () => {
 
   it.each<[string, () => Response]>([
     ["no file", () => new Response("Not found", { status: 404 })],
-    ["the line of another computer", () => text(proofLine(newProofCode()))],
+    ["the line of another computer", () => text(proofLine(newProofCode(), SITE))],
+    ["our own line for another address, on a fork that someone else put online", () => text(`${proofLine(CODE, "https://www.shop.example.org")}\n${proofLine(CODE, "https://original.example")}`)],
     ["the code itself in place of its hash", () => text(CODE)],
-    ["a page for every address", () => text(`<!doctype html>\n${proofLine(CODE)}\n`, "text/html")],
-    ["html that says it is text", () => text(`<html>\n${proofLine(CODE)}\n</html>`)],
-    ["the line inside another line", () => text(`see ${proofLine(CODE)}`)],
-    ["the line on an error page", () => new Response(proofLine(CODE), { status: 500 })],
-    ["the line after the part that is read", () => text(`${"a\n".repeat(40_000)}${proofLine(CODE)}`)],
+    ["a page for every address", () => text(`<!doctype html>\n${proofLine(CODE, SITE)}\n`, "text/html")],
+    ["html that says it is text", () => text(`<html>\n${proofLine(CODE, SITE)}\n</html>`)],
+    ["the line inside another line", () => text(`see ${proofLine(CODE, SITE)}`)],
+    ["the line on an error page", () => new Response(proofLine(CODE, SITE), { status: 500 })],
+    ["the line after the part that is read", () => text(`${"a\n".repeat(40_000)}${proofLine(CODE, SITE)}`)],
   ])("stays shut for %s, after one request", async (_name, answer) => {
     const { o, log } = net(answer);
     await expect(proveSite(SITE, CODE, o)).rejects.toThrow(/does not show this computer's proof/);
@@ -56,7 +57,7 @@ describe("the gate", () => {
   });
 
   it("does not start without a real code: the hash of an empty one is known to everyone", async () => {
-    const { o, log } = net(() => text(proofLine("")));
+    const { o, log } = net(() => text(proofLine("", SITE)));
     await expect(proveSite(SITE, "", o)).rejects.toThrow("no proof code");
     expect(log).toEqual([]);
   });
@@ -95,7 +96,7 @@ describe("the client after the proof", () => {
   });
 
   it("asks a Supabase project for its own proof first, without a key, and nothing more without it", async () => {
-    for (const bad of [() => text(proofLine(newProofCode())), () => text(proofLine(CODE), "text/html"), () => new Response(null, { status: 302, headers: { location: SITE + PROOF_PATH } }), () => new Response("{}", { status: 400 })]) {
+    for (const bad of [() => text(proofLine(newProofCode(), SITE)), () => text(proofLine(CODE, SITE), "text/html"), () => new Response(null, { status: 302, headers: { location: SITE + PROOF_PATH } }), () => new Response("{}", { status: 400 })]) {
       const { o, log } = net((u) => (u === `https://${REF}.supabase.co${SUPABASE_PROOF}` ? bad() : answer(u)));
       await expect((await open(o)).supabase(REF, KEY)).rejects.toThrow(NoProof);
       expect(log).toHaveLength(2);

@@ -1,5 +1,5 @@
 import { checkLive, proofLine } from "@nightdog/adapters";
-import type { LiveCheckState, LiveTargets, SecurityOverview } from "@nightdog/protocol";
+import type { Finding, LiveCheckState, LiveTargets, SecurityOverview } from "@nightdog/protocol";
 import { existsSync } from "node:fs";
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
@@ -20,24 +20,26 @@ const isCode = (code: unknown): code is string => typeof code === "string" && /^
 const proofFolder = (root: string) => (!existsSync(join(root, "public")) && existsSync(join(root, "static")) ? "static" : "public");
 const proofPath = (root: string) => join(root, proofFolder(root), ".well-known", "nightdog.txt");
 const readProof = (root: string) => readFile(proofPath(root), "utf8").catch((e) => (e.code === "ENOENT" ? "" : Promise.reject(e)));
-const holds = (text: string, code: string) => text.split(/\r?\n/).some((l) => l.trim() === proofLine(code));
+const missing = (text: string, code: string, sites: string[]) => sites.map((s) => proofLine(code, s)).filter((line) => !text.split(/\r?\n/).some((l) => l.trim() === line));
 
 export async function readLiveState(root: string, code?: unknown): Promise<LiveCheckState> {
-  return { sites: await liveSites(root), proofFile: `${proofFolder(root)}/.well-known/nightdog.txt`, proven: isCode(code) && holds(await readProof(root), code) };
+  const sites = await liveSites(root);
+  return { sites, proofFile: `${proofFolder(root)}/.well-known/nightdog.txt`, proven: isCode(code) && sites.length > 0 && !missing(await readProof(root), code, sites).length };
 }
 
-// Adds this computer's line; the lines of others stay.
+// Adds this computer's line for each site of the project; the lines of others stay.
 export async function writeProof(root: string, code: unknown): Promise<LiveCheckState> {
   if (!isCode(code)) throw new Error("Not a proof code");
   const folder = join(root, proofFolder(root), ".well-known");
   const text = await readProof(root);
-  if (!holds(text, code)) {
+  const lines = missing(text, code, await liveSites(root));
+  if (lines.length) {
     // A link in the repo could lead the line to a file outside the project. The folders that exist are looked at before one is made.
     const real = await realpath(root);
     for (const at of [join(root, proofFolder(root)), folder]) if (existsSync(at) && !(await realpath(at)).startsWith(real + sep)) throw new Error("The public folder is a link to a place outside the project");
     if (await lstat(proofPath(root)).then((f) => !f.isFile(), () => false)) throw new Error("nightdog.txt is not an ordinary file");
     await mkdir(folder, { recursive: true });
-    await writeFile(proofPath(root), `${text}${text && !text.endsWith("\n") ? "\n" : ""}${proofLine(code)}\n`);
+    await writeFile(proofPath(root), `${text}${text && !text.endsWith("\n") ? "\n" : ""}${lines.join("\n")}\n`);
   }
   return readLiveState(root, code);
 }
@@ -48,12 +50,20 @@ export async function runLiveCheck(root: string, o: { site: unknown; code: unkno
   if (!isCode(o.code)) throw new Error("Add the proof file first");
   const at = Date.now();
   const hosts = new Set((await liveSites(root)).map((x) => new URL(x).host));
+  const hostOf = (f: Finding) => f.key.split(":")[2]; // live:<rule>:<host>:<name>; the url of a Supabase finding is that of Supabase
   const result = await check(site, o.code, o.targets, { login: o.login === true }).then(
     (r) => ({ ...r, site }),
     (e: Error) => ({ error: e.message }),
   );
+  if ("error" in result) {
+    await saveRun(root, "live", result, { at });
+    throw new Error(result.error);
+  }
   // What was not looked at this time, also of another site of the project, stays as it was; a site that left the list goes with it.
-  await saveRun(root, "live", result, { at, seen: "error" in result ? undefined : (f) => result.looked(f) || !f.url || (!hosts.has(new URL(f.url).host) && !f.key.startsWith("live:supabase")) });
-  if ("error" in result) throw new Error(result.error);
+  const seen = (f: Finding) => (hosts.has(hostOf(f)) ? result.looked(f) : "dropped");
+  const before = (await readSecurity(root)).runs.find((r) => r.source === "live")?.findings ?? [];
+  const left = before.filter((f) => hostOf(f) === new URL(site).host && seen(f) === false && !result.findings.some((n) => n.key === f.key)).length;
+  const partial = [result.partial, left ? `${left} earlier ${left === 1 ? "problem" : "problems"} could not be tried again, so ${left === 1 ? "it stays" : "they stay"} open.` : ""].filter(Boolean).join(" ");
+  await saveRun(root, "live", { site, findings: result.findings, ...(partial ? { partial } : {}) }, { at, seen });
   return readSecurity(root);
 }

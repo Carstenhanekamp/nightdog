@@ -20,7 +20,7 @@ const route = (path: string, more = {}) => ({ path, file: `app${path}/route.ts`,
 // A made-up site, by address. Paths belong to the site; everything not named is a 404.
 async function check(pages: Record<string, Page>, t: Partial<LiveTargets> = {}, o: Parameters<typeof checkLive>[3] = {}, rest?: () => Response) {
   const log: { method: string; url: string; headers: Record<string, string>; body?: string }[] = [];
-  const all: Record<string, Page> = { "/": () => html("<h1>Shop</h1>", SAFE), [PROOF_PATH]: () => new Response(proofLine(CODE), { headers: { "content-type": "text/plain" } }), [DB + SUPABASE_PROOF]: () => new Response(proofLine(CODE), { headers: { "content-type": "text/plain" } }), ...pages };
+  const all: Record<string, Page> = { "/": () => html("<h1>Shop</h1>", SAFE), [PROOF_PATH]: () => new Response(proofLine(CODE, SITE), { headers: { "content-type": "text/plain" } }), [DB + SUPABASE_PROOF]: () => new Response(proofLine(CODE, SITE), { headers: { "content-type": "text/plain" } }), ...pages };
   const result = await checkLive(SITE, CODE, targets(t), {
     resolve: async () => ["93.184.216.34"],
     wait: async () => {},
@@ -60,7 +60,7 @@ it("stays silent on a site that is in order", async () => {
 it("throws without proof and tries nothing else", async () => {
   const log: string[] = [];
   const all = targets({ routes: [route("/api/admin")], logins: [{ path: "/api/login", file: "x", user: "email", password: PW }] });
-  await expect(checkLive(SITE, CODE, all, { login: true, resolve: async () => ["93.184.216.34"], fetch: async (url) => (log.push(url), html(proofLine(CODE))) })).rejects.toThrow("proof");
+  await expect(checkLive(SITE, CODE, all, { login: true, resolve: async () => ["93.184.216.34"], fetch: async (url) => (log.push(url), html(proofLine(CODE, SITE))) })).rejects.toThrow("proof");
   expect(log).toEqual([SITE + PROOF_PATH]);
 });
 
@@ -242,6 +242,14 @@ describe("Supabase", () => {
     expect(db.every((l) => l.headers.apikey === KEY && !("authorization" in l.headers))).toBe(true);
     expect(JSON.stringify(r.findings)).not.toContain(KEY);
   });
+  it("does not take an empty table without row level security for a closed one, and says when no table is known", async () => {
+    const pages = { "/": home(`"${DB}","${KEY}"`), [at("off")]: none, [at("own")]: none };
+    const own = { name: "own", command: "select" as const, roles: ["public"], using: "(auth.uid() = user_id)", file: "1.sql" };
+    const r = await check(pages, { tables: [table("off", ["email"], { rls: false }), table("own", ["email"], { policies: [own] })] });
+    expect(["off", "own"].map((t) => r.was("supabase-personal", t))).toEqual([false, true]);
+    expect((await check(pages)).partial).toContain("tables are not known");
+    expect((await check({}, {}, { login: true })).partial).toContain("no sign-in address was found");
+  });
   it("sends the old anon key in both headers, and finds sign-up without confirming", async () => {
     const jwt = ["{\"alg\":\"HS256\"}", JSON.stringify({ role: "anon", ref: REF }), "signature-of-it"].map((p) => Buffer.from(p).toString("base64url")).join(".");
     const settings = { disable_signup: false, mailer_autoconfirm: true, external: { email: true } };
@@ -346,7 +354,7 @@ describe("what was looked at", () => {
     // From the first API route on, everything is refused, without a word on why.
     let shut = false;
     const page = (made: Page): Page => (init) => (shut ? new Response("Forbidden", { status: 403 }) : typeof made === "function" ? made(init) : made);
-    const r = await check({ "/": page(() => html("", SAFE)), [PROOF_PATH]: page(() => new Response(proofLine(CODE), { headers: { "content-type": "text/plain" } })), "/api/users": () => ((shut = true), new Response("Forbidden", { status: 403 })) }, { routes: [route("/api/users")], pages: ["/admin"] });
+    const r = await check({ "/": page(() => html("", SAFE)), [PROOF_PATH]: page(() => new Response(proofLine(CODE, SITE), { headers: { "content-type": "text/plain" } })), "/api/users": () => ((shut = true), new Response("Forbidden", { status: 403 })) }, { routes: [route("/api/users")], pages: ["/admin"] });
     expect(r.was("no-csp", "/")).toBe(true); // before it started
     expect([r.was("api-personal", "/api/users"), r.was("admin-page", "/admin"), r.was("open-env", "/.env")]).toEqual([false, false, false]);
     expect(r.partial).toContain("started to block");

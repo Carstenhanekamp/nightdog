@@ -728,7 +728,7 @@ export interface LiveCollection {
 export interface LiveCheckState {
   sites: string[]; // origins from Domains and Hosting that may be checked
   proofFile: string; // relative to the project
-  proven: boolean; // the proof file holds this computer's line; whether the site serves it is asked when the check starts
+  proven: boolean; // the proof file holds this computer's line for each of these sites; whether the site serves it is asked when the check starts
 }
 
 // Hosting (4.5): where each environment runs, its last deploy, and whether the project is ready for it.

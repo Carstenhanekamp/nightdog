@@ -44,8 +44,10 @@ test("the proof file holds the hash, never the code, and keeps a colleague's lin
   await writeProof(root, CODE);
   await writeProof(root, CODE);
   const text = await readFile(join(root, "public", ".well-known", "nightdog.txt"), "utf8");
-  expect(text).toBe(`${proofLine(OTHER)}\n${proofLine(CODE)}\n`);
+  expect(text).toBe(`${[OTHER, CODE].flatMap((c) => ["https://www.shop.example", "https://shop.example"].map((s) => proofLine(c, s))).join("\n")}\n`);
   expect(text).not.toContain(CODE);
+  await writeFile(join(root, ".nightdog", "config.json"), JSON.stringify({ domains: ["shop.example", "new.example"] }));
+  expect((await readLiveState(root, CODE)).proven).toBe(false); // a new address needs its own line
   await expect(writeProof(root, "short")).rejects.toThrow("Not a proof code");
 });
 
@@ -55,11 +57,12 @@ test("what was not looked at stays, also of the other site; a failed check keeps
   const looked = (...rules: string[]) => (f: Finding) => f.url === "https://shop.example/" && rules.includes(f.rule);
   await run("https://www.shop.example", { findings: [finding("no-csp", "www.shop.example"), finding("open-env", "old.example")], looked: () => false });
   const first = live(await run("https://shop.example", { findings: [finding("open-env"), finding("no-csp")], looked: looked() }));
+  expect(first.resolved).toEqual([]);
   expect(first.findings.map((f) => f.url)).toEqual(["https://shop.example/", "https://shop.example/", "https://www.shop.example/"]); // old.example is not in the project
   const second = live(await run("https://shop.example", { findings: [], looked: looked("no-csp"), partial: "stopped early" }));
   expect(second.findings.map((f) => f.key)).toEqual(["live:open-env:shop.example:/", "live:no-csp:www.shop.example:/"]);
   expect(second.resolved.map((f) => f.key)).toEqual(["live:no-csp:shop.example:/"]);
-  expect(second).toMatchObject({ partial: "stopped early", site: "https://shop.example" });
+  expect(second).toMatchObject({ partial: "stopped early 1 earlier problem could not be tried again, so it stays open.", site: "https://shop.example" });
   const failing = (async () => Promise.reject(new Error("no proof on the site"))) as never;
   await expect(runLiveCheck(root, { site: "https://shop.example", code: CODE, targets }, failing)).rejects.toThrow("no proof");
   expect((await readSecurity(root)).runs.find((r) => r.source === "live")).toMatchObject({ error: "no proof on the site", findings: second.findings });

@@ -29,7 +29,7 @@ A test project with 10 planted mistakes: Semgrep `p/default` found 1, a rough se
 ### Only your own site
 
 - The address is never typed. It comes from Domains or the production address in Hosting, over https.
-- **Proof**: Nightdog makes a random code, keeps it in the keychain of this computer, and writes its SHA-256 to `.well-known/nightdog.txt` in the project's public folder. Only when the live site serves that line does the check start. A domain in someone's config is not enough, and neither is a clone of a public repo: the clone has the hash, not the code.
+- **Proof**: Nightdog makes a random code, keeps it in the keychain of this computer, and writes the SHA-256 of that code and the address to `.well-known/nightdog.txt` in the project's public folder. Only when the live site serves that line does the check start. A domain in someone's config is not enough, and neither is a clone of a public repo: the clone has the hash, not the code. A fork that someone else puts online shows a line for another address, so that opens nothing.
 - Every request is locked to that origin; redirects are not followed and internal addresses are refused. The one exception is the Supabase project of the site, and only when it shows the same proof line in a public bucket named `nightdog`.
 - It starts on a click in the app. The MCP server shows the result and cannot start it.
 
@@ -44,7 +44,7 @@ A test project with 10 planted mistakes: Semgrep `p/default` found 1, a rough se
 | Payload | `GET` | collections anyone can read with personal fields, a first admin that is still to be made, an open GraphQL playground |
 | Supabase | `HEAD`, public key | tables that are open while the migrations say closed, or that hold personal columns; sign-up without confirming an address |
 | Sign-in pages | `GET` | which are public, and database tools that are |
-| Sign-in limit | `POST`, asked separately | ten tries with a made-up account; stops at the first refusal |
+| Sign-in limit | `POST`, asked separately | ten tries per sign-in address, five at most, with a made-up account; stops at the first refusal |
 
 It never sends `PUT`, `PATCH` or `DELETE`, and no `POST` but the sign-in tries. Answers are looked at in memory and never saved: a finding holds the address, the kind and field names. At most 200 requests, four at a time.
 

@@ -478,7 +478,10 @@ export async function checkLive(site: string, code: string, targets: LiveTargets
 
     await part("Trying the Supabase tables without signing in", async () => {
       const tables = targets.tables.filter((t) => t.source === "supabase" && /^[^\s./\\?#%\p{C}]{1,63}$/u.test(t.name));
-      if (!tables.length) return;
+      if (!tables.length) {
+        if (/https:\/\/[a-z0-9]{20}\.supabase\.co\b/.test(sentCode)) notes.add("The site uses Supabase, but the project has no migrations, so its tables are not known and were not tried.");
+        return;
+      }
       if (!codeRead) throw new Skip("The Supabase tables were not tried, because the scripts of the site could not be read.");
       const refs = [...new Set([...sentCode.matchAll(/https:\/\/([a-z0-9]{20})\.supabase\.co\b/g)].map((m) => m[1]))];
       if (refs.length !== 1) throw new Skip(refs.length ? "The site names more than one Supabase project, so the tables were not tried." : "The Supabase tables were not tried: the site does not show visitors which Supabase project it uses.");
@@ -508,7 +511,8 @@ export async function checkLive(site: string, code: string, targets: LiveTargets
         const r = await db.head(`${path}?select=*&limit=1`);
         if (!real(r)) return;
         const range = r.headers.get("content-range") ?? "";
-        if ([401, 403, 404].includes(r.status) || (okay(r) && range.startsWith("*/"))) return judge(t.name, "supabase-open", "supabase-personal");
+        // No rows: the rules hide them, or the table is empty just now. Only with row level security in the migrations is it the first.
+        if ([401, 403, 404].includes(r.status) || (okay(r) && range.startsWith("*/") && (closed(t) || t.rls))) return judge(t.name, "supabase-open", "supabase-personal");
         if (!okay(r) || !/^\d+-\d+\//.test(range)) return;
         if (t.rls !== undefined && !closed(t)) judge(t.name, "supabase-open");
         const names = t.fields.filter(privateColumn).map((f) => f.name);
@@ -540,6 +544,7 @@ export async function checkLive(site: string, code: string, targets: LiveTargets
     if (o.login === true) {
       free(last);
       await part("Trying to sign in with a made-up account", async () => {
+        if (!doors.length) throw new Skip("The sign-in limit was not tried: no sign-in address was found in the code.");
         const unclear: string[] = [];
         // Cookies that every visitor gets are no sign of a sign-in.
         const usual = new Set((await Promise.all([...memo.values()].map((r) => r.catch(() => undefined)))).flatMap((r) => (r ? sessionCookies(r).map((c) => c.name) : [])));
