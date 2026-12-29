@@ -29,6 +29,7 @@ export const LONG: Record<string, Omit<Activity, "id" | "since">> = {
   "findability.aitest": { label: "AI test", page: "findability" },
   "domains.check": { label: "Checking domains", page: "domains" },
   "security.setup": { label: "Installing scanners", page: "security" },
+  "live.check": { label: "Checking your live site", page: "security" },
   "packages.install": { label: "Installing package", page: "setup" },
   "packages.retry": { label: "Installing package", page: "setup" },
   "git.fetch": { label: "Getting the latest from GitHub", page: "git" },
@@ -43,7 +44,7 @@ export const LONG: Record<string, Omit<Activity, "id" | "since">> = {
 const calls = new Map<string, Promise<unknown>>();
 export function once(root: string, method: string, params: unknown, run: () => Promise<unknown>): Promise<unknown> {
   // A crawl counts per site: the one the page starts by itself must not run next to the one with speed the user started.
-  const key = JSON.stringify([root, method, method === "findability.check" ? ((params as { site?: string })?.site ?? null) : params]);
+  const key = JSON.stringify([root, method, method === "findability.check" ? ((params as { site?: string })?.site ?? null) : method === "live.check" ? null : params]); // the live check: one at a time, so its limit on requests holds
   const known = method !== "mcp.login" && calls.get(key); // a closed browser tab leaves the old sign-in waiting: a click opens a new one
   if (known) return known;
   const end = begin(root, { id: method, ...LONG[method] });

@@ -1,4 +1,4 @@
-import type { Collection, Component, ComponentInfo, DataPath, DataTable, IndexedFile, IndexSummary, Issue, PathEdge, PathGap, PreviewStatus, Route, Structure, StructureMap } from "@nightdog/protocol";
+import type { Collection, Component, ComponentInfo, DataPath, DataTable, IndexedFile, IndexSummary, Issue, LiveTargets, PathEdge, PathGap, PreviewStatus, Route, Structure, StructureMap } from "@nightdog/protocol";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -12,6 +12,7 @@ import { allCollections, buildStructure } from "./structure.ts";
 import { payloadIssues } from "./payloadChecks.ts";
 import { secretIssues, supabaseIssues } from "./accessChecks.ts";
 import { routeIssues, type Door } from "./routeChecks.ts";
+import { liveTargets } from "./liveTargets.ts";
 import { parseSupabase } from "./datamodel.ts";
 import { aliasesOf, resolveImport } from "./resolve.ts";
 import { dataGraph, type DataGraph } from "./paths.ts";
@@ -272,6 +273,19 @@ export class ProjectIndex {
     const open = this.opener();
     const guard = files.find((f) => /^(?:src\/)?(?:middleware|proxy)\.(?:ts|js|mjs)$/.test(f.path));
     return routeIssues(doors, open, guard && open(guard.path, `./${guard.path.split("/").pop()}`), strict);
+  }
+
+  // Plan 0088, step 5: what the live check may ask of the site. Read again on every call: it runs on a click.
+  async liveTargets(): Promise<LiveTargets> {
+    const [files, collections, open] = [[...this.files.values()], this.collections, this.opener()]; // before the first await, as payloadIssues
+    const read = (path: string) => {
+      try {
+        return readFileSync(join(this.root, ...path.split("/")), "utf8");
+      } catch {
+        return undefined;
+      }
+    };
+    return liveTargets({ files, collections, open, read, tables: await this.supabaseTables() });
   }
 
   // The project file an import leads to, with its text.

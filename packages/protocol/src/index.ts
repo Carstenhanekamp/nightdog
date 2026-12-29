@@ -705,6 +705,7 @@ export interface LiveTargets {
   tables: DataTable[]; // Supabase, from the migrations
   collections: LiveCollection[];
   payloadApi?: string; // Payload's REST prefix, "/api"; absent without Payload
+  left?: { routes: number; collections: number }; // not listed: a parameter in the path, or it may change something
 }
 export interface LiveRoute {
   path: string; // "/api/admin/orders"

@@ -30,7 +30,7 @@ A test project with 10 planted mistakes: Semgrep `p/default` found 1, a rough se
 
 - The address is never typed. It comes from Domains or the production address in Hosting, over https.
 - **Proof**: Nightdog makes a random code, keeps it in the keychain of this computer, and writes its SHA-256 to `.well-known/nightdog.txt` in the project's public folder. Only when the live site serves that line does the check start. A domain in someone's config is not enough, and neither is a clone of a public repo: the clone has the hash, not the code.
-- Every request is locked to that origin; redirects are not followed and internal addresses are refused. The one exception is the Supabase project whose address and public key the proven site itself sends to visitors.
+- Every request is locked to that origin; redirects are not followed and internal addresses are refused. The one exception is the Supabase project of the site, and only when it shows the same proof line in a public bucket named `nightdog`.
 - It starts on a click in the app. The MCP server shows the result and cannot start it.
 
 ### What it tries
@@ -65,7 +65,13 @@ Beveiliging, with one more card. Issues gets the check *Your live site*.
 
 ## Done when
 
-- [ ] Each rule and each probe has tests that find it and tests that rightly stay silent
-- [ ] A test shows no request leaves without proof, or to another host
-- [ ] Rules tried on real public code, with the false alarms counted
-- [ ] Screen, docs, guard, typecheck and tests
+- [x] Each rule and each probe has tests that find it and tests that rightly stay silent
+- [x] A test shows no request leaves without proof, or to another host
+- [x] Rules tried on real public code, with the false alarms counted
+- [x] Screen, docs, guard, typecheck and tests
+
+## Tried, and not tried
+
+- The rules ran on 79 public npm packages (10,507 files): 43 hits, of which 33 right, 8 debatable and 2 wrong. These are mostly starter templates. Ten rules had no hit there, so how often they are wrong is not known.
+- Semgrep, Gitleaks and OSV-Scanner really ran. Not tried: Nightdog's rules together with `p/default` (the registry was not reachable), and a live check of a real site or a real Supabase bucket.
+- The Security screen ran in Chromium with the real sidecar. Not tried: the app on macOS and Windows.

@@ -828,7 +828,7 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "nightdog_list_security_issues",
     {
       description:
-        "Security findings of the project: leaked secrets in the Git history (Gitleaks), vulnerable dependencies (OSV-Scanner), code issues (Semgrep CE) and what AI audits reported. Counts per severity, then one line per open finding, worst first. scan runs the installed scanners again first (can take minutes). branch: what is new and what is fixed on that branch compared with the base branch, from clean copies of both (scans when the branch has a newer commit, or with scan).",
+        "Security findings of the project: leaked secrets in the Git history and in files not committed yet (Gitleaks), vulnerable dependencies (OSV-Scanner), code issues (Semgrep CE), what the live check found on the site itself (only the user starts that, in the app) and what AI audits reported. Counts per severity, then one line per open finding, worst first. scan runs the installed scanners again first (can take minutes). branch: what is new and what is fixed on that branch compared with the base branch, from clean copies of both (scans when the branch has a newer commit, or with scan).",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         scan: z.boolean().optional().describe("Run the installed scanners again first"),
@@ -1004,6 +1004,7 @@ function recordCall(client: string, tool: string) {
 
 export { claudeState, connectClient, loginClaude, mcpTools, readMcpOverview, readMcpTools } from "./clients.ts";
 export { AUDITS, formatSecurity, leaksOutdated, onScan, placeOf, readSecurity, reportFindings, scanAgain, scanLeaks, scanOne, scanSecurity, SEVERITIES, sourceName } from "./security.ts";
+export { liveSites, readLiveState, runLiveCheck, writeProof } from "./liveCheck.ts";
 export { formatDataModel, readDataModel } from "./datamodel.ts";
 export { contentTargets, findLive, linkLive } from "./payloadPlaces.ts";
 export { deleteRecord, duplicateRecord, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "./content.ts";

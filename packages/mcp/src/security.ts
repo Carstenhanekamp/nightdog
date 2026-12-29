@@ -11,7 +11,7 @@ import { hidesCode, holdsSecret, looksLikeKey } from "./issueText.ts";
 // Beveiliging (plan 0011): the last run per source stays on this computer, never in the repo.
 // One file per source: the app and the MCP server are separate processes, so a scan and an AI report never overwrite each other.
 const cacheFile = (root: string, source: SecuritySource) => join(cacheDir(), `security-${createHash("sha256").update(root).digest("hex").slice(0, 16)}-${source}.json`);
-const SOURCES: SecuritySource[] = ["semgrep", "gitleaks", "osv", "security-review", "cloudflare-audit", "aikido"];
+const SOURCES: SecuritySource[] = ["semgrep", "gitleaks", "osv", "live", "security-review", "cloudflare-audit", "aikido"];
 export const AUDITS: SecuritySource[] = ["security-review", "cloudflare-audit", "aikido"];
 export const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
 
@@ -42,11 +42,30 @@ export async function readSecurity(root: string): Promise<SecurityOverview> {
   return { runs, installed };
 }
 
-// A finding of the run before that is gone now is resolved. A failed run keeps the last findings and says why.
-function nextRun(previous: SourceRun | undefined, source: SecuritySource, result: { findings: Finding[] } | { error: string }, ranAt = Date.now()): SourceRun {
-  if ("error" in result) return { source, ranAt, error: result.error, findings: previous?.findings ?? [], resolved: previous?.resolved ?? [] };
-  const keys = new Set(result.findings.map((f) => f.key));
-  return { source, ranAt, findings: result.findings, resolved: (previous?.findings ?? []).filter((f) => !keys.has(f.key)) };
+type Result = { findings: Finding[]; partial?: string; skipped?: string[]; site?: string } | { error: string };
+// The same kind of key in the same file, in whichever commit or in none yet.
+const leakOf = (f: Finding) => f.key.replace(/:[^:]+:[^:]*$/, "");
+// A finding of the run before that is gone now is resolved, but only when this run could have seen it; else it stays.
+// A failed run keeps the last findings and says why.
+function nextRun(last: SourceRun | undefined, source: SecuritySource, result: Result, ranAt = Date.now(), seen: (f: Finding) => boolean = () => true): SourceRun {
+  if ("error" in result) return { source, ranAt, error: result.error, ...(last?.site ? { site: last.site } : {}), findings: last?.findings ?? [], resolved: last?.resolved ?? [] };
+  const { findings, partial, skipped, site } = result;
+  const keys = new Set(findings.map((f) => f.key));
+  const committed = new Set(findings.filter((f) => f.commit).map(leakOf));
+  // A key that was not committed yet and now is: the same leak, not a solved one.
+  const gone = (last?.findings ?? []).filter((f) => !keys.has(f.key) && !(/^gitleaks:.*:new:\d+$/.test(f.key) && committed.has(leakOf(f))));
+  return { source, ranAt, ...(partial ? { partial } : {}), ...(skipped?.length ? { skipped } : {}), ...(site ? { site } : {}), findings: [...findings, ...gone.filter((f) => !seen(f))], resolved: gone.filter(seen) };
+}
+
+// Saves a run that something else than a scanner did: the live check. seen: whether this run looked where the finding was.
+// A run that started later and is saved already counts.
+export async function saveRun(root: string, source: SecuritySource, result: Result, o: { at?: number; seen?: (f: Finding) => boolean } = {}): Promise<SourceRun> {
+  const at = o.at ?? Date.now();
+  const last = (await readRuns(root)).find((r) => r.source === source);
+  if ((last?.ranAt ?? 0) > at) return last!;
+  const run = nextRun(last, source, result, at, o.seen);
+  await writeJson(cacheFile(root, source), run);
+  return run;
 }
 
 // Tells the app which scanner starts; the answer is called when it ends. One place, so every way to scan is covered.
@@ -62,14 +81,10 @@ export async function scanSecurity(root: string, exec?: Exec, paths: Partial<Rec
     bins.map(async ([s, bin]) => {
       const end = started(root, s);
       const result = await runScanner(s, root, exec, bin)
-        .then(
-          (findings) => ({ findings }),
-          (e: Error) => ({ error: e.message }),
-        )
+        .catch((e: Error) => ({ error: e.message }))
         .finally(end);
       // Saved per source: two scans can run at once (Semgrep takes minutes, a lockfile rescan seconds), and the one that started last counts.
-      const previous = (await readRuns(root)).find((r) => r.source === s);
-      if ((previous?.ranAt ?? 0) <= startedAt) await writeJson(cacheFile(root, s), nextRun(previous, s, result, startedAt));
+      await saveRun(root, s, result, { at: startedAt, seen: "sees" in result ? (f) => result.sees!(f.key) : undefined });
     }),
   );
   return readSecurity(root);
@@ -83,7 +98,7 @@ export async function leaksOutdated(root: string, bin = scannerPath("osv"), now 
   const run = (await readSecurity(root)).runs.find((r) => r.source === "osv");
   if (!run?.ranAt || !bin) return false;
   if (run.error) return now - run.ranAt > RETRY;
-  const files = new Set([...LOCKFILES, ...run.findings.flatMap((f) => f.file ?? [])]);
+  const files = new Set([...LOCKFILES, ...run.findings.flatMap((f) => f.file ?? []), ...(run.skipped ?? [])]);
   const times = await Promise.all([...files].map((f) => stat(join(root, ...f.split("/"))).then((s) => s.mtimeMs, () => 0)));
   return times.some((t) => t > run.ranAt! && t <= now); // a time in the future would scan forever
 }
@@ -119,14 +134,12 @@ export async function reportFindings(root: string, source: SecuritySource, repor
     seen.set(base, n);
     return { key: `${base}:${n}`, source, rule, title: r.title, severity: r.severity, ...(inside ? { file: inside } : {}), ...(inside && r.line ? { line: r.line } : {}), ...(r.detail ? { detail: r.detail } : {}), ...(r.fix ? { fix: r.fix } : {}) };
   });
-  const run = nextRun((await readRuns(root)).find((r) => r.source === source), source, { findings: [...new Map(findings.map((f) => [f.key, f])).values()] });
-  await writeJson(cacheFile(root, source), run);
-  return run;
+  return saveRun(root, source, { findings: [...new Map(findings.map((f) => [f.key, f])).values()] });
 }
 
-export const sourceName: Record<SecuritySource, string> = { semgrep: "Semgrep CE", gitleaks: "Gitleaks", osv: "OSV-Scanner", "security-review": "Claude /security-review", "cloudflare-audit": "Cloudflare security-audit", aikido: "Aikido" };
+export const sourceName: Record<SecuritySource, string> = { semgrep: "Semgrep CE", gitleaks: "Gitleaks", osv: "OSV-Scanner", live: "Live site", "security-review": "Claude /security-review", "cloudflare-audit": "Cloudflare security-audit", aikido: "Aikido" };
 const severityName: Record<Severity, string> = { critical: "critical", high: "high", medium: "medium", low: "low" };
-export const placeOf = (f: Finding) => [f.file && (f.line ? `${f.file}:${f.line}` : f.file), f.package, f.commit && `commit ${f.commit}`].filter(Boolean).join(" · ");
+export const placeOf = (f: Finding) => [f.file && (f.line ? `${f.file}:${f.line}` : f.file), f.url, f.package, f.commit && `commit ${f.commit}`].filter(Boolean).join(" · ");
 
 // Counts first, then one line per open finding, worst first.
 export function formatSecurity(o: SecurityOverview, ignored: Set<string>, all = false): string {
@@ -135,7 +148,7 @@ export function formatSecurity(o: SecurityOverview, ignored: Set<string>, all = 
   const head = o.runs.length
     ? `${findings.length} ${all ? "findings" : "open"}: ${SEVERITIES.map((s) => `${findings.filter((f) => f.severity === s).length} ${severityName[s]}`).join(", ")}.`
     : "No scan yet.";
-  const runs = o.runs.map((r) => `${sourceName[r.source]}: ${r.error ? `failed (${r.error})` : `${r.findings.length} found`}${r.ranAt ? `, ${new Date(r.ranAt).toISOString().slice(0, 16).replace("T", " ")}` : ""}`);
+  const runs = o.runs.map((r) => `${sourceName[r.source]}: ${r.error ? `failed (${r.error})` : `${r.findings.length} found${r.partial ? `, partly checked (${r.partial})` : ""}`}${r.ranAt ? `, ${new Date(r.ranAt).toISOString().slice(0, 16).replace("T", " ")}` : ""}`);
   const sorted = [...findings].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
   const MAX = 40;
   const lines = sorted.slice(0, MAX).map((f) => `${severityName[f.severity].padEnd(9)}${f.title}  ${placeOf(f)}  (${sourceName[f.source]}${ignored.has(`scanner:${f.key}`) ? ", ignored" : ""})${f.source === "osv" && f.fix ? `  ${f.fix}` : ""}`);
