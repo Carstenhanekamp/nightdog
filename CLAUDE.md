@@ -12,7 +12,7 @@
 
 - `pnpm install`: install everything (Node 22.18+, pnpm via corepack, Rust for the app)
 - `pnpm tauri dev`: build the sidecar and start the desktop app
-- `pnpm tauri build`: build the app locally (unsigned)
+- `pnpm tauri build`: build the app locally (no certificate, decision 0131)
 - `pnpm nightdog mcp`: start the MCP server on stdio (`pnpm nightdog` alone is the sidecar)
 - `pnpm test`: unit tests (Vitest)
 - `pnpm typecheck`: typecheck all packages

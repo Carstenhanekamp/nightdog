@@ -1,4 +1,4 @@
-import { exampleNames, packageManager } from "@nightdog/adapters";
+import { exampleNames, packageManager, shellPath } from "@nightdog/adapters";
 import { slugOf, writeText } from "@nightdog/core";
 import type { InstallStep, PackagesOverview, RecipeChange, RecipeStatus, Route } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
@@ -234,12 +234,14 @@ export async function readPackages(root: string, routes: Route[] = [], recipes?:
 
 export type Install = (command: string[], cwd: string) => Promise<{ code: number; output: string }>;
 // Windows: pnpm, yarn and npm are .cmd shims that need a shell; the command holds only checked package names.
-const liveInstall: Install = ([bin, ...args], cwd) =>
-  new Promise((resolve) =>
+const liveInstall: Install = async ([bin, ...args], cwd) => {
+  await shellPath();
+  return new Promise((resolve) =>
     execFile(bin, args, { cwd, timeout: 10 * 60_000, maxBuffer: 64 * 1024 * 1024, shell: process.platform === "win32", env: { ...process.env, FORCE_COLOR: "0" } }, (error, stdout, stderr) =>
       resolve({ code: error ? (typeof error.code === "number" ? error.code : 1) : 0, output: error && !stdout && !stderr ? error.message : `${stdout}\n${stderr}` }),
     ),
   );
+};
 
 async function runOk(run: Install, command: string[], root: string) {
   const { code, output } = await run(command, root);

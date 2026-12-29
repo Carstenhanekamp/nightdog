@@ -5,7 +5,7 @@ import { readGitHub } from "./github.ts";
 
 export { envNamesIn, exampleNames, HEALTH, kindOf, liveProbe, projectFacts, readDeployments, readiness, targetFromFiles, targetOfBot, type Cname, type FoundDeploys, type Probe, type ProjectFacts } from "./hosting.ts";
 export { candidatePorts, devScript, frameBlocked, pagePath, projectProbe, stopMessage, urlInOutput } from "./devserver.ts";
-export { CHECK_SCRIPTS, failReason, installOf, killTree, packageManager, placeOf, runPackage, runScript, scriptsOf, type RunScript, type ScriptResult } from "./scripts.ts";
+export { CHECK_SCRIPTS, failReason, installOf, killTree, packageManager, placeOf, runPackage, runScript, scriptsOf, shellPath, type RunScript, type ScriptResult } from "./scripts.ts";
 export { assetFor, installScanner, parseGitleaks, parseOsv, parseSemgrep, runScanner, scannerPath, SCANNERS, type Exec, type Scanner } from "./scanners.ts";
 export { toolsDir, type Asset } from "./tools.ts";
 export { localRepos, readRepos, signInGitHub } from "./accounts.ts";

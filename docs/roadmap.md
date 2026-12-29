@@ -30,5 +30,5 @@ The paid agency edition, which lives in `nightdog-cloud`.
 ## Release track (parallel)
 
 1. Own use: `pnpm tauri build` on the Mac, no certificate.
-2. Open source without certificate: build instructions, server Docker image, unsigned builds on GitHub Releases.
+2. Open source without certificate: build instructions, server Docker image, builds on GitHub Releases ([installing](install.md), plan 0087).
 3. Rollout to companies: Apple Developer Program and notarisation; Windows signing.

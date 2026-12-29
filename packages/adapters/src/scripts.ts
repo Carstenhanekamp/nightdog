@@ -1,7 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { userInfo } from "node:os";
 import { delimiter, join } from "node:path";
+import { isSea } from "node:sea";
 
 // Werkwijzen (plan 0012): the project's own check scripts, run with its package manager on a click.
 
@@ -28,10 +30,43 @@ export const killTree = (pid: number | undefined, signal: "SIGTERM" | "SIGKILL" 
     } catch {}
 };
 
-// One command of the package manager. Stops after 10 minutes or with the signal, children included.
-// shortcut: a GUI app on macOS lacks the shell's PATH; Homebrew is added, nvm/fnm installs are not found yet (as in devserver.ts).
-export const runPackage = (pm: string, args: string[], cwd: string, signal?: AbortSignal): Promise<{ code: number; output: string }> =>
+// The PATH of the user's own terminal. An app opened from Finder or a menu does not get it, so tools from nvm, fnm or
+// Volta are not found. Asks the login shell; undefined when it does not answer in time.
+export const readShellPath = (shell: string, wait = 3000): Promise<string | undefined> =>
   new Promise((resolve) => {
+    // Its own session: an interactive shell would otherwise take over the terminal that `nightdog mcp` was started from.
+    const child = spawn(shell, ["-ilc", 'printf "\n__NIGHTDOG_PATH__%s\n" "$PATH"'], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+    let out = "";
+    const end = (path?: string) => {
+      clearTimeout(timer);
+      killTree(child.pid, "SIGKILL"); // what the startup files left running
+      child.stdout.destroy();
+      resolve(path);
+    };
+    const timer = setTimeout(end, wait);
+    child.on("error", () => end());
+    child.on("close", () => end());
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      const path = /\n__NIGHTDOG_PATH__(.+)\n/.exec((out += chunk))?.[1];
+      if (path) end(path);
+    });
+  });
+
+// Adds it to this process once, so everything Nightdog starts gets it. Only for the installed app: in development
+// Nightdog runs from a terminal. Windows gives every app the full PATH.
+let asked: Promise<void> | undefined;
+export const shellPath = (): Promise<void> =>
+  (asked ??= (async () => {
+    if (!isSea() || process.platform === "win32") return;
+    const path = await readShellPath(process.env.SHELL || userInfo().shell || "/bin/sh");
+    if (path) process.env.PATH = [...new Set([...path.split(delimiter), ...(process.env.PATH ?? "").split(delimiter)])].filter(Boolean).join(delimiter);
+  })().catch(() => {}));
+
+// One command of the package manager. Stops after 10 minutes or with the signal, children included.
+export const runPackage = async (pm: string, args: string[], cwd: string, signal?: AbortSignal): Promise<{ code: number; output: string }> => {
+  await shellPath();
+  return new Promise((resolve) => {
+    // Homebrew's folders for when the shell did not answer.
     const PATH = [process.env.PATH, "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean).join(delimiter);
     // Windows: pnpm and npm are .cmd shims that need a shell; callers pass fixed or checked arguments, so nothing is injected.
     const child = spawn(pm, args, { cwd, env: { ...process.env, PATH, CI: "1", FORCE_COLOR: "0" }, shell: process.platform === "win32", detached: process.platform !== "win32", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -59,6 +94,7 @@ export const runPackage = (pm: string, args: string[], cwd: string, signal?: Abo
     // Ended, but a process it left behind holds the output: do not wait for that one.
     child.on("exit", (code) => timers.push(setTimeout(() => end(code ?? 1), 2000)));
   });
+};
 
 const liveRun: RunScript = (pm, script, cwd, signal) => runPackage(pm, ["run", script], cwd, signal);
 

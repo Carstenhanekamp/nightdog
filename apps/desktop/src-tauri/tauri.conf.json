@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Nightdog",
-  "version": "0.0.0",
+  "version": "../package.json",
   "identifier": "dev.nightdog.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev:web",
@@ -43,6 +43,11 @@
     "externalBin": [
       "binaries/nightdog",
       "binaries/nightdog-esbuild"
-    ]
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-",
+      "entitlements": "entitlements.plist"
+    }
   }
 }
