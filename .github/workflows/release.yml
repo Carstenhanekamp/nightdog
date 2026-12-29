@@ -49,7 +49,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macos, os: macos-latest, bundles: "app,dmg", file: "dmg/*" }
+          - { name: macos, os: macos-latest, bundles: "app,dmg", file: "dmg/Nightdog_*" }
           - { name: windows, os: windows-latest, bundles: nsis, file: "nsis/*-setup.exe" }
           # The oldest Ubuntu there is: an AppImage needs a glibc as new as the one it was built with.
           - { name: linux, os: ubuntu-22.04, bundles: appimage, file: "appimage/*.AppImage" }
