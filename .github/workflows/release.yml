@@ -14,6 +14,7 @@ on:
       - apps/desktop/src-tauri/tauri.conf.json
       - apps/desktop/src-tauri/entitlements.plist
       - apps/desktop/src-tauri/Cargo.toml
+      - apps/desktop/src-tauri/macos/**
       - apps/desktop/src-tauri/windows/**
 
 permissions:
@@ -75,11 +76,15 @@ jobs:
       - run: pnpm tauri build --bundles ${{ matrix.bundles }}
         env:
           NO_STRIP: "true" # AppImage: strip would damage the sidecar, a Node binary with our code inside
+          TAURI_BUNDLER_DMG_IGNORE_CI: "true" # without it Tauri leaves out the layout of the .dmg on a build server
       - name: Check the finished app (macOS)
         if: runner.os == 'macOS'
         run: |
           codesign --verify --deep --strict "$target/bundle/macos/Nightdog.app"
           node apps/desktop/scripts/check-app.mjs "$target/bundle/macos/Nightdog.app/Contents/MacOS/nightdog"
+          hdiutil attach "$target"/bundle/dmg/*.dmg -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg"
+          test -f "$RUNNER_TEMP/dmg/.DS_Store" # the layout of the window
+          hdiutil detach "$RUNNER_TEMP/dmg"
       # What installed Macs download as the update; the .dmg is for people.
       - name: Pack the app as an update (macOS)
         if: runner.os == 'macOS'
