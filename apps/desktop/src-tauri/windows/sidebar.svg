@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="382" height="724" viewBox="0 0 191 362">
+  <!-- The side of the first and last page of the Windows installer, twice the size of the page at 100%.
+       Render, in this folder: rsvg-convert sidebar.svg | magick - -background '#18181B' -flatten -type TrueColor BMP3:sidebar.bmp -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3F3F46"/><stop offset="1" stop-color="#18181B"/></linearGradient>
+  </defs>
+  <rect width="191" height="362" fill="url(#bg)"/>
+  <!-- The Nightdog mark, docs/brand/nightdog-mark.svg, standing on the bottom edge. -->
+  <path transform="translate(-10 167.5) scale(2.1)" fill="#FAFAFA" fill-rule="evenodd" d="M30.79 18.99Q31 15 33.78 17.87L43.72 28.13Q46.5 31 50.29 32.26L51.75 32.75Q57 34.5 60.75 38.95L61.92 40.34Q64.5 43.4 68.21 44.89L76.36 48.14Q81 50 83.50 52L83.50 52Q86 54 85.30 57.70L85.30 57.70Q84.6 61.4 80.80 63.40L80.80 63.40Q77 65.4 71.50 66.70L71.50 66.70Q66 68 63.70 72L63.70 72Q61.4 76 60.93 83.99L60.52 91Q60.4 93 58.40 93L17 93Q15 93 16.14 91.36L23.63 80.57Q25 78.6 22.60 78.54L18.80 78.44Q17.4 78.4 18.21 77.26L26.21 65.96Q27.6 64 25.23 63.61L22.98 63.23Q21.6 63 22.27 61.77L25.40 56Q29.2 49 29.62 41.01ZM35.47 26.15Q35.2 25.4 35.69 26.03L42.42 34.73Q43.4 36 42.90 37.52L40.31 45.45Q40 46.4 39.94 45.40L39.65 40.99Q39.4 37 38.04 33.24ZM57.3 46.8a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0-4.6 0Z"/>
+</svg>

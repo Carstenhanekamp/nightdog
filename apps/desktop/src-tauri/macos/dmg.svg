@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="800" viewBox="0 0 660 400">
+  <!-- Behind the icons in the .dmg: Nightdog at 180,170 and Applications at 480,170, the places Tauri gives them.
+       Render, in this folder: rsvg-convert dmg.svg -o dmg.png && sips -s dpiWidth 144 -s dpiHeight 144 dmg.png -->
+  <rect width="660" height="400" fill="#F7F7F7"/>
+  <path d="M282 170H372M352 150L373 170L352 190" fill="none" stroke="#71717A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

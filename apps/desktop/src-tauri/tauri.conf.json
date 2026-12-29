@@ -33,6 +33,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "copyright": "© Nightdog contributors",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -44,10 +45,30 @@
       "binaries/nightdog",
       "binaries/nightdog-esbuild"
     ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "windows/sidebar.bmp",
+        "customLanguageFiles": {
+          "English": "windows/English.nsh"
+        }
+      }
+    },
     "macOS": {
+      "dmg": {
+        "background": "macos/dmg.png"
+      },
       "minimumSystemVersion": "12.0",
       "signingIdentity": "-",
       "entitlements": "entitlements.plist"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFEQjA2RThBMjAzNEREQ0IKUldUTDNUUWdpbTZ3SFZ3Z1hEWk0zNFpjNENiaFlwc3Zrd2E3QkNXT3Z0OVVjMERWcnhVMUhSVGcK",
+      "endpoints": ["https://github.com/Carstenhanekamp/nightdog/releases/latest/download/latest.json"]
     }
   }
 }

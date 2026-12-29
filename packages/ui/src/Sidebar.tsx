@@ -25,6 +25,7 @@ export interface SidebarProps {
   onNavigate: (id: string) => void;
   user?: string;
   onSettings?: () => void; // the gear on the account card (board Instellingen)
+  settingsNote?: string; // a dot on the gear, with this as its text (a new version)
   search?: { onPress: () => void; shortcut: string }; // the Zoeken field, opens the search palette
   running?: { id: string; label: string; detail: string; onPress: () => void }[]; // what runs now, one line each above the status
   status?: { tone: "busy" | "ok" | "error"; text: string; detail?: string; title?: string; onPress?: () => void; action?: string }; // action: what a press does
@@ -192,17 +193,18 @@ export function Sidebar(props: SidebarProps) {
           {props.onSettings && (
             <button
               type="button"
-              aria-label="Settings"
-              title="Settings"
+              aria-label={props.settingsNote ? `Settings: ${props.settingsNote}` : "Settings"}
+              title={props.settingsNote ?? "Settings"}
               aria-current={props.active === "settings" ? "page" : undefined}
               onClick={props.onSettings}
-              className={`grid size-7 shrink-0 place-items-center rounded-full outline-none hover:bg-surface-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-accent-4 ${props.active === "settings" ? "bg-surface-hover text-fg" : "text-fg-2"}`}
+              className={`relative grid size-7 shrink-0 place-items-center rounded-full outline-none hover:bg-surface-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-accent-4 ${props.active === "settings" ? "bg-surface-hover text-fg" : "text-fg-2"}`}
             >
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="10" cy="10" r="2.2" />
                 <circle cx="10" cy="10" r="5.2" />
                 <path strokeWidth="2.4" d="M10 2.9v1.6M10 15.5v1.6M2.9 10h1.6M15.5 10h1.6M4.98 4.98l1.13 1.13M13.89 13.89l1.13 1.13M4.98 15.02l1.13-1.13M13.89 6.11l1.13-1.13" />
               </svg>
+              {props.settingsNote && <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-2 rounded-full bg-live-dot ring-2 ring-inner" />}
             </button>
           )}
         </div>

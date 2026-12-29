@@ -13,6 +13,9 @@ on:
       - apps/desktop/scripts/**
       - apps/desktop/src-tauri/tauri.conf.json
       - apps/desktop/src-tauri/entitlements.plist
+      - apps/desktop/src-tauri/Cargo.toml
+      - apps/desktop/src-tauri/macos/**
+      - apps/desktop/src-tauri/windows/**
 
 permissions:
   contents: read
@@ -46,7 +49,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macos, os: macos-latest, bundles: "app,dmg", file: "dmg/*.dmg" }
+          - { name: macos, os: macos-latest, bundles: "app,dmg", file: "dmg/*" }
           - { name: windows, os: windows-latest, bundles: nsis, file: "nsis/*-setup.exe" }
           # The oldest Ubuntu there is: an AppImage needs a glibc as new as the one it was built with.
           - { name: linux, os: ubuntu-22.04, bundles: appimage, file: "appimage/*.AppImage" }
@@ -73,16 +76,38 @@ jobs:
       - run: pnpm tauri build --bundles ${{ matrix.bundles }}
         env:
           NO_STRIP: "true" # AppImage: strip would damage the sidecar, a Node binary with our code inside
+          TAURI_BUNDLER_DMG_IGNORE_CI: "true" # without it Tauri leaves out the layout of the .dmg on a build server
       - name: Check the finished app (macOS)
         if: runner.os == 'macOS'
         run: |
           codesign --verify --deep --strict "$target/bundle/macos/Nightdog.app"
           node apps/desktop/scripts/check-app.mjs "$target/bundle/macos/Nightdog.app/Contents/MacOS/nightdog"
+          hdiutil attach "$target"/bundle/dmg/*.dmg -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg"
+          test -f "$RUNNER_TEMP/dmg/.DS_Store" # the layout of the window
+          hdiutil detach "$RUNNER_TEMP/dmg"
+      # What installed Macs download as the update; the .dmg is for people.
+      - name: Pack the app as an update (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          version="$(node -p "require('./apps/desktop/package.json').version")"
+          COPYFILE_DISABLE=1 tar -czf "$target/bundle/dmg/Nightdog_${version}_aarch64.app.tar.gz" -C "$target/bundle/macos" Nightdog.app
       - name: Check the finished app (Windows)
         if: runner.os == 'Windows'
         run: |
-          Start-Process -Wait (Get-Item "$env:target/bundle/nsis/*-setup.exe").FullName /S
-          node apps/desktop/scripts/check-app.mjs "$env:LOCALAPPDATA/Nightdog/nightdog.exe"
+          $setup = (Get-Item "$env:target/bundle/nsis/*-setup.exe").FullName
+          $sidecar = "$env:LOCALAPPDATA/Nightdog/nightdog.exe"
+          Start-Process -Wait $setup /S
+          node apps/desktop/scripts/check-app.mjs $sidecar
+          if ($LASTEXITCODE) { exit 1 }
+          # An update while an AI tool has the MCP server open: the running file must be replaced (windows/hooks.nsh).
+          $new = (Get-FileHash $sidecar).Hash
+          Add-Content $sidecar "older"
+          $mcp = Start-Process $sidecar mcp -PassThru
+          Start-Sleep 3
+          if ($mcp.HasExited) { throw "The MCP server did not stay open, so this tests nothing" }
+          Start-Process -Wait $setup /S
+          if ((Get-FileHash $sidecar).Hash -ne $new) { throw "The installer did not replace the running nightdog.exe" }
+          node apps/desktop/scripts/check-app.mjs $sidecar
       - name: Check the finished app (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -100,13 +125,28 @@ jobs:
     if: github.event_name == 'push'
     needs: [check, build]
     runs-on: ubuntu-latest
+    # Holds the update key, for tags v* only. Signing is here and not in the build, so no dependency is compiled next to the key.
+    environment: release
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4
         with:
           path: files
           merge-multiple: true
+      - name: Sign the updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: for f in files/*.app.tar.gz files/*-setup.exe files/*.AppImage; do pnpm tauri signer sign "$PWD/$f"; done
+      - run: node apps/desktop/scripts/update-feed.mjs files "$GITHUB_REPOSITORY"
+      - run: rm files/*.sig # they are in latest.json
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

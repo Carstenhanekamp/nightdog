@@ -18,6 +18,7 @@ describe("parseMenu", () => {
     expect(parseMenu("issue:git:ci-failed:main:abc1234")).toEqual({ kind: "issue", key: "git:ci-failed:main:abc1234" });
     expect(parseMenu("scan")).toEqual({ kind: "scan" });
     expect(parseMenu("editor")).toEqual({ kind: "editor" });
+    expect(parseMenu("update")).toEqual({ kind: "update" });
   });
   it("ignores anything else", () => {
     for (const id of ["", "screen:settings", "screen:", "theme:blue", "recent:", "task:", "issue:", "copy", "feature", "quit", "scan:now", "open:x"]) expect(parseMenu(id)).toBeUndefined();

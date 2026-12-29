@@ -10,11 +10,13 @@ import { profileLabel } from "./Mcp.tsx";
 import { applyAppearance, isAiLimit, loadSettings, MAX_AI_LIMIT, resolveMotion, saveSettings, type AppSettings, type Theme } from "./appSettings.ts";
 import { SHORTCUTS, shortcutLabel } from "./shortcuts.ts";
 import { call } from "./sidecar.ts";
+import { useRunning } from "./running.ts";
+import { updates, useUpdate } from "./updates.ts";
 
 // Board Instellingen: Algemeen, Weergave and AI-tools (plan 0035, settings of this computer), Koppelingen
 // (plan 0027, API keys in the OS keychain), Meldingen (plan 0036, the computer's own notifications; e-mail is not in this repository),
 // Sneltoetsen and Over. Account and Server en team are not in this repository.
-// shortcut: no Updates, open at login or tray: the app has no updater, autostart or tray plugin yet.
+// Updates are rows in Over (plan 0087). shortcut: no open at login: the app has no autostart plugin yet.
 
 type Load = { state: "loading" } | { state: "ready"; set: Record<string, boolean> } | { state: "error"; message: string };
 
@@ -200,7 +202,7 @@ export function SettingsPage({ onOpenMcp, section: start = "keys", version }: { 
           {section === "keys" && <Keys settings={settings} update={update} />}
           {section === "notifications" && <NotificationSettings />}
           {section === "shortcuts" && <Shortcuts />}
-          {section === "about" && <About />}
+          {section === "about" && <About settings={settings} update={update} />}
         </div>
       </div>
     </>
@@ -323,16 +325,66 @@ function Shortcuts() {
   );
 }
 
-function About() {
+const isWindows = /Win/.test(navigator.platform);
+
+// Looking happens by itself or with the button; nothing is downloaded before Update and restart.
+function Updates({ settings, update }: SectionProps) {
+  const now = useUpdate();
+  const running = useRunning();
+  const [asking, setAsking] = useState(false);
   const [version, setVersion] = useState<string>();
   const [problem, setProblem] = useState<string>();
   useEffect(() => void getVersion().then(setVersion, () => setVersion("unknown")), []);
+  const install = () => (setAsking(false), void updates.install());
+  const next = now.state === "available" || now.state === "installing" ? now.version : undefined;
+  return (
+    <>
+      <Row label="Version" detail={now.state === "none" ? "This is the newest version" : undefined}>
+        <span className="text-fg-2 tabular-nums">{version ?? "…"}</span>
+        {!next && (
+          <Button isDisabled={now.state === "looking"} onPress={() => void updates.look(true)}>
+            {now.state === "looking" ? "Looking…" : now.state === "failed" ? "Try again" : "Check for updates"}
+          </Button>
+        )}
+      </Row>
+      {next && (
+        <Row label={`Version ${next} is available`} detail={now.state === "installing" ? (now.percent === undefined ? "Downloading…" : now.percent < 100 ? `Downloading, ${now.percent}%` : "Installing…") : "Restarts Nightdog and stops its dev server"}>
+          <Button variant="ghost" onPress={() => void openUrl(`${REPO}/releases/tag/v${next}`).catch((e) => setProblem(message(e)))}>
+            What's new
+          </Button>
+          <Button variant="primary" isDisabled={now.state === "installing"} onPress={() => (running.length || isWindows ? setAsking(true) : install())}>
+            Update and restart
+          </Button>
+        </Row>
+      )}
+      {(now.state === "failed" || problem) && (
+        <div role="alert" className="pb-2 text-(length:--text-sm) text-error-fg">
+          {now.state === "failed" ? now.message : problem}
+        </div>
+      )}
+      <Row label="Check for updates automatically" detail="At start and once a day, on GitHub">
+        <Switch label="Check for updates automatically" isSelected={settings.checkUpdates} onChange={(checkUpdates) => update({ checkUpdates })} />
+      </Row>
+      <Dialog title="Update and restart?" isOpen={asking} onClose={() => setAsking(false)}>
+        {running.length > 0 && <p className="mt-2 mb-0 text-fg-2">This stops: {running.map((r) => r.label).join(", ")}.</p>}
+        {isWindows && <p className="mt-2 mb-0 text-fg-2">An open chat in your AI tool loses Nightdog's tools. Start a new session there afterwards.</p>}
+        <div className="mt-4 flex justify-end gap-2">
+          <Button onPress={() => setAsking(false)}>Cancel</Button>
+          <Button variant="primary" onPress={install}>
+            Update and restart
+          </Button>
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
+function About(props: SectionProps) {
+  const [problem, setProblem] = useState<string>();
   const open = (url: string) => void openUrl(url).catch((e) => setProblem(message(e)));
   return (
     <Card title="Nightdog" problem={problem}>
-      <Row label="Version">
-        <span className="text-fg-2 tabular-nums">{version ?? "…"}</span>
-      </Row>
+      <Updates {...props} />
       <Row label="License">
         <span className="text-fg-2">AGPL-3.0</span>
       </Row>

@@ -1,8 +1,6 @@
 # Installing Nightdog
 
-> The first release is not out yet. Until then you [build from source](../README.md#build-from-source).
-
-You download one file from [Releases](https://github.com/Carstenhanekamp/nightdog/releases). Nightdog is pre-alpha and not registered with Apple or Microsoft yet, so your computer warns you the first time. Download it only from that page.
+You download one file from [Releases](https://github.com/Carstenhanekamp/nightdog/releases). Nightdog is pre-alpha and not registered with Apple or Microsoft yet, so your computer warns you the first time: [why](#why-your-computer-warns-you). Download it only from that page.
 
 | Your computer | File |
 |---|---|
@@ -10,27 +8,53 @@ You download one file from [Releases](https://github.com/Carstenhanekamp/nightdo
 | Windows 10 or 11, 64-bit | `Nightdog_…_x64-setup.exe` |
 | Linux, 64-bit Intel or AMD | `Nightdog_…_amd64.AppImage` |
 
-There is no version for a Mac with an Intel processor; build it from source there.
+There is no version for a Mac with an Intel processor; build it from source there. Most pictures below are drawings; your screen may look a little different.
 
 ## Mac
 
 1. Open the `.dmg` and drag Nightdog to **Applications**. Leaving it in Downloads does not work: your AI tools could not start it later.
-2. Open Nightdog. macOS says it cannot check the app. Close that message.
+
+   <img src="install/mac-drag.svg" width="480" alt="A window with Nightdog on the left, the Applications folder on the right, and an arrow from one to the other">
+2. Open Nightdog. macOS says it cannot check the app. Close that message with **Done**, not *Move to Trash*.
+
+   <img src="install/mac-blocked.svg" width="480" alt="The message that Nightdog was not opened, with Done marked">
 3. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Nightdog. Confirm with your password.
+
+   <img src="install/mac-open-anyway.svg" width="480" alt="System Settings at Privacy and Security, with Open Anyway marked">
 
 You do this once. Apple explains it on [its own page](https://support.apple.com/en-us/102445).
 
 ## Windows
 
 1. Open the `-setup.exe`. Windows may show *Windows protected your PC*: click **More info**, then **Run anyway**.
-2. Follow the steps. Nightdog is then in the Start menu.
+
+   <img src="install/windows-run-anyway.svg" width="480" alt="The Windows message twice: first More info is marked, then Run anyway">
+2. Click **Next** twice; the folder is already filled in. Nightdog is then in the Start menu.
+
+   <img src="install/windows-setup.png" width="480" alt="The first page of the installer: Install Nightdog, with the buttons Next and Cancel">
 
 ## Linux
 
 1. Make the file executable: right-click › **Properties** › allow running it as a program, or `chmod +x Nightdog_*.AppImage`.
+
+   <img src="install/linux-run.svg" width="480" alt="The properties of the AppImage, with Allow executing file as program marked">
 2. Put it where it can stay, for example `~/Applications`, and open it. Your AI tools start it from that place.
 
 If nothing happens, your system may miss FUSE 2: install `libfuse2` (on Ubuntu 24.04 and later `libfuse2t64`).
+
+## Why your computer warns you
+
+The warning means that your computer **could not check** Nightdog. It does not mean that something bad was found, and it is not proof that the app is safe either.
+
+- **Mac.** Apple wants every app from outside the App Store to come from a registered developer, and to be sent to Apple first for a scan for known malware. That registration costs 99 dollars a year. Nightdog is a free pre-alpha and does not have it yet, so macOS says that it cannot check the app. [Apple's explanation](https://support.apple.com/en-us/102445).
+- **Windows.** SmartScreen looks at who signed a file and how many people downloaded it before without trouble. Nightdog is not signed yet, so every new version starts as unknown. A certificate would show who made it, but new files can still give the warning for a while. [Microsoft's explanation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+- **Linux** has no such check. You only allow the file to run.
+
+What you can go by instead: the code is public, GitHub builds the installers from it [where everyone can see it](https://github.com/Carstenhanekamp/nightdog/actions/workflows/release.yml), and the only place to download them is the Releases page. If you would rather not click past a warning, [build from source](../README.md#build-from-source). Registering with Apple comes before a wider launch.
+
+**Do not continue** when the message says something else: that the app *will damage your computer*, contains malware, or is damaged or changed. Delete the file and [report it](../SECURITY.md).
+
+On some Windows 11 computers *Smart App Control* blocks the installer without a *Run anyway*. Do not switch it off for Nightdog: it protects the whole computer. Building from source is the way there for now.
 
 ## What else you need
 
@@ -38,9 +62,11 @@ Git. To run your project, also the Node and package manager that it uses; Nightd
 
 ## Updating
 
-Nightdog does not update itself yet. Quit it, download the new version and install it over the old one. Your settings, projects and keys stay. *Settings › About* shows the version you have.
+A new version gives the gear in the sidebar a dot. Go to *Settings › About* and click **Update and restart**. Your settings, projects and keys stay. [How updates work](screens/settings.md#updates), and how to switch the looking off.
 
-Start a new session in your AI tool after an update, so it uses the new version. On Windows, close your AI tools first: they keep a file of Nightdog open.
+Start a new session in your AI tool afterwards, so it uses the new version. On Windows an open session loses Nightdog's tools during the update.
+
+If updating does not work, download the new version and install it over the old one. On Windows, *Install over the version you have* is already chosen.
 
 macOS may ask for your password again after an update, because Nightdog keeps your keys in the keychain.
 
