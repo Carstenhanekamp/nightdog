@@ -10,7 +10,7 @@ You download one file from [Releases](https://github.com/Carstenhanekamp/nightdo
 | Windows 10 or 11, 64-bit | `Nightdog_…_x64-setup.exe` |
 | Linux, 64-bit Intel or AMD | `Nightdog_…_amd64.AppImage` |
 
-There is no version for a Mac with an Intel processor; build it from source there. The pictures below are drawings; your screen may look a little different.
+There is no version for a Mac with an Intel processor; build it from source there. Most pictures below are drawings; your screen may look a little different.
 
 ## Mac
 
@@ -31,7 +31,9 @@ You do this once. Apple explains it on [its own page](https://support.apple.com/
 1. Open the `-setup.exe`. Windows may show *Windows protected your PC*: click **More info**, then **Run anyway**.
 
    <img src="install/windows-run-anyway.svg" width="480" alt="The Windows message twice: first More info is marked, then Run anyway">
-2. Follow the steps. Nightdog is then in the Start menu.
+2. Click **Next** twice; the folder is already filled in. Nightdog is then in the Start menu.
+
+   <img src="install/windows-setup.png" width="480" alt="The first page of the installer: Install Nightdog, with the buttons Next and Cancel">
 
 ## Linux
 
@@ -66,7 +68,7 @@ A new version gives the gear in the sidebar a dot. Go to *Settings › About* an
 
 Start a new session in your AI tool afterwards, so it uses the new version. On Windows an open session loses Nightdog's tools during the update.
 
-If updating does not work, download the new version and install it over the old one.
+If updating does not work, download the new version and install it over the old one. On Windows, *Install over the version you have* is already chosen.
 
 macOS may ask for your password again after an update, because Nightdog keeps your keys in the keychain.
 

@@ -45,6 +45,14 @@ Someone who does not write code installs Nightdog without a terminal, and stays 
 
 No change to the data model.
 
+## The look of the installers
+
+Asked for by the maintainer on 2026-12-29, after seeing the real pages: NSIS with its pictures from the nineties, and a Mac window without a layout. No template of our own, because we would have to follow Tauri's with every version; `windows/hooks.nsh`, `windows/English.nsh` and `tauri.conf.json` reach far enough.
+
+- **Windows:** our icon, a dark side with the dog's head (`windows/sidebar.svg`), Segoe UI, short texts, and no page that only says *Completed*.
+- **Windows, over an older version:** Tauri advises to remove the old version first, and then asks about deleting data. Now *Install over the version you have* is chosen, because that is what somebody who updates by hand wants.
+- **Mac:** Nightdog on the left, an arrow, Applications on the right (`macos/dmg.svg`). Tauri leaves out the layout when `CI` is set, so the workflow sets `TAURI_BUNDLER_DMG_IGNORE_CI` and checks that the layout is there.
+
 ## MCP
 
 No new tool. Installing an update is the user's click, not an agent's.
