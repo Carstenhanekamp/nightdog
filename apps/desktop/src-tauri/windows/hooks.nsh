@@ -26,7 +26,7 @@ SetFont "Segoe UI" 9
 
 ; An AI tool keeps nightdog.exe open while its MCP server runs, and Windows cannot replace or delete a file in use.
 !macro STOP_SIDECAR
-  nsExec::Exec 'taskkill /F /T /IM nightdog.exe'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM nightdog.exe'
   Pop $0 ; not running is fine
   Sleep 500
 !macroend

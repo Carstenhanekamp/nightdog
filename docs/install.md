@@ -40,7 +40,7 @@ You do this once. Apple explains it on [its own page](https://support.apple.com/
    <img src="install/linux-run.svg" width="480" alt="The properties of the AppImage, with Allow executing file as program marked">
 2. Put it where it can stay, for example `~/Applications`, and open it. Your AI tools start it from that place.
 
-If nothing happens, your system may miss FUSE 2: install `libfuse2` (on Ubuntu 24.04 and later `libfuse2t64`).
+If nothing happens, your system may miss FUSE: install the package `fuse3`.
 
 ## Why your computer warns you
 

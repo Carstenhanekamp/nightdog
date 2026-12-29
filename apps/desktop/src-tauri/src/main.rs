@@ -7,6 +7,18 @@ mod secret;
 mod tray;
 
 fn main() {
+    // An AppImage always starts this program, so `<file>.AppImage mcp` of an AI tool is passed on to the sidecar next to it.
+    #[cfg(target_os = "linux")]
+    if std::env::args_os().nth(1).is_some_and(|a| a == "mcp") {
+        use std::os::unix::process::CommandExt;
+        let sidecar = std::env::current_exe().expect("path of Nightdog").with_file_name("nightdog");
+        let mut mcp = std::process::Command::new(sidecar);
+        mcp.args(std::env::args_os().skip(1));
+        if let Some(folder) = std::env::var_os("OWD") {
+            mcp.current_dir(folder); // where the tool started it; the AppImage has moved to its own folder
+        }
+        panic!("nightdog mcp: {}", mcp.exec()); // only returns when it failed
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())

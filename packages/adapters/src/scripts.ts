@@ -30,6 +30,16 @@ export const killTree = (pid: number | undefined, signal: "SIGTERM" | "SIGKILL" 
     } catch {}
 };
 
+// An AppImage points its programs at its own libraries and Python (AppRun); what Nightdog starts needs those of the system.
+export const leaveAppImage = (env: NodeJS.ProcessEnv): void => {
+  const own = env.APPDIR;
+  if (!own) return;
+  if (env.PYTHONHOME?.startsWith(own)) delete env.PYTHONHOME;
+  const rest = (env.LD_LIBRARY_PATH ?? "").split(":").filter((p) => p && !p.startsWith(own));
+  if (rest.length) env.LD_LIBRARY_PATH = rest.join(":");
+  else delete env.LD_LIBRARY_PATH;
+};
+
 // The PATH of the user's own terminal. An app opened from Finder or a menu does not get it, so tools from nvm, fnm or
 // Volta are not found. Asks the login shell; undefined when it does not answer in time.
 export const readShellPath = (shell: string, wait = 3000): Promise<string | undefined> =>

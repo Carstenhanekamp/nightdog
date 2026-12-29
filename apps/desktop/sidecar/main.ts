@@ -1,9 +1,11 @@
 import { createInterface } from "node:readline";
-import { shellPath } from "@nightdog/adapters";
+import { leaveAppImage, shellPath } from "@nightdog/adapters";
 import { startMcpServer } from "@nightdog/mcp";
 import pkg from "../package.json" with { type: "json" };
 import { runGuard } from "./devserver.ts";
 import { handleLine } from "./rpc.ts";
+
+leaveAppImage(process.env); // before anything is started
 
 // `nightdog mcp` starts the MCP server; without arguments it is the app's sidecar.
 if (process.argv[2] === "mcp") {

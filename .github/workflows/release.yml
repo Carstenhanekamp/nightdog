@@ -114,6 +114,8 @@ jobs:
           file="$(realpath "$target"/bundle/appimage/*.AppImage)"
           cd "$RUNNER_TEMP" && "$file" --appimage-extract > /dev/null
           node "$GITHUB_WORKSPACE/apps/desktop/scripts/check-app.mjs" squashfs-root/usr/bin/nightdog
+          sudo apt-get install -y fuse3
+          node "$GITHUB_WORKSPACE/apps/desktop/scripts/check-app.mjs" "$file" # as an AI tool starts it
       - uses: actions/upload-artifact@v4
         with:
           name: nightdog-${{ matrix.name }}
