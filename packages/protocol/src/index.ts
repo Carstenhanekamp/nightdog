@@ -353,7 +353,7 @@ export interface GitPlaces {
 }
 
 // What Nightdog can check in a project, and whether it did (plan 0068). An empty list of issues says nothing without this.
-export type CheckId = "code" | "osv" | "ci" | "gitleaks" | "semgrep" | "pages" | "domains" | "docs" | "review";
+export type CheckId = "code" | "osv" | "ci" | "gitleaks" | "semgrep" | "live" | "pages" | "domains" | "docs" | "review";
 export interface CheckRow {
   id: CheckId;
   state: "ran" | "part" | "failed" | "never";
@@ -651,7 +651,7 @@ export interface WorkflowEditData {
 
 // Beveiliging (6.1): findings of local scanners and AI audits.
 export type Severity = "critical" | "high" | "medium" | "low";
-export type SecuritySource = "semgrep" | "gitleaks" | "osv" | "security-review" | "cloudflare-audit" | "aikido";
+export type SecuritySource = "semgrep" | "gitleaks" | "osv" | "live" | "security-review" | "cloudflare-audit" | "aikido";
 
 export interface Finding {
   key: string; // source + rule + place, stable across runs
@@ -663,6 +663,7 @@ export interface Finding {
   line?: number;
   commit?: string; // gitleaks: where the secret was committed
   package?: string; // osv: name@version
+  url?: string; // live: the address that was tried, without its query
   detail?: string;
   fix?: string; // what to change, for example "update to 0.33.5"
 }
@@ -683,6 +684,9 @@ export interface SourceRun {
   source: SecuritySource;
   ranAt?: number;
   error?: string;
+  partial?: string; // what this run did not read; the findings are right, but the rest is not known to be clean
+  skipped?: string[]; // files it did not read, relative to the project
+  site?: string; // live: the origin that was checked
   findings: Finding[];
   resolved: Finding[]; // in the run before this one, not in this one
 }
@@ -691,6 +695,39 @@ export interface SecurityOverview {
   runs: SourceRun[]; // last run per source that ever ran or reported
   installed: Record<"semgrep" | "gitleaks" | "osv", boolean>;
   ignored?: string[]; // issue keys (`scanner:` + finding key) ignored as false positives
+}
+
+// The live check (plan 0088): what the code says there is to try on the project's own site.
+export interface LiveTargets {
+  routes: LiveRoute[]; // API routes with a GET that changes nothing and no parameter in the path
+  logins: LiveLogin[]; // routes that compare a password themselves
+  pages: string[]; // static page paths for signing in or for admins
+  tables: DataTable[]; // Supabase, from the migrations
+  collections: LiveCollection[];
+  payloadApi?: string; // Payload's REST prefix, "/api"; absent without Payload
+}
+export interface LiveRoute {
+  path: string; // "/api/admin/orders"
+  file: string;
+  admin: boolean; // under an admin folder
+  checked: boolean; // the code has a sign-in check, so an answer means that it does not work
+}
+export interface LiveLogin {
+  path: string;
+  file: string;
+  user: string; // field names the route reads from the JSON body
+  password: string;
+}
+export interface LiveCollection {
+  slug: string;
+  file: string;
+  auth: boolean;
+  fields: string[];
+}
+export interface LiveCheckState {
+  sites: string[]; // origins from Domains and Hosting that may be checked
+  proofFile: string; // relative to the project
+  proven: boolean; // the proof file holds this computer's line; whether the site serves it is asked when the check starts
 }
 
 // Hosting (4.5): where each environment runs, its last deploy, and whether the project is ready for it.
