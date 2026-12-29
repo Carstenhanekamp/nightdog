@@ -7,7 +7,6 @@ import { ago, type GitLoad } from "./Git.tsx";
 import { targetLabel } from "./Hosting.tsx";
 import { missingText, ranOf, ranText, useChecks } from "./Checks.tsx";
 import { areaLabel, PackagesButton, placeOf, SendIssues, SeverityIcon, type IssuesLoad } from "./Issues.tsx";
-import { profileLabel } from "./Mcp.tsx";
 import { call } from "./sidecar.ts";
 import { TaskChip, TasksCard, taskOf, useTasks } from "./Tasks.tsx";
 import { keysOf } from "@nightdog/mcp/task-prompt";
@@ -42,7 +41,7 @@ export function OverviewPage({
   const tasks = useTasks(project);
   const [sendFailed, setSendFailed] = useState<string>();
   // Light calls: the tools and hosts from the project's settings; Claude Code's CLI is asked at most once a minute.
-  const [tools, setTools] = useState<Pick<McpOverview, "profile" | "tools" | "advisedMax"> | null>();
+  const [tools, setTools] = useState<Pick<McpOverview, "tools"> | null>();
   const [claude, setClaude] = useState(false);
   const [hosts, setHosts] = useState<EnvironmentConfig[]>([]);
   const [openFailed, setOpenFailed] = useState<string>();
@@ -152,8 +151,8 @@ export function OverviewPage({
 
 const Empty = ({ text }: { text: string }) => <div className="py-6 text-center text-(length:--text-sm) text-fg-2">{text}</div>;
 
-// The ring fills to the advised maximum of tools; more than that is the problem the MCP screen explains.
-function McpTools({ tools }: { tools: Pick<McpOverview, "profile" | "tools" | "advisedMax"> }) {
+// The ring fills to all tools.
+function McpTools({ tools }: { tools: Pick<McpOverview, "tools"> }) {
   const active = tools.tools.filter((t) => t.active).length;
   const r = 23;
   const full = 2 * Math.PI * r;
@@ -161,12 +160,12 @@ function McpTools({ tools }: { tools: Pick<McpOverview, "profile" | "tools" | "a
     <div className="mt-auto flex items-center gap-3.5 px-1 pt-3">
       <svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56" className="shrink-0">
         <circle cx="28" cy="28" r={r} fill="none" stroke="var(--color-surface-hover)" strokeWidth="6" />
-        <circle cx="28" cy="28" r={r} fill="none" stroke={active > tools.advisedMax ? "var(--color-error-fg)" : "var(--color-fg)"} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${Math.min(1, active / tools.advisedMax) * full} ${full}`} transform="rotate(-90 28 28)" />
+        <circle cx="28" cy="28" r={r} fill="none" stroke="var(--color-fg)" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(active / tools.tools.length) * full} ${full}`} transform="rotate(-90 28 28)" />
       </svg>
       <div className="min-w-0">
         <div className="font-semibold">MCP tools</div>
         <div className="truncate text-(length:--text-sm) text-fg-2">
-          {active} active, max {tools.advisedMax} · profile {profileLabel[tools.profile]}
+          {active} of {tools.tools.length} tools on
         </div>
       </div>
     </div>

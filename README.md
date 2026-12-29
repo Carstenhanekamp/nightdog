@@ -70,7 +70,7 @@ Everything runs on your own machine, and nothing merges, deploys or publishes wi
 | **Understand** | Routes, data paths, components and their near-duplicates, the data model (Payload, Prisma or Supabase), and the decisions in `.nightdog/memory/` |
 | **Ship safely** | Git and environments, a staging wizard, agent instructions, hosting, domain checks, a security dashboard, and scans of any branch before you merge it |
 | **Grow** | Findability (SEO and answers in AI search), visitor stats, content (with a blog editor) and media for Payload, and package updates |
-| **Work with AI** | A local MCP server with `nightdog_` tools in three profiles (Design, Build, Ship), slash commands in Claude Code, tasks you can follow step by step, and `nightdog_check` to judge the work |
+| **Work with AI** | A local MCP server with `nightdog_` tools, slash commands in Claude Code, tasks you can follow step by step, and `nightdog_check` to judge the work |
 
 First target stack: Next.js and React, with Payload as an optional CMS.
 
@@ -111,7 +111,7 @@ Start a new session in your project and ask about it in your own words, or type 
 |---|---|
 | [Installing](docs/install.md) | Which file you need, the warning at the first start, updating and removing |
 | [Screens](docs/screens/) | One page per screen: what it shows and the MCP tool behind it |
-| [MCP and AI tools](docs/screens/mcp.md) | The tools, the profiles, the slash commands and how connecting works |
+| [MCP and AI tools](docs/screens/mcp.md) | The tools, the slash commands and how connecting works |
 | [Tasks](docs/tasks.md) | How your agent works on a task, and how Nightdog checks it |
 | [Windows](docs/windows.md) | Building and testing on Windows |
 | [Roadmap](docs/roadmap.md) | What is built and what comes next |

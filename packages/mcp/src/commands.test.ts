@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { COMMANDS } from "./commands.ts";
 import { createMcpServer } from "./index.ts";
-import { activeTools, PROFILES, TOOLS } from "./tools.ts";
+import { activeTools, TOOLS } from "./tools.ts";
 
 const open = async (cwd?: string, active?: Set<string>) => {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -24,14 +24,11 @@ it("lists every command, and only names tools that exist", async () => {
   expect(await say("fix")).toMatch(/what I typed after this command[^]*Commit, then call nightdog_check/);
 });
 
-it("says which tool to turn on when the profile has it off", async () => {
-  for (const profile of PROFILES) {
-    const active = activeTools({ profile, overrides: {} }, undefined);
-    const { say } = await open(undefined, active);
-    for (const c of COMMANDS.filter((c) => c.name !== "workflow-setup")) {
-      const off = c.tools.filter((t) => !active.has(t));
-      expect(await say(c.name), `${profile}: ${c.name}`).toContain(off.length ? `needs ${off.join(" and ")}` : c.text);
-    }
+it("runs every command on a new project, and says which tool to turn on when one is off", async () => {
+  const all = activeTools({ tools: {} });
+  for (const off of [undefined, "nightdog_hosting", "nightdog_task"]) {
+    const { say } = await open(undefined, new Set([...all].filter((t) => t !== off)));
+    for (const c of COMMANDS.filter((c) => c.name !== "workflow-setup")) expect(await say(c.name), `${off}: ${c.name}`).toContain(off && c.tools.includes(off) ? `needs ${off}, which is off in this project` : c.text);
   }
   // no nightdog_check: the way of working must not ask for it
   expect(await (await open(undefined, new Set(["nightdog_blog"]))).say("blog")).not.toContain("nightdog_check");
