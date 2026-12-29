@@ -19,7 +19,7 @@ describe("updates", () => {
     });
     const relaunch = vi.fn(async () => {});
     const u = makeUpdates({ check: async () => found, relaunch });
-    await u.look();
+    expect(await u.look()).toBe(true);
     expect(u.get()).toEqual({ state: "available", version: "0.2.0" });
     expect(found.downloadAndInstall).not.toHaveBeenCalled();
     const seen = watch(u);
@@ -32,7 +32,7 @@ describe("updates", () => {
   it("is silent about a failed automatic look, and not after a click", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const u = makeUpdates({ check: () => Promise.reject("offline"), relaunch: async () => {} });
-    await u.look();
+    expect(await u.look()).toBe(false); // so it is tried again in an hour
     expect(u.get()).toEqual({ state: "idle" });
     await u.look(true);
     expect(u.get()).toMatchObject({ state: "failed" });

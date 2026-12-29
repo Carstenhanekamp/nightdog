@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { errorOf, failReason, readShellPath, runPackage, runScript } from "./scripts.ts";
+import { errorOf, failReason, leaveAppImage, readShellPath, runPackage, runScript } from "./scripts.ts";
 
 it("runs a real script, and a signal ends the script's children too", async () => {
   const root = mkdtempSync(join(tmpdir(), "nightdog-script-"));
@@ -78,4 +78,16 @@ it("finds the error itself in the output of a check", () => {
   expect(errorOf("TypeError: x is not a function\n    at src/a.ts:12:3")).toBe("TypeError: x is not a function");
   expect(errorOf("something broke")).toBe("something broke");
   expect(errorOf("")).toBeUndefined();
+});
+
+it("leaves the libraries of the AppImage, and keeps the user's own", () => {
+  const own = { APPDIR: "/tmp/.mount_N", PYTHONHOME: "/tmp/.mount_N/usr/", LD_LIBRARY_PATH: "/tmp/.mount_N/usr/lib/:/tmp/.mount_N/lib64/:/opt/cuda/lib" };
+  leaveAppImage(own);
+  expect(own).toEqual({ APPDIR: "/tmp/.mount_N", LD_LIBRARY_PATH: "/opt/cuda/lib" });
+  const none = { APPDIR: "/tmp/.mount_N", LD_LIBRARY_PATH: "/tmp/.mount_N/usr/lib/:" };
+  leaveAppImage(none);
+  expect(none).toEqual({ APPDIR: "/tmp/.mount_N" });
+  const other = { PYTHONHOME: "/opt/python", LD_LIBRARY_PATH: "/opt/lib" };
+  leaveAppImage(other);
+  expect(other).toEqual({ PYTHONHOME: "/opt/python", LD_LIBRARY_PATH: "/opt/lib" });
 });
