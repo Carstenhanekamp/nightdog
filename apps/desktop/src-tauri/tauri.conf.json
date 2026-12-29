@@ -67,7 +67,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFEQjA2RThBMjAzNEREQ0IKUldUTDNUUWdpbTZ3SFZ3Z1hEWk0zNFpjNENiaFlwc3Zrd2E3QkNXT3Z0OVVjMERWcnhVMUhSVGcK",
       "endpoints": ["https://github.com/Carstenhanekamp/nightdog/releases/latest/download/latest.json"]
     }
   }

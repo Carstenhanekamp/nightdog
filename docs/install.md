@@ -1,7 +1,5 @@
 # Installing Nightdog
 
-> The first release is not out yet. Until then you [build from source](../README.md#build-from-source).
-
 You download one file from [Releases](https://github.com/Carstenhanekamp/nightdog/releases). Nightdog is pre-alpha and not registered with Apple or Microsoft yet, so your computer warns you the first time: [why](#why-your-computer-warns-you). Download it only from that page.
 
 | Your computer | File |

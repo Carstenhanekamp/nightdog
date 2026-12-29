@@ -22,7 +22,7 @@ Everything runs on your own machine, and nothing merges, deploys or publishes wi
   <img alt="Node 22.18+" src="https://img.shields.io/badge/node-22.18%2B-3f3f46?logo=node.js&logoColor=white">
 </p>
 
-> **Status: pre-alpha.** The first release with installers is on its way; until then you build it from source (below).
+> **Status: pre-alpha.** [Download it](https://github.com/Carstenhanekamp/nightdog/releases/latest) for Mac, Windows or Linux and follow [the steps](docs/install.md): your computer warns you at the first start. Or build it from source (below).
 
 ## The app
 
