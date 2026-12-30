@@ -62,9 +62,9 @@ None.
 
 ## Done when
 
-- [ ] On this Mac the line installs and opens Nightdog without a warning, with and without an older version there
+- [x] On this Mac the line installs and opens Nightdog without a warning, with and without an older version there
 - [x] A wrong checksum, an open Nightdog and a failed move leave the installed app as it was
-- [ ] The Mac build in CI runs the script
+- [x] The Mac build in CI runs the script
 - [ ] The update button still works after it (tried with 0.1.1 to the version after)
 - [x] Guide and README; guard, typecheck and tests pass
 

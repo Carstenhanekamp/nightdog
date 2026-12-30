@@ -45,6 +45,9 @@
       "binaries/nightdog",
       "binaries/nightdog-esbuild"
     ],
+    "resources": {
+      "binaries/licenses.txt": "licenses.txt"
+    },
     "windows": {
       "nsis": {
         "installerHooks": "windows/hooks.nsh",

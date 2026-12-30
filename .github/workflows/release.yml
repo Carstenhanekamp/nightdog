@@ -45,6 +45,10 @@ jobs:
         if: github.event_name == 'push'
         shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./apps/desktop/package.json').version")"
+      - name: The version has a release text
+        if: github.event_name == 'push'
+        shell: bash
+        run: test -s "docs/releases/${GITHUB_REF_NAME#v}.md"
       - run: pnpm install --frozen-lockfile
       - run: pnpm guard
       - run: pnpm typecheck
@@ -89,6 +93,7 @@ jobs:
         run: |
           codesign --verify --deep --strict "$target/bundle/macos/Nightdog.app"
           node apps/desktop/scripts/check-app.mjs "$target/bundle/macos/Nightdog.app/Contents/MacOS/nightdog"
+          grep -q "^react " "$target/bundle/macos/Nightdog.app/Contents/Resources/licenses.txt"
           hdiutil attach "$target"/bundle/dmg/*.dmg -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg"
           test -f "$RUNNER_TEMP/dmg/.DS_Store" # the layout of the window
           hdiutil detach "$RUNNER_TEMP/dmg"
@@ -121,6 +126,7 @@ jobs:
           Start-Process -Wait $setup /S
           node apps/desktop/scripts/check-app.mjs $sidecar
           if ($LASTEXITCODE) { exit 1 }
+          if (-not (Select-String -Quiet "^react " "$env:LOCALAPPDATA/Nightdog/licenses.txt")) { throw "No licence texts" }
           # An update while an AI tool has the MCP server open: the running file must be replaced (windows/hooks.nsh).
           $new = (Get-FileHash $sidecar).Hash
           Add-Content $sidecar "older"
@@ -136,6 +142,7 @@ jobs:
           file="$(realpath "$target"/bundle/appimage/*.AppImage)"
           cd "$RUNNER_TEMP" && "$file" --appimage-extract > /dev/null
           node "$GITHUB_WORKSPACE/apps/desktop/scripts/check-app.mjs" squashfs-root/usr/bin/nightdog
+          grep -q "^react " squashfs-root/usr/lib/Nightdog/licenses.txt
           sudo apt-get install -y fuse3
           node "$GITHUB_WORKSPACE/apps/desktop/scripts/check-app.mjs" "$file" # as an AI tool starts it
       - uses: actions/upload-artifact@v4
@@ -154,13 +161,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      # Pinned to a commit: a moved tag must not bring other code next to the key.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: files
           merge-multiple: true
@@ -168,7 +176,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: for f in files/*.app.tar.gz files/*-setup.exe files/*.AppImage; do pnpm tauri signer sign "$PWD/$f"; done
+        run: for f in files/*.app.tar.gz files/*-setup.exe files/*.AppImage; do pnpm tauri signer sign --app-version "${GITHUB_REF_NAME#v}" "$PWD/$f"; done
       - run: node apps/desktop/scripts/update-feed.mjs files "$GITHUB_REPOSITORY"
       - run: rm files/*.sig # they are in latest.json
       - run: node apps/desktop/scripts/install-script.mjs files/*.app.tar.gz "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" > files/install.sh
@@ -176,5 +184,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "Nightdog ${GITHUB_REF_NAME#v} (pre-alpha)" --generate-notes \
-            --notes "Mac with Apple Silicon: \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh\` in a terminal, or the \`.dmg\`. Windows: \`-setup.exe\`. Linux: \`.AppImage\`. With a downloaded file your computer warns at the first start: [what to click](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md)."
+          draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft || true)"
+          if [ "$draft" = false ]; then echo "$GITHUB_REF_NAME is published already"; exit 1; fi
+          # A second run fills the draft that is there, and leaves its text alone.
+          if [ "$draft" = true ]; then gh release upload "$GITHUB_REF_NAME" files/* --clobber; exit; fi
+          gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "Nightdog ${GITHUB_REF_NAME#v} (pre-alpha)" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"

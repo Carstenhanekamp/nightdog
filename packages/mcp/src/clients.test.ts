@@ -2,8 +2,12 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { connectClient, nightdogCommand, serverName, serviceStates } from "./clients.ts";
+import { connectClient, nightdogCommand, readMcpOverview, serverName, serviceStates } from "./clients.ts";
 import { readHosts } from "./hosting.ts";
+
+// GitHub that never answers: the list of AI tools must not wait for it.
+const gh = vi.hoisted(() => vi.fn(() => new Promise<string>(() => {})));
+vi.mock("@nightdog/adapters", async (original) => ({ ...(await original<object>()), ghRun: gh }));
 
 const state = (s: ReturnType<typeof serviceStates>) => Object.fromEntries(s.map((x) => [x.id, x.reason ? `${x.state}: ${x.reason}` : x.state]));
 
@@ -39,3 +43,10 @@ it("connects the development version next to the installed one", async () => {
   await connectClient("cursor", home);
   expect(JSON.parse(readFileSync(file, "utf8")).mcpServers).toEqual({ nightdog: installed, "nightdog-dev": { command: "/bin/node", args: ["/repo/main.ts", "mcp", "${workspaceFolder}"] } });
 });
+
+it("answers with the AI tools without asking GitHub", async () => {
+  const home = mkdtempSync(join(tmpdir(), "nightdog-home-"));
+  for (const [key, value] of Object.entries({ HOME: home, USERPROFILE: home, PATH: "" })) vi.stubEnv(key, value);
+  expect((await readMcpOverview(home)).clients.length).toBeGreaterThan(0);
+  expect(gh).not.toHaveBeenCalled();
+}, 30_000);

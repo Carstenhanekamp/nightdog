@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { build } from "esbuild";
 import { inject } from "postject";
 import { buildPanel } from "../../../packages/mcp/src/panel/build.ts";
+import { collect, format } from "./licenses.mjs";
 
 const root = join(import.meta.dirname, "..");
 const dist = join(root, "sidecar", "dist");
@@ -58,3 +59,5 @@ const esbuildBin = join(root, "src-tauri", "binaries", `nightdog-esbuild-${tripl
 copyFileSync(join(esbuildPkg, exe ? "esbuild.exe" : join("bin", "esbuild")), esbuildBin);
 if (!exe) chmodSync(esbuildBin, 0o755);
 console.log(`esbuild: ${esbuildBin}`);
+
+writeFileSync(join(root, "src-tauri", "binaries", "licenses.txt"), format(collect(triple)));
