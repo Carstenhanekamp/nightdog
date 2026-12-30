@@ -1,6 +1,6 @@
 # Tasks
 
-Your own agent (Claude Code, Codex, Cursor) does the work; Nightdog shows it and judges it (plan 0070). Nightdog never starts an AI that writes code. It shows what the agent does only from what the agent reports itself through its MCP server (decision 0032).
+Your own agent (Claude Code, Codex, Cursor, opencode, Freebuff or another AI tool) does the work; Nightdog shows it and judges it (plan 0070). Nightdog never starts an AI that writes code. It shows what the agent does only from what the agent reports itself through its MCP server (decision 0032).
 
 ## How a task moves
 

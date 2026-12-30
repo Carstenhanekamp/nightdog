@@ -10,7 +10,7 @@ import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports,
 import { connectVisitors, disconnectVisitors, readVisitorDetails, readVisitors, readVisitorsSite } from "@nightdog/mcp";
 import { addRecipe, installRecipe, readPackages, retryExec } from "@nightdog/mcp";
 import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@nightdog/mcp";
-import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, syncAgents, updateMcpConfig } from "@nightdog/mcp";
+import { claudeState, connectClient, isMcpClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, syncAgents, updateMcpConfig } from "@nightdog/mcp";
 import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@nightdog/protocol";
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
@@ -772,7 +772,7 @@ const methods: Record<string, Handler> = {
   },
   "mcp.connect": async (params) => {
     if (!root) throw new Error("No project open");
-    if (!["claude", "codex", "cursor"].includes(params?.client)) throw new Error(`Unknown client: ${params?.client}`);
+    if (!isMcpClient(params?.client)) throw new Error(`Unknown client: ${params?.client}`);
     const dir = root;
     // The app's default profile (plan 0035) is written on this click, only into a project without a profile; opening a project writes nothing.
     if (PROFILES.includes(params?.profile) && params.profile !== "build")

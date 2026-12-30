@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { readProject } from "@nightdog/core";
+import { isNoProject, NO_PROJECT } from "./projectFolder.ts";
 import { kindOf, readSteps, renderSkill, TEMPLATES, templateSteps } from "./skills.ts";
 import { stepOfSkill } from "./skillText.ts";
 
@@ -90,12 +91,15 @@ const NO_CHECK = "For a change to the code: work on a new branch and open a draf
 
 export function registerCommands(server: McpServer, cwd: string, active?: Set<string>): void {
   const on = (tool: string) => !active || active.has(tool);
+  const outside = isNoProject(cwd);
   for (const c of COMMANDS) {
     server.registerPrompt(c.name, { title: c.title, description: c.description }, async () => {
       const off = c.tools.filter((t) => !on(t));
       const text = off.length
         ? `This command needs ${off.join(" and ")}, which ${off.length > 1 ? "are" : "is"} off in this project's profile. Do nothing else: tell me to turn ${off.length > 1 ? "them" : "it"} on in Nightdog under MCP and AI tools, and to start a new session after that.`
-        : [c.name === "workflow-setup" ? await setupText(cwd) : c.text, DATA, ...(c.code ? [on("nightdog_task") && on("nightdog_check") ? AGENT_WORKFLOW : NO_CHECK] : [])].join("\n\n");
+        : outside && c.name === "workflow-setup"
+          ? "This command reads the project first, and Nightdog was started outside a project. Do nothing else: tell me to use it in an AI tool that is opened in the project's folder."
+          : [...(outside ? [`${NO_PROJECT} Ask me which project when you do not know, and give path with every nightdog_ tool.`] : []), c.name === "workflow-setup" ? await setupText(cwd) : c.text, DATA, ...(c.code ? [on("nightdog_task") && on("nightdog_check") ? AGENT_WORKFLOW : NO_CHECK] : [])].join("\n\n");
       return { messages: [{ role: "user" as const, content: { type: "text" as const, text } }] };
     });
   }

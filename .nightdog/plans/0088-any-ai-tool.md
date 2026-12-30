@@ -1,6 +1,6 @@
 ---
-status: draft
-step: design
+status: approved
+step: test
 branch: claude/clever-mccarthy-yk67ck
 ---
 
@@ -22,9 +22,9 @@ Somebody who works in opencode, Zed, Freebuff or another AI tool connects Nightd
 ## What the user sees
 
 1. **opencode and Freebuff get their own card** with *Connect*, next to Claude Code, Codex and Cursor. Also in the onboarding.
-2. ***Other AI tool*** starts with a choice: Zed, VS Code, Claude Desktop, Other. Each shows where to put it and the block in that tool's shape, with *Copy*.
+2. **One list instead of cards** (asked for by the maintainer, who could not find *Other AI tool* in the top bar), with *Another AI tool* and *Set up* as its last row. It starts with a choice: Zed, VS Code, Claude Desktop, Other, and opencode and Freebuff for when they are not found. Each shows where to put it and the block in that tool's shape, with *Copy*.
 3. **A tool that called Nightdog shows up by itself**: a card with the name it gives and *Last call 2 min ago*. No list of names to maintain.
-4. **The onboarding** gets the same *Other AI tool* button under the list.
+4. **The onboarding** shows the same list.
 
 ## Per tool
 
