@@ -476,7 +476,6 @@ export interface ClaudeTask {
   updated: number; // ms
 }
 
-export type McpProfile = "design" | "build" | "ship";
 export type McpClientId = "claude" | "codex" | "cursor" | "opencode" | "freebuff";
 
 export interface McpClient {
@@ -494,7 +493,7 @@ export interface McpTool {
   active: boolean;
 }
 
-// How to connect one AI tool by hand (plan 0088): each has its own place and its own shape for the same server.
+// How to connect one AI tool by hand (plan 0093): each has its own place and its own shape for the same server.
 export interface McpSetup {
   id: string;
   name: string;
@@ -513,9 +512,7 @@ export interface McpService {
 }
 
 export interface McpOverview {
-  profile: McpProfile;
   tools: McpTool[];
-  advisedMax: number;
   clients: McpClient[];
   others: { name: string; lastCall: number }[]; // tools without a row of their own that called Nightdog this month
   services: McpService[]; // what the MCP tools reach beyond the project's files

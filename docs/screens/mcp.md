@@ -7,25 +7,20 @@ Which `nightdog_` tools an AI tool gets in this project, and which AI tools are 
 - **AI tools**: one list. Claude Code, Codex, Cursor, opencode and Freebuff show *Connected* with the last tool call, *Connect* when the tool is installed but not connected, or *Not found*. Claude Code also shows *Not signed in* with *Sign in* when its own login is missing (`claude auth status`), and how to find the commands once it is connected. *Sign in* runs `claude auth login`, which opens the sign-in in your browser and waits up to 5 minutes.
 - **Another AI tool**, the last row: *Set up* gives the lines for Zed, VS Code, Claude Desktop, opencode, Freebuff or any other tool, each in the shape of that tool, and says where to put them. See [Another AI tool](#another-ai-tool).
 - A tool without a row of its own gets one when it calls Nightdog, with its last call. After a month without a call the row goes away.
-- **Tools**: every tool with its screen and the size of its answer. The profile switch (*Design*, *Build*, *Ship*) picks the default set; a switch per tool changes it for that profile.
-- **Context budget**: active tools against the advised maximum of 15. More tools make an agent worse, not better.
+- **Tools**: every tool with its screen and the size of its answer. A switch per tool turns it on or off for this project.
 - **Services**: what the MCP tools reach beyond the project's files.
   - GitHub, through the `gh` CLI: *Connected*, or *Error* when `gh` is not installed or not signed in.
   - Then each host an environment of the project uses, as on Hosting: *In use*. The environments come from `.nightdog/config.json`; `vercel.json`, `.vercel/project.json` or `amplify.yml` only count when no production environment is configured. A homeserver without an address is *Error*, since Nightdog checks it through that address; *Fix* opens Hosting. With no host, one row *No host* with *Connect*, which opens Hosting, where *New target* adds one.
   - Nightdog keeps no host token, so there is nothing to disconnect here; *Delete* on Hosting removes an environment (decision 0070).
   - Aikido is not listed: its findings come in through its own MCP server and `nightdog_report_security_findings` (see Security).
 
-## Profiles
+## Which tools are on
 
-| Profile | On by default |
-|---|---|
-| Design | project info, structure, components, issues, memory (read and log), database schema, workflow, tasks, blog, content, visitors, packages |
-| Build | project info, structure, components, issues, git, memory (read and log), security (list and report), database schema, workflow, tasks, check, findability, packages |
-| Ship | project info, issues, git, memory, security, hosting, workflow, tasks, check, domains, findability, visitors |
+Every tool is on (decision 0133), except `nightdog_blog_draft` and `nightdog_content_draft`: those write drafts in Payload and stay off until you switch them on.
 
-No profile turns on more than 15 tools (decision 0068). `nightdog_blog_draft` and `nightdog_content_draft` write drafts in Payload and are off in every profile until you switch them on.
+The switches are stored in `.nightdog/config.json` under `mcp`, so the whole team shares them through Git. Only a switch that differs from the default is in the file. An AI tool picks up a change the next time it starts the MCP server.
 
-The profile and the switches are stored in `.nightdog/config.json` under `mcp`, so the whole team shares them through Git. An AI tool picks up a change the next time it starts the MCP server. `NIGHTDOG_PROFILE=ship nightdog mcp` overrides the profile for one client.
+Version 0.1.0 had three profiles (Design, Build, Ship). The switches of the profile your project used are kept, and the file gets its new form the first time you change a switch. `NIGHTDOG_PROFILE` no longer does anything. Someone in your team who still has 0.1.0 does not see the new switches: update together.
 
 Started in a folder that is no app itself, with one Next.js app in a subfolder, the server uses that subfolder, the same as the app does (decision 0078).
 
@@ -58,7 +53,7 @@ In Claude Code, type `/nightdog` in a connected project to see them all (plan 00
 | `/mcp__nightdog__workflow` | Which step each feature is in and what it still needs | `nightdog_workflow` |
 | `/mcp__nightdog__workflow-setup` | Add the steps Design, Build, Check, Test and Ship to the project | nothing |
 
-- A command whose tool is off in the active profile says which one to turn on above, under *Tools*. On *Build* that goes for `domains`, `hosting`, `visitors`, `blog` and `content`.
+- A command whose tool is off says which one to turn on above, under *Tools*.
 - `blog` and `content` save drafts only when `nightdog_blog_draft` and `nightdog_content_draft` are on; else you get the text in the chat.
 - In a chat that can show panels, `pick` opens [the panel](#the-panel-in-the-chat). Elsewhere it shows the issues with a number. Answer with "1 and 3", or "more" for the next five. You then see the plan, and nothing happens until you say go. An issue without a number needs you first: say so when you did those steps, and you can pick it.
 - `workflow-setup` gives your agent the template that fits the project (see [Setup](setup.md#template)), with the project's own scripts as checks. It asks before it writes, and leaves steps that are already there as they are.
@@ -79,7 +74,7 @@ In the chat the panel stays low. *Read all*, or the button at the top right, ope
 
 Tested in the Code tab of Claude Desktop on a Mac. Claude Code in a terminal shows no panels and uses the text version. Cursor, Codex, Windows and the ordinary chat of Claude Desktop are not tested.
 
-For AI tools: `nightdog_show_issues` opens the panel, with `task` for the work or the proof of one task. Only a client that can show panels gets this tool, on top of the tools of the profile; it follows the switch of `nightdog_list_issues`.
+For AI tools: `nightdog_show_issues` opens the panel, with `task` for the work or the proof of one task. Only a client that can show panels gets this tool, on top of the tools that are on; it follows the switch of `nightdog_list_issues`.
 
 ### In your own words
 
@@ -93,7 +88,7 @@ Nightdog uses each tool's own CLI (decision 0012):
 - Codex: `codex mcp add nightdog -- <nightdog> mcp`; Codex starts it in the folder you work in.
 - opencode: `opencode mcp add nightdog -- <nightdog> mcp`, once for all projects; opencode starts it in the folder you work in. This works with opencode 1. For version 2, use *Set up*.
 - Cursor has no command for it, so Nightdog adds one `nightdog` entry to `~/.cursor/mcp.json` with `${workspaceFolder}` as the project. A file it cannot read is left alone.
-- Freebuff has no command either: one entry in `~/.agents/mcp.json`, for its CLI and its desktop app (decision 0133). In the desktop app, switch Nightdog on once under *Integrations*.
+- Freebuff has no command either: one entry in `~/.agents/mcp.json`, for its CLI and its desktop app (decision 0138). In the desktop app, switch Nightdog on once under *Integrations*.
 
 ### Another AI tool
 
@@ -112,6 +107,6 @@ Only AI tools on your own computer can use Nightdog: the server runs there and h
 
 ### Started outside a project
 
-Some tools start the server in your home folder. Nightdog then reads nothing and asks the agent for `path`, the full path of the project folder, with every tool (decision 0134). The profile is then *Build*. Say which project you mean, or give the folder yourself.
+Some tools start the server in your home folder. Nightdog then reads nothing and asks the agent for `path`, the full path of the project folder, with every tool (decision 0139). The switches of a project do not count then. Say which project you mean, or give the folder yourself.
 
 Every tool call is noted in Nightdog's cache folder (`mcp-calls.json`), which gives *Last call*.

@@ -4,7 +4,7 @@ step: test
 branch: claude/clever-mccarthy-yk67ck
 ---
 
-# Plan 0088: Any AI tool can use Nightdog's MCP server
+# Plan 0093: Any AI tool can use Nightdog's MCP server
 
 ## Goal
 
@@ -73,7 +73,7 @@ The CLI starts the server in the project. Desktop has one server for all project
 1. A tool called without `path` **reads the whole home folder** as if it is a project. That is wrong, slow and none of Nightdog's business.
 2. With the full path of the project in `path`, `nightdog_project_info` gives the right answer. The other project tools take the same `path`; that is checked while building.
 
-So the server gets a rule: started in the home folder or the root of a disk, it reads nothing without `path`. The tool then answers *Which project? Give path, the full path of the project folder*, and the server's instructions say so at the start. This helps every tool that starts servers outside the project, Claude Desktop too. The profile is then the default, *Build*, and the slash commands ask for the project the same way.
+So the server gets a rule: started in the home folder or the root of a disk, it reads nothing without `path`. The tool then answers *Which project? Give path, the full path of the project folder*, and the server's instructions say so at the start. This helps every tool that starts servers outside the project, Claude Desktop too. Every tool is then on as by default, and the slash commands ask for the project the same way.
 
 ## Steps
 
@@ -89,7 +89,7 @@ No new dependency. No change to what is stored.
 
 ## MCP
 
-No new tool. The tools, profiles and slash commands stay the same; a tool that shows MCP prompts offers the slash commands by itself.
+No new tool. The tools and slash commands stay the same; a tool that shows MCP prompts offers the slash commands by itself.
 
 ## Board
 

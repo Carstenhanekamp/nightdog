@@ -10,7 +10,7 @@ import { isSea } from "node:sea";
 import { promisify } from "node:util";
 import { readHosts, targetLabel } from "./hosting.ts";
 import { readCalls, type Calls } from "./index.ts";
-import { ADVISED_MAX, isActive, readMcpConfig, TOOLS, type McpConfig } from "./tools.ts";
+import { isActive, readMcpConfig, TOOLS, type McpConfig } from "./tools.ts";
 
 // How a client starts `nightdog mcp`: the app's own binary (on Linux the AppImage, not its temporary mount),
 // or node with this script while developing.
@@ -29,7 +29,7 @@ const NAMES: Record<McpClientId, string> = { claude: "Claude Code", codex: "Code
 const IDS = Object.keys(NAMES) as McpClientId[];
 export const isMcpClient = (id: unknown): id is McpClientId => IDS.includes(id as McpClientId);
 
-// Cursor and Freebuff have no command to add a server, so one entry is merged into their file (decisions 0012 and 0133).
+// Cursor and Freebuff have no command to add a server, so one entry is merged into their file (decisions 0012 and 0138).
 const FILES = { cursor: () => join(homedir(), ".cursor", "mcp.json"), freebuff: () => join(homedir(), ".agents", "mcp.json") };
 const record = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined);
 
@@ -136,7 +136,7 @@ export function callsByClient(calls: Calls, now = Date.now()): { last: Map<McpCl
   return { last, others: others.sort((a, b) => b.lastCall - a.lastCall) };
 }
 
-// The same server in the shape of each tool (plan 0088). A tool that starts it in the open project gets no folder: its
+// The same server in the shape of each tool (plan 0093). A tool that starts it in the open project gets no folder: its
 // settings count for every project, so a folder would keep it on this one.
 export function mcpSetups([command, ...rest]: string[], root: string): McpSetup[] {
   const args = [...rest, "mcp"];
@@ -152,8 +152,7 @@ export function mcpSetups([command, ...rest]: string[], root: string): McpSetup[
 }
 
 // The tools part of the overview, quick to answer after a switch.
-export const mcpTools = (config: McpConfig): Pick<McpOverview, "profile" | "tools"> => ({
-  profile: config.profile,
+export const mcpTools = (config: McpConfig): Pick<McpOverview, "tools"> => ({
   tools: TOOLS.map((t) => ({ name: t.name, module: t.module, answer: t.answer, active: isActive(config, t) })),
 });
 
@@ -167,8 +166,8 @@ export function claudeState(root: string, now = Date.now()): Promise<McpClient["
   return state;
 }
 
-// Overzicht's MCP card: the profile and tools without asking the clients' CLIs, which takes seconds.
-export const readMcpTools = async (root: string): Promise<Pick<McpOverview, "profile" | "tools" | "advisedMax">> => ({ ...mcpTools(await readMcpConfig(root)), advisedMax: ADVISED_MAX });
+// Overzicht's MCP card: the tools without asking the clients' CLIs, which takes seconds.
+export const readMcpTools = async (root: string): Promise<Pick<McpOverview, "tools">> => mcpTools(await readMcpConfig(root));
 
 export async function readMcpOverview(root: string): Promise<McpOverview> {
   const [config, calls] = await Promise.all([readMcpConfig(root), readCalls()]);
@@ -181,7 +180,6 @@ export async function readMcpOverview(root: string): Promise<McpOverview> {
   ]);
   return {
     ...mcpTools(config),
-    advisedMax: ADVISED_MAX,
     clients: IDS.map((id, i) => ({ id, name: NAMES[id], state: states[i], lastCall: last.get(id), ...(id === "claude" && signedIn !== undefined ? { signedIn } : {}) })),
     others,
     services: serviceStates(github, hosts),
@@ -235,7 +233,7 @@ async function connectOpencode(command: string[]): Promise<void> {
   if (!bin) throw new Error(`${NAMES.opencode} was not found`);
   const byHand = "Use Another AI tool › Set up instead";
   const version = await run(bin, ["--version"], homedir()).then(({ stdout }) => stdout.trim(), () => "");
-  // Version 2 keeps its servers in another shape and may write them into the project; not tried yet (plan 0088).
+  // Version 2 keeps its servers in another shape and may write them into the project; not tried yet (plan 0093).
   if (!/^v?1\./.test(version)) throw new Error(`Connect works with opencode 1; this is ${version || "an unknown version"}. ${byHand}`);
   await run(bin, ["mcp", "add", "nightdog", "--", ...command], homedir()).catch(() => {
     throw new Error(`opencode could not add Nightdog. Update opencode and try again. ${byHand}`);

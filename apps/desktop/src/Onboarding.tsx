@@ -1,9 +1,9 @@
-import type { IndexStatus, McpProfile, SecurityOverview } from "@nightdog/protocol";
-import { Badge, Button, PanelSkeleton, Segmented } from "@nightdog/ui";
+import type { IndexStatus, SecurityOverview } from "@nightdog/protocol";
+import { Badge, Button, PanelSkeleton } from "@nightdog/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Card, check, files, ProjectStep } from "./AddProject.tsx";
 import type { State } from "./App.tsx";
-import { AiTools, profileLabel, useMcp } from "./Mcp.tsx";
+import { AiTools, useMcp } from "./Mcp.tsx";
 import { useRunning } from "./running.ts";
 import { call } from "./sidecar.ts";
 
@@ -154,7 +154,7 @@ function StartStep() {
   );
 }
 
-// The MCP page's client list and profile switch (shared useMcp), laid out as on board Onboarding 3.
+// The MCP page's client list (shared useMcp), laid out as on board Onboarding 3.
 function ToolsStep() {
   const { load, setLoad, fetch, busy, failed, act } = useMcp();
   const mcp = load.state === "ready" ? load.mcp : undefined;
@@ -181,8 +181,6 @@ function ToolsStep() {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-            <span className="font-medium">Profile</span>
-            <Segmented<McpProfile> label="Profile" value={mcp.profile} onChange={(profile) => act("profile", "mcp.set", { profile })} options={(["design", "build", "ship"] as const).map((id) => ({ id, label: profileLabel[id] }))} />
             <span className="ml-auto text-fg-2">{connected === 1 ? "1 tool connected" : `${connected} tools connected`}</span>
           </div>
         </>

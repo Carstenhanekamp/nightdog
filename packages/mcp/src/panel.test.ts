@@ -12,7 +12,6 @@ import { type IssuePanel, panelOf } from "./panel/data.ts";
 import { addTask, readTasks, recordCheck, reportTask } from "./tasks.ts";
 import { readPanel } from "./panel.ts";
 import { readSecurity, reportFindings } from "./security.ts";
-import { activeTools, ADVISED_MAX, PROFILES } from "./tools.ts";
 
 process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-panel-cache-"));
 const views = { capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [RESOURCE_MIME_TYPE] } } } };
@@ -42,8 +41,7 @@ it("gives the panel only to a client that can show it", async () => {
   const [a, b] = [await names(with_), await names(without)];
   expect(a.filter((n) => !b.includes(n))).toEqual(["nightdog_show_issues", "nightdog_panel"]);
   expect((await with_.listTools()).tools.find((t) => t.name === "nightdog_panel")!._meta).toMatchObject({ ui: { visibility: ["app"] } }); // the agent does not see it
-  // One tool on top of the profile's; without nightdog_list_issues there is no panel either.
-  for (const p of PROFILES) expect((await names(await connect(root, true, activeTools({ profile: p, overrides: {} })))).filter((n) => n !== "nightdog_panel").length, p).toBeLessThanOrEqual(ADVISED_MAX + 1);
+  // Without nightdog_list_issues there is no panel either.
   expect(await names(await connect(root, true, new Set(["nightdog_task"])))).toEqual(["nightdog_task"]);
   expect(getUiCapability(views.capabilities)?.mimeTypes).toContain(RESOURCE_MIME_TYPE);
 });

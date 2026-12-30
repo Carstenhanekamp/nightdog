@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-30
 ---
 
-# 0134 The MCP server reads nothing outside a project
+# 0139 The MCP server reads nothing outside a project
 
 **Decision.** Started in the home folder or the root of a disk, every `nightdog_` tool answers that it needs `path`, and reads nothing. The server's instructions and the slash commands say the same. A `path` that points there is refused too.
 
