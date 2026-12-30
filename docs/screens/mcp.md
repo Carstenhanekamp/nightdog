@@ -14,6 +14,10 @@ Which `nightdog_` tools an AI tool gets in this project, and which AI tools are 
   - Nightdog keeps no host token, so there is nothing to disconnect here; *Delete* on Hosting removes an environment (decision 0070).
   - Aikido is not listed: its findings come in through its own MCP server and `nightdog_report_security_findings` (see Security).
 
+### The development version
+
+`pnpm tauri dev` connects as `nightdog-dev`, next to the `nightdog` of an installed app, and starts the MCP server from the source (plan 0091). After a change in the code, start a new session of your AI tool; nothing has to be built. Commands are then called `/mcp__nightdog-dev__…`. With both on in one project your AI tool sees every tool twice, so turn `nightdog` off there while you test: in Claude Code with `/mcp`. An app from `pnpm tauri build` is an ordinary one.
+
 ## Which tools are on
 
 Every tool is on (decision 0133), except `nightdog_blog_draft` and `nightdog_content_draft`: those write drafts in Payload and stay off until you switch them on.
@@ -43,6 +47,7 @@ In Claude Code, type `/nightdog` in a connected project to see them all (plan 00
 | `/mcp__nightdog__memory` | Look up a decision, or record what you type after it | `nightdog_read_memory`, `nightdog_log_decision` |
 | `/mcp__nightdog__security` | Leaked keys, vulnerable packages and unsafe code | `nightdog_list_security_issues` |
 | `/mcp__nightdog__security-review` | Let your agent look for security problems itself | `nightdog_report_security_findings` |
+| `/mcp__nightdog__live-setup` | Put the proof file on your site and in Supabase for the live check | `nightdog_list_security_issues` |
 | `/mcp__nightdog__findability` | How well search engines and AI find the site | `nightdog_findability` |
 | `/mcp__nightdog__domains` | DNS, certificates, expiry dates and email records | `nightdog_check_domains` |
 | `/mcp__nightdog__hosting` | Get an environment ready to deploy, step by step | `nightdog_hosting` |

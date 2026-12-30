@@ -13,7 +13,7 @@ import { git } from "./verifyTask.ts";
 // "The problem is no longer detected" (plan 0068): the same detection that found it, run again on a throwaway copy of the project (at).
 // from: the commit the work started from. What is not found any more is only gone when it was there; else it stood in files the user
 // has not pushed, which this copy does not have. The copy goes there for a second look, which costs a second scan.
-// later: that, and a live site, a domain, a CI run or the Git history, which a branch cannot show; also when a scanner is missing or fails.
+// later: that, a file or rule the scanner could not read this time, and a live site, a domain, a CI run or the Git history, which a branch cannot show; also when a scanner is missing or fails.
 export async function detectProblems(at: string, keys: string[], from: string, scan: typeof runScanner = runScanner, has = scannerPath): Promise<TaskProblem[]> {
   const known = keys.filter(isIssueKey);
   const now = await look(at, known, scan, has);
@@ -67,10 +67,15 @@ export function sameProblem(was: string, now: string, kept: boolean): boolean {
 // Everything the sources of these keys find in this copy; per key the list it belongs in, or nothing when that source could not look.
 async function look(at: string, keys: string[], scan: typeof runScanner, has: typeof scannerPath) {
   const isIndex = (k: string) => /^(index|payload|access|memory):/.test(k);
-  const scanned = async (s: "semgrep" | "osv") => (keys.some((k) => k.startsWith(`scanner:${s}:`)) && has(s) ? scan(s, at).then((f) => f.map((x) => `scanner:${x.key}`), () => undefined) : undefined);
+  // Not seen is not gone. A file that has another name now can be one of those that were not read.
+  const scanned = async (s: "semgrep" | "osv") => {
+    const r = keys.some((k) => k.startsWith(`scanner:${s}:`)) && has(s) ? await scan(s, at).catch(() => undefined) : undefined;
+    const found = r?.findings.map((x) => `scanner:${x.key}`);
+    return (key: string) => (found?.includes(key) || (r && (r.sees?.(key.slice("scanner:".length)) ?? true) && !(s === "semgrep" && r.skipped?.length && !existsSync(join(at, fileOf(key))))) ? found : undefined);
+  };
   const docs = keys.some((k) => k.startsWith("docs:")) ? await readDocsReport(at).then((r) => (r.error ? undefined : r.issues.map((i) => i.key))) : undefined;
   const [indexed, semgrep, osv] = [keys.some(isIndex) ? await fromIndex(at, keys).catch(() => undefined) : undefined, ...(await Promise.all([scanned("semgrep"), scanned("osv")]))];
-  return (key: string) => (isIndex(key) ? indexed?.(key) : key.startsWith("docs:") ? docs : key.startsWith("scanner:osv:") ? osv : key.startsWith("scanner:semgrep:") ? semgrep : undefined);
+  return (key: string) => (isIndex(key) ? indexed?.(key) : key.startsWith("docs:") ? docs : key.startsWith("scanner:osv:") ? osv(key) : key.startsWith("scanner:semgrep:") ? semgrep(key) : undefined);
 }
 
 async function fromIndex(at: string, keys: string[]): Promise<(key: string) => string[] | undefined> {

@@ -7,6 +7,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "prepare": "node scripts/hooks.mjs",
     "guard": "node scripts/guard.mjs",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",

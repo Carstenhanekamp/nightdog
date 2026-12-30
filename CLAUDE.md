@@ -17,3 +17,4 @@
 - `pnpm test`: unit tests (Vitest)
 - `pnpm typecheck`: typecheck all packages
 - `pnpm guard`: repo guard (run before every commit)
+- `git push` runs guard, typecheck, tests and Gitleaks first (`scripts/pre-push.mjs`); fix what fails, do not use `--no-verify`

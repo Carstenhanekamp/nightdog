@@ -4,7 +4,7 @@ import { Node, Project, SyntaxKind, type BinaryExpression, type CallExpression, 
 
 // Doors in the site's own code (plan 0084, steps 3 and 4): API routes and server actions without a sign-in check or a limit.
 // Syntax only, like parse.ts. When it is not clear, nothing is said: a false alarm costs more than a missed one.
-const HOPS = 2; // imports followed from a handler
+export const HOPS = 2; // imports followed from a handler
 // Work in parts of the code looked at, so that a strange project never keeps the app busy: past it, nothing is said about that door, or the rest.
 const [DOOR_WORK, ALL_WORK, FILE_SIZE] = [150_000, 15_000_000, 500_000];
 
@@ -19,14 +19,14 @@ const NOUN = "User|Session|Auth|Authenticated|Authorized|Authed|Authentication|A
 const SIGN_IN = new RegExp(`^(?:auth|protect|constructEvent(?:Async)?|timingSafeEqual|createHmac|Webhooks|jwtVerify|jwtDecrypt|\\w*auth\\w*Middleware|unauthorized|forbidden|(?:require|ensure|assert|check|verify|validate|get|with|is|has|can|current|load|fetch|unstable_get|authenticate|authorize)\\w*(?:${NOUN})(?:Id|Server|Safe|Cached|OrThrow|OrRedirect|OrFail|AppRouter|From\\w+)?|(?:require|ensure|assert|check|verify|is|has|authenticate|authorize)\\w*(?:Owner|Member|Access|Account)|authenticate|authorize|authorized)$`);
 const WRAPPED = /^(?:with|auth|authed|authenticated|authorized|protected|secured?|admin|private|user)\w*(?:Action|ActionClient|Procedure|Handler|Route|Auth)$/;
 const AUTH_FROM = /auth|clerk|kinde|session|workos|supertokens|descope|logto|stytch/i; // a package or file that is about signing in
-const IN_PROJECT = /^(?:\.|@\/|~|#|@?(?:lib|src|utils|server|app|helpers|services|actions|components|features|modules)\/)/; // an import from the project itself
+export const IN_PROJECT = /^(?:\.|@\/|~|#|@?(?:lib|src|utils|server|app|helpers|services|actions|components|features|modules)\/)/; // an import from the project itself
 const SENT = /^(?:authorization|svix-\w+|[\w-]+-(?:signature|hmac)[\w-]*)$/i; // headers of one kind of request only
 const HEADER = /^(?:authorization|cookie|svix-\w+|[\w-]*(?:signature|secret|token|api-?key|auth)[\w-]*)$/i;
 const REFUSED = /\bunauthori[sz]ed\b|\bunauthenticated\b|\bforbidden\b|\bnot (?:authenticated|authori[sz]ed|allowed|(?:signed|logged) in)\b|\b(?:sign|log) in first\b/i;
 const LIMIT = /rate[-_]?limit|limiter|throttle|turnstile|captcha|arcjet|botid|checkbot|quota|credits/i;
 const AI_CALL = /^(?:generateText|streamText|generateObject|streamObject|experimental_generateImage|generateImage|generateSpeech|generateContent(?:Stream)?)$/;
 const AI_CHAIN = /^(?!(?:prisma|db|tx|payload|supabase)\b).*\.(?:chat\.completions|responses|images|audio\.\w+)\.(?:create|generate|edit|stream|parse)$|\breplicate\.(?:run|stream)$/;
-const AI_HOST = /^https:\/\/(?:api\.(?:openai|anthropic|groq|mistral|replicate|x|together|perplexity|deepseek|elevenlabs|cohere)\.(?:com|ai|io|xyz)|generativelanguage\.googleapis\.com|openrouter\.ai|(?:queue\.)?fal\.run)\//;
+export const AI_HOST = /^https:\/\/(?:api\.(?:openai|anthropic|groq|mistral|replicate|x|together|perplexity|deepseek|elevenlabs|cohere)\.(?:com|ai|io|xyz)|generativelanguage\.googleapis\.com|openrouter\.ai|(?:queue\.)?fal\.run)\//;
 const ONE_TIME = /token|secret|hash|otp|nonce|signature|verif|confirm|invit|unsubscri|^(?:\w+_)?code$/i; // who knows it may do it: a link in a mail
 const SIGN_IN_PAGE = /^(?:login|log-in|logout|log-out|signin|sign-in|signout|sign-out|signup|sign-up|register|auth|callback)$/i;
 const TASTE = /theme|locale|lang|cart|sidebar|consent|currency|timezone/i; // a cookie that says nothing about who it is
@@ -53,7 +53,8 @@ interface Seen {
 }
 const NOTHING: Seen = { signIn: false, unclear: false, refuses: false, limit: false, ai: false, ownKey: false, siteKey: false, password: false, reads: false, service: false, policies: false };
 
-export async function routeIssues(doors: Door[], open: OpenImport, middleware?: { path: string; text: string }, strict = false): Promise<Issue[]> {
+// Reads the code behind doors: what a name stands for, and what a handler does. Also for the live check (liveTargets.ts).
+export function doorReader(open: OpenImport, middleware?: { path: string; text: string }) {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true, jsx: 4 /* preserve */ } });
   let [work, all] = [0, 0];
   const spend = (n = 1) => {
@@ -300,15 +301,29 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
   };
   const guard = middleware && guardOf(middleware.text.slice(0, FILE_SIZE));
   const covers = middleware ? matcherOf(load(middleware.path, middleware.text.slice(0, FILE_SIZE))) : () => false;
-  const check = (door: Door): Issue[] => {
-    const other = open(door.file, `./${door.file.split("/").pop()}`);
-    if (!other || other.text.length > FILE_SIZE) return [];
-    const start = exported(load(other.path, other.text), door.name);
-    if (!start) return [];
+  // One file or door by itself; the work is counted from here.
+  const source = (path: string) => {
+    work = 0;
+    const other = open(path, `./${path.split("/").pop()}`);
+    return other && other.text.length <= FILE_SIZE ? load(other.path, other.text) : undefined;
+  };
+  const read = (door: Door) => {
+    const sf = source(door.file);
+    const start = sf && exported(sf, door.name);
+    if (!start) return undefined;
     const seen = look(start);
     const before = door.route !== undefined && covers(door.route) ? guard! : undefined;
-    const limit = seen.limit || !!before?.limit;
-    const checked = seen.signIn || seen.unclear || !!before?.signIn;
+    return { start, seen, limit: seen.limit || !!before?.limit, checked: seen.signIn || seen.unclear || !!before?.signIn };
+  };
+  return { read, source, exported, chosenWrite, importOf, target, member, spend, full: () => all > ALL_WORK };
+}
+
+export async function routeIssues(doors: Door[], open: OpenImport, middleware?: { path: string; text: string }, strict = false): Promise<Issue[]> {
+  const { read, chosenWrite, full } = doorReader(open, middleware);
+  const check = (door: Door): Issue[] => {
+    const hit = read(door);
+    if (!hit) return [];
+    const { start, seen, limit, checked } = hit;
     const what = door.route === undefined ? `the action ${door.name}` : `${door.name} ${door.route}`;
     const issue = (rule: string, title: string, fix: string): Issue => ({
       key: `access:${rule}:${door.file}#${door.name}`,
@@ -347,11 +362,10 @@ export async function routeIssues(doors: Door[], open: OpenImport, middleware?: 
   const out: Issue[] = [];
   let last = performance.now();
   for (const door of doors) {
-    if (all > ALL_WORK) {
+    if (full()) {
       if (strict) throw new TooMuch("too much to look at");
       break;
     }
-    work = 0;
     try {
       out.push(...check(door));
     } catch (error) {
@@ -366,7 +380,7 @@ class TooMuch extends Error {}
 const short = (name: string) => (name.length > 100 ? "" : name); // no real name is longer, and some patterns are slow on one that is
 
 const names = new WeakMap<SourceFile, Map<string, [spec: string, name: string]>>(); // the imports of a file by their name there
-function importsOf(sf: SourceFile) {
+export function importsOf(sf: SourceFile) {
   const hit = names.get(sf);
   if (hit) return hit;
   const out = new Map<string, [string, string]>();
@@ -396,12 +410,12 @@ function statementOf(n: Node): Node {
     at = call;
   }
 }
-const uses = (n: Node, spec: RegExp) => [...importsOf(n.getSourceFile()).values()].some(([s]) => spec.test(s));
-const nameOf = (c: CallExpression) => ((e) => (Node.isPropertyAccessExpression(e) ? e.getName() : e.getText()))(c.getExpression());
+export const uses = (n: Node, spec: RegExp) => [...importsOf(n.getSourceFile()).values()].some(([s]) => spec.test(s));
+export const nameOf = (c: CallExpression) => ((e) => (Node.isPropertyAccessExpression(e) ? e.getName() : e.getText()))(c.getExpression());
 // `b` in `a.b` and in `{ b: 1 }`: a name of something else's part, not of a value here.
-const propertyName = (id: Node) => ((p) => (Node.isPropertyAccessExpression(p) && p.getNameNode() === id) || (Node.isPropertyAssignment(p) && p.getNameNode() === id) || (Node.isBindingElement(p) && p.getPropertyNameNode() === id))(id.getParent());
-const bound = (n: Node | undefined): string[] => (!n ? [] : Node.isIdentifier(n) ? [n.getText()] : n.getDescendantsOfKind(SyntaxKind.BindingElement).map((b) => b.getName()).concat(n.getDescendantsOfKind(SyntaxKind.VariableDeclaration).map((d) => d.getName())));
-const functionOf = (n: Node | undefined) => {
+export const propertyName = (id: Node) => ((p) => (Node.isPropertyAccessExpression(p) && p.getNameNode() === id) || (Node.isPropertyAssignment(p) && p.getNameNode() === id) || (Node.isBindingElement(p) && p.getPropertyNameNode() === id))(id.getParent());
+export const bound = (n: Node | undefined): string[] => (!n ? [] : Node.isIdentifier(n) ? [n.getText()] : n.getDescendantsOfKind(SyntaxKind.BindingElement).map((b) => b.getName()).concat(n.getDescendantsOfKind(SyntaxKind.VariableDeclaration).map((d) => d.getName())));
+export const functionOf = (n: Node | undefined) => {
   const f = Node.isVariableDeclaration(n) ? n.getInitializer() : n;
   return Node.isFunctionDeclaration(f) || Node.isMethodDeclaration(f) || Node.isArrowFunction(f) || Node.isFunctionExpression(f) ? f : undefined;
 };

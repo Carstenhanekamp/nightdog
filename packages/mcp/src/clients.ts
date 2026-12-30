@@ -12,9 +12,15 @@ import { readHosts, targetLabel } from "./hosting.ts";
 import { readCalls, type Calls } from "./index.ts";
 import { isActive, readMcpConfig, TOOLS, type McpConfig } from "./tools.ts";
 
+// `pnpm tauri dev` puts node and the sidecar's source here while it builds (build-sidecar.mjs --dev); in every other build it is empty.
+const source = (): string[] | undefined => (process.env.NIGHTDOG_DEV_SOURCE ? JSON.parse(process.env.NIGHTDOG_DEV_SOURCE) : isSea() ? undefined : [process.execPath, process.argv[1]]);
+
 // How a client starts `nightdog mcp`: the app's own binary (on Linux the AppImage, not its temporary mount),
-// or node with this script while developing.
-export const nightdogCommand = (): string[] => (isSea() ? [process.env.APPIMAGE || process.execPath] : [process.execPath, process.argv[1]]);
+// or node with the source while developing, so a new session has the newest code without a build.
+export const nightdogCommand = (): string[] => source() ?? [process.env.APPIMAGE || process.execPath];
+
+// The name in the client's settings (plan 0091). A development version has its own, so it leaves the installed app connected.
+export const serverName = (): string => (source() ? "nightdog-dev" : "nightdog");
 
 // macOS runs an app opened from Downloads or a disk image from a temporary copy; a client could not start that later.
 const temporary = (path: string) => process.platform === "darwin" && (path.includes("/AppTranslocation/") || path.startsWith("/Volumes/"));
@@ -52,9 +58,9 @@ const opencodeBin = () => findBin("opencode", [join(homedir(), ".opencode", "bin
 
 // `debug config` prints its settings and, unlike `mcp list`, starts no server. --pure: no plugins either.
 // The settings can hold keys of other servers: only our own entry is read, nothing is kept.
-export const opencodeCommand = (stdout: string): unknown => {
+export const opencodeCommand = (stdout: string, server: string): unknown => {
   try {
-    const entry = record(record(record(JSON.parse(stdout))?.mcp)?.nightdog);
+    const entry = record(record(record(JSON.parse(stdout))?.mcp)?.[server]);
     return Array.isArray(entry?.command) && entry.enabled !== false ? entry.command[0] : undefined;
   } catch {
     return undefined;
@@ -64,24 +70,24 @@ export const opencodeCommand = (stdout: string): unknown => {
 async function stateOf(id: McpClientId, root: string): Promise<McpClient["state"]> {
   if (id === "cursor") {
     if (!existsSync(join(homedir(), ".cursor"))) return "missing";
-    return readServers(FILES.cursor()).then(({ servers }) => (servers.nightdog ? "connected" : "off"), () => "off");
+    return readServers(FILES.cursor()).then(({ servers }) => (servers[serverName()] ? "connected" : "off"), () => "off");
   }
   await shellPath(); // a tool from npm can sit in nvm's folder
   if (id === "freebuff") {
     if (!hasFreebuff()) return "missing";
-    return readServers(FILES.freebuff()).then(({ servers }) => (record(servers.nightdog)?.command === nightdogCommand()[0] ? "connected" : "off"), () => "off");
+    return readServers(FILES.freebuff()).then(({ servers }) => (record(servers[serverName()])?.command === nightdogCommand()[0] ? "connected" : "off"), () => "off");
   }
   if (id === "opencode") {
     const bin = opencodeBin();
     if (!bin) return "missing";
-    return run(bin, ["debug", "config", "--pure"], homedir()).then(({ stdout }) => (opencodeCommand(stdout) === nightdogCommand()[0] ? "connected" : "off"), () => "off");
+    return run(bin, ["debug", "config", "--pure"], homedir()).then(({ stdout }) => (opencodeCommand(stdout, serverName()) === nightdogCommand()[0] ? "connected" : "off"), () => "off");
   }
   const bin = findBin(id);
   if (!bin) return "missing";
   // `mcp get` looks in the project's local scope too, so it runs in the project folder. An entry that starts
   // another Nightdog (moved or reinstalled) counts as off, so Verbinden can fix it.
-  return run(bin, ["mcp", "get", "nightdog"], root).then(
-    ({ stdout }) => (stdout.includes(nightdogCommand()[0]) ? ("connected" as const) : ("off" as const)),
+  return run(bin, ["mcp", "get", serverName()], root).then(
+    ({ stdout }) => (stdout.includes(nightdogCommand().at(-1)!) ? ("connected" as const) : ("off" as const)),
     () => "off" as const,
   );
 }
@@ -138,9 +144,9 @@ export function callsByClient(calls: Calls, now = Date.now()): { last: Map<McpCl
 
 // The same server in the shape of each tool (plan 0093). A tool that starts it in the open project gets no folder: its
 // settings count for every project, so a folder would keep it on this one.
-export function mcpSetups([command, ...rest]: string[], root: string): McpSetup[] {
+export function mcpSetups([command, ...rest]: string[], root: string, server: string): McpSetup[] {
   const args = [...rest, "mcp"];
-  const setup = (id: string, name: string, where: string, key: string, entry: object, pinned?: boolean): McpSetup => ({ id, name, where, key, text: JSON.stringify({ [key]: { nightdog: entry } }, null, 2), ...(pinned ? { pinned } : {}) });
+  const setup = (id: string, name: string, where: string, key: string, entry: object, pinned?: boolean): McpSetup => ({ id, name, where, key, server, text: JSON.stringify({ [key]: { [server]: entry } }, null, 2), ...(pinned ? { pinned } : {}) });
   return [
     setup("zed", "Zed", "settings.json, from the command palette: zed: open settings file", "context_servers", { command, args }),
     setup("vscode", "VS Code", "mcp.json, from the command palette: MCP: Open User Configuration", "servers", { type: "stdio", command, args: [...args, "${workspaceFolder}"] }),
@@ -183,7 +189,7 @@ export async function readMcpOverview(root: string): Promise<McpOverview> {
     clients: IDS.map((id, i) => ({ id, name: NAMES[id], state: states[i], lastCall: last.get(id), ...(id === "claude" && signedIn !== undefined ? { signedIn } : {}) })),
     others,
     services: serviceStates(github, hosts),
-    setups: mcpSetups(nightdogCommand(), root),
+    setups: mcpSetups(nightdogCommand(), root, serverName()),
   };
 }
 
@@ -214,7 +220,7 @@ export async function connectClient(id: McpClientId, root: string): Promise<void
     // ${workspaceFolder}: Cursor fills in the open project, so one entry serves every project. Freebuff fills in nothing: its
     // CLI starts us in the project, its desktop app does not, and then the tools ask for a path (projectFolder.ts).
     // Only command and args: with a key it does not know, Freebuff skips the whole file.
-    await writeJson(file, { ...json, mcpServers: { ...servers, nightdog: { command, args: [...args, "mcp", ...(id === "cursor" ? ["${workspaceFolder}"] : [])] } } });
+    await writeJson(file, { ...json, mcpServers: { ...servers, [serverName()]: { command, args: [...args, "mcp", ...(id === "cursor" ? ["${workspaceFolder}"] : [])] } } });
     return;
   }
   await shellPath();
@@ -222,8 +228,8 @@ export async function connectClient(id: McpClientId, root: string): Promise<void
   const bin = findBin(id);
   if (!bin) throw new Error(`${NAMES[id]} was not found`);
   // Claude Code: local scope, per user and per project, never in Git. Codex keeps one global list and starts in the project folder.
-  const add = id === "claude" ? ["mcp", "add", "--scope", "local", "nightdog", "--", command, ...args, "mcp", root] : ["mcp", "add", "nightdog", "--", command, ...args, "mcp"];
-  await run(bin, ["mcp", "remove", ...(id === "claude" ? ["--scope", "local"] : []), "nightdog"], root).catch(() => {}); // an old entry, for example after a move
+  const add = id === "claude" ? ["mcp", "add", "--scope", "local", serverName(), "--", command, ...args, "mcp", root] : ["mcp", "add", serverName(), "--", command, ...args, "mcp"];
+  await run(bin, ["mcp", "remove", ...(id === "claude" ? ["--scope", "local"] : []), serverName()], root).catch(() => {}); // an old entry, for example after a move
   await run(bin, add, root);
 }
 
@@ -235,7 +241,7 @@ async function connectOpencode(command: string[]): Promise<void> {
   const version = await run(bin, ["--version"], homedir()).then(({ stdout }) => stdout.trim(), () => "");
   // Version 2 keeps its servers in another shape and may write them into the project; not tried yet (plan 0093).
   if (!/^v?1\./.test(version)) throw new Error(`Connect works with opencode 1; this is ${version || "an unknown version"}. ${byHand}`);
-  await run(bin, ["mcp", "add", "nightdog", "--", ...command], homedir()).catch(() => {
+  await run(bin, ["mcp", "add", serverName(), "--", ...command], homedir()).catch(() => {
     throw new Error(`opencode could not add Nightdog. Update opencode and try again. ${byHand}`);
   });
 }

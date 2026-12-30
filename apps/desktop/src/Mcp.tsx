@@ -211,7 +211,7 @@ function OtherTool({ setups, onClose }: { setups: McpSetup[]; onClose: () => voi
         Put this in: <span className="text-fg">{setup.where}</span>.
       </p>
       <p className="mt-1 mb-0 text-fg-2">
-        Is <span className={mono}>{setup.key}</span> already there? Then add only the <span className={mono}>nightdog</span> part to it.
+        Is <span className={mono}>{setup.key}</span> already there? Then add only the <span className={mono}>{setup.server}</span> part to it.
       </p>
       {setup.pinned && <p className="mt-1 mb-0 text-fg-2">This is for the project that is open now. For another project, change the folder at the end.</p>}
       <pre className={`${mono} mt-3 max-h-64 overflow-auto rounded-(--radius-sm) border border-line bg-surface p-3 text-(length:--text-sm) select-all`}>{setup.text}</pre>

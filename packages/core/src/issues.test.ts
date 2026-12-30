@@ -65,6 +65,25 @@ describe("issues", () => {
     expect(new Set(split.map((r) => r.key)).size).toBe(2);
   });
 
+  it("shows malware as malware, without an update to click", () => {
+    const f = (id: string, more: Partial<Finding>): Finding => ({ key: `osv:${id}:debug:package-lock.json`, source: "osv", rule: id, title: `Leak ${id}`, severity: "low", file: "package-lock.json", package: "debug@4.4.2", ...more });
+    const fix = "Remove debug@4.4.2 and replace every key and password this computer and your builds could read. It is not in 4.4.3.";
+    const [row] = groupPackages(buildIssues(undefined, null, [], [f("GHSA-1", { fix: "Update debug to 4.4.4 or newer." }), f("MAL-1", { title: "Malware in debug", severity: "critical", fix })]));
+    expect(row).toMatchObject({ title: "debug 4.4.2 is malware", severity: "error", package: { name: "debug", version: "4.4.2" }, fix: expect.stringMatching(/^This version is malware\. Remove it/) });
+    expect(row.package!.fix).toBeUndefined();
+    expect(row.leaks!.map((l) => l.package!.fix)).toEqual([undefined, "4.4.4"]);
+  });
+
+  it("groups keys that are not committed yet, apart from commits", () => {
+    const f = (at: string, more: Partial<Finding> = {}): Finding => ({ key: `gitleaks:stripe:${at}`, source: "gitleaks", rule: "stripe", severity: "critical", title: more.commit ? "Stripe key in Git history" : "Stripe key in a file that is not committed yet", ...more });
+    const rows = groupKeys(buildIssues(undefined, null, [], [f("a.ts:new:1"), f("a.ts:new:2"), f("b.ts:new:1"), f("c.ts:c1:4", { commit: "c1" }), f("c.ts:c2:4", { commit: "c2" })]));
+    expect(rows.map((r) => [r.key, r.title])).toEqual([
+      ["scanner:gitleaks:key:stripe:a.ts", "Stripe key in a file that is not committed yet · 2 times"],
+      ["scanner:gitleaks:key:stripe:b.ts", "Stripe key in a file that is not committed yet"],
+      ["scanner:gitleaks:key:stripe:c.ts", "Stripe key in Git history · 2 commits"],
+    ]);
+  });
+
   it("puts what is dangerous first, and makes one row of a key that is in several commits", () => {
     const f = (source: Finding["source"], key: string, more: Partial<Finding> = {}): Finding => ({ key, source, rule: "r", severity: "high", title: key, ...more }) as Finding;
     const page = { site: "https://shop.example", checkedAt: 9, issues: [{ rule: "title-missing", severity: "error", title: "Title missing", paths: ["/"] }] };

@@ -99,8 +99,8 @@ describe("tools", () => {
       writeFileSync(file, JSON.stringify({ mcpServers: { other: { url: "https://example.com" } } }));
       await connectClient("cursor", home);
       const json = JSON.parse(readFileSync(file, "utf8"));
-      expect(Object.keys(json.mcpServers)).toEqual(["other", "nightdog"]);
-      expect(json.mcpServers.nightdog.args.slice(-2)).toEqual(["mcp", "${workspaceFolder}"]);
+      expect(Object.keys(json.mcpServers)).toEqual(["other", "nightdog-dev"]); // tests run from the source
+      expect(json.mcpServers["nightdog-dev"].args.slice(-2)).toEqual(["mcp", "${workspaceFolder}"]);
 
       writeFileSync(file, "{ broken");
       await expect(connectClient("cursor", home)).rejects.toThrow("cannot be read");
@@ -136,8 +136,8 @@ it("adds Nightdog to Freebuff's file, next to other servers and with nothing Fre
     await connectClient("freebuff", home);
     const { mcpServers } = JSON.parse(readFileSync(file, "utf8"));
     expect(mcpServers.other).toEqual({ command: "x", env: { KEY: "secret" } });
-    expect(Object.keys(mcpServers.nightdog)).toEqual(["command", "args"]); // one other key and Freebuff skips the whole file
-    expect(mcpServers.nightdog.args.at(-1)).toBe("mcp"); // no project folder: the entry counts for every project
+    expect(Object.keys(mcpServers["nightdog-dev"])).toEqual(["command", "args"]); // one other key and Freebuff skips the whole file
+    expect(mcpServers["nightdog-dev"].args.at(-1)).toBe("mcp"); // no project folder: the entry counts for every project
     if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600); // it can hold keys
     expect(await stateNow()).toBe("connected");
 
@@ -157,20 +157,20 @@ it.skipIf(process.platform === "win32")("connects opencode 1 through its own com
     await connectClient("opencode", project);
     const [folder, command] = readFileSync(join(home, "ran"), "utf8").trim().split("\n");
     expect(folder).toBe(realpathSync(home));
-    expect(command).toBe(["mcp", "add", "nightdog", "--", ...nightdogCommand(), "mcp"].join(" "));
+    expect(command).toBe(["mcp", "add", "nightdog-dev", "--", ...nightdogCommand(), "mcp"].join(" "));
     fake("2.0.1");
     await expect(connectClient("opencode", project)).rejects.toThrow("this is 2.0.1");
   }), 30_000);
 
 it("reads only Nightdog's own entry from opencode's settings", () => {
-  expect(opencodeCommand(JSON.stringify({ mcp: { nightdog: { type: "local", command: ["/app/nightdog", "mcp"] } } }))).toBe("/app/nightdog");
-  expect(opencodeCommand(JSON.stringify({ mcp: { nightdog: { type: "local", command: ["/app/nightdog", "mcp"], enabled: false } } }))).toBeUndefined();
-  expect(opencodeCommand(JSON.stringify({ mcp: { other: {} } }))).toBeUndefined();
-  expect(opencodeCommand("no JSON")).toBeUndefined();
+  expect(opencodeCommand(JSON.stringify({ mcp: { nightdog: { type: "local", command: ["/app/nightdog", "mcp"] } } }), "nightdog")).toBe("/app/nightdog");
+  expect(opencodeCommand(JSON.stringify({ mcp: { nightdog: { type: "local", command: ["/app/nightdog", "mcp"], enabled: false } } }), "nightdog")).toBeUndefined();
+  expect(opencodeCommand(JSON.stringify({ mcp: { other: {} } }), "nightdog")).toBeUndefined();
+  expect(opencodeCommand("no JSON", "nightdog")).toBeUndefined();
 });
 
 it("gives each tool the server in its own shape, with a project folder only where the tool has none", () => {
-  const setups = Object.fromEntries(mcpSetups(["/app/nightdog"], "/work/shop").map((s) => [s.id, { json: JSON.parse(s.text), pinned: s.pinned }]));
+  const setups = Object.fromEntries(mcpSetups(["/app/nightdog"], "/work/shop", "nightdog").map((s) => [s.id, { json: JSON.parse(s.text), pinned: s.pinned }]));
   expect(setups.zed).toEqual({ json: { context_servers: { nightdog: { command: "/app/nightdog", args: ["mcp"] } } } });
   expect(setups.vscode.json).toEqual({ servers: { nightdog: { type: "stdio", command: "/app/nightdog", args: ["mcp", "${workspaceFolder}"] } } });
   expect(setups.opencode.json).toEqual({ mcp: { nightdog: { type: "local", command: ["/app/nightdog", "mcp"] } } });
