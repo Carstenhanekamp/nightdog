@@ -1,6 +1,6 @@
 # Security
 
-Every security finding of the project on one screen: leaked secrets, vulnerable dependencies and code issues. The scanners are free, run on this computer and need no account; no code leaves the computer.
+Every security finding of the project on one screen: leaked secrets, vulnerable dependencies and code issues. The scanners are free, run on this computer and need no account; no code leaves the computer. A separate check tries the open doors on your own live site.
 
 ## The screen
 
@@ -9,6 +9,7 @@ Every security finding of the project on one screen: leaked secrets, vulnerable 
 - **Copy for your agent** copies the finding, its place and the fix as a line for your agent (see [Tasks](../tasks.md)); the row then shows the state of the task, as on Issues. With more than one, the button in the top bar (*Copy 12 problems for your agent*) opens a window with the worst 20 findings that no agent has yet. Known leaks in packages have no button of their own: *Update packages* copies them together. For a leaked key your agent cleans the code and names the key under *Before the deploy*; you revoke it yourself.
 - **Detail**: the rule, the description, the fix (for example the version to update to) and *Ignore as false positive*.
 - **The three scans**: one card per question: leaked keys, unsafe code, packages with known leaks. Each has its last run, what it found, and its own *Scan* or *Try again* with the reason when it failed. *Install and scan* installs what is missing: Nightdog downloads it into its own tools folder (Gitleaks and OSV-Scanner from their GitHub releases, checked against a fixed SHA-256; Semgrep CE with pip into a private Python environment, which needs Python 3.10 or newer). A scanner you installed yourself is used first. *Show the three tools* names them.
+- **Partly checked**: a scan worked but could not read everything, for example a file that took too long. The card says what was left out. What was not read is never called clean or resolved.
 - **Not fully checked**: shows as long as a scan failed or never ran, with how many of the three worked. A scan that fails keeps the findings of the last good one.
 - **Scan again** (*Scan* the first time) runs every installed scanner side by side; it can take a few minutes. You can open other pages meanwhile: the sidebar shows which scanners still run, and each card says *Running* until it is done.
 - **Reviews by AI tools**: *Copy* copies a read-only request for your agent; Nightdog starts no AI itself (decision 0108). *Claude /security-review* is the same task as the second look on the Checks tab of Issues. The Cloudflare skill and Aikido need that skill or login in your own agent. The result shows when the agent has reported it.
@@ -18,9 +19,10 @@ Every security finding of the project on one screen: leaked secrets, vulnerable 
 
 | Source | What | How |
 |---|---|---|
-| Semgrep CE | code | `semgrep scan --config p/default --metrics=off`; ERROR is high, WARNING medium, INFO low |
-| Gitleaks | secrets in the Git history | `gitleaks detect --redact`; every leak is critical, and the secret itself never reaches Nightdog |
-| OSV-Scanner | dependencies | lockfiles; the advisory's severity, else its CVSS score |
+| Semgrep CE | code | `p/default` and Nightdog's own rules for Next.js (`packages/adapters/src/semgrepRules.ts`); ERROR is high, WARNING medium, INFO low. Without a connection only Nightdog's rules run, and the card says so |
+| Gitleaks | secrets in the Git history, and in files that are not committed yet | `gitleaks detect` and `gitleaks dir`, both with `--redact`; every leak is critical, and the secret itself never reaches Nightdog. Files that Git ignores, such as `.env.local`, are left out |
+| OSV-Scanner | dependencies | lockfiles; the advisory's severity, else its CVSS score. Malware is always critical; a leak in a package used only for development counts one level lower |
+| Live site | your own site | see [Your live site](#your-live-site) |
 | Claude /security-review, Cloudflare security-audit, Aikido | logic errors scanners miss | the AI tool reports through `nightdog_report_security_findings`; each report replaces the previous one |
 
 OSV-Scanner asks osv.dev about the package names and versions in your lockfiles; Semgrep downloads its rules. Neither sends code.
@@ -30,6 +32,35 @@ A finding keeps its status when code above it moves: keys use the rule, the file
 On the Issues page critical and high count as errors, medium and low as warnings (decision 0014).
 
 Risks in the Payload config itself (write access for everyone, a secret in the code) are not a scan: they are read from the code and listed on the Issues page under Database. See [Issues](issues.md#payload). The same goes for Supabase tables that anyone can change: see [Supabase](issues.md#supabase). Routes without a sign-in check or a limit, and secrets with a public name, are there too: see [Routes, server actions and keys](issues.md#routes-server-actions-and-keys).
+
+## Your live site
+
+The card *Your live site* asks your site what any visitor can ask (plan 0090, decision 0135). It works on your own site only:
+
+1. Add your domain on [Domains](domains.md), or the production address on Hosting. There is no field for another address.
+2. Click *Add proof file*. Nightdog makes a random code, keeps it in the keychain of this computer and writes its hash to `public/.well-known/nightdog.txt` (or `static/`). Commit and deploy that file. The address is part of the hash, so each address has its own line; after you add a domain, click it again.
+3. Click *Check*. Nightdog asks for the proof file first. Without your line on the live site it stops there.
+
+A colleague clicks *Add proof file* too; each project folder on each computer has its own line, so a moved folder needs a new one. Someone who copies the repo has the hash, not the code, so they cannot start the check. And when they put their copy online, your line does not count for their address, so you cannot check their site either.
+
+**Supabase** is another address, so it needs its own proof: in your Supabase project, make a public storage bucket named `nightdog` and upload the same `nightdog.txt`. The card says so when your project uses Supabase. Without it Nightdog asks your Supabase project for that file and nothing else, and the card says that the tables were not tried.
+
+**Let your agent do it.** After *Add proof file*, click *Copy for your agent*, type `/mcp__nightdog__live-setup`, or ask: "Can you get my live site and Supabase ready to test with Nightdog?" Your agent commits the file, makes the bucket and uploads the file with the access to Supabase it already has, and looks whether both are online. It asks before it changes your Supabase project. Four things stay yours: *Add proof file*, saying yes to the Supabase project, the deploy, and *Check*. Nightdog gives the agent no code and no key.
+
+| Part | What it looks for |
+|---|---|
+| Files | `.env`, `.git`, database dumps and source maps that anyone can download |
+| Scripts | secret keys in the JavaScript of your site |
+| Headers and cookies | missing protection headers, cookies that scripts can read, other sites that may ask with your visitor's cookies |
+| API routes | admin routes that answer without signing in, and answers with personal fields. Only routes whose code changes nothing |
+| Payload | collections anyone can read with personal fields, and a first admin that still has to be made |
+| Supabase | tables that are open on the live site while your migrations close them, or that hold personal columns; accounts without a confirmed address |
+| Sign-in pages | admin pages that open without signing in, and database tools anyone can reach |
+| Sign-in limit | ten tries per sign-in address, five addresses at most, with an account that does not exist. Only when you switch it on in the window |
+
+It sends `GET` and `HEAD`, at most 200 times in all; the sign-in tries are the only `POST`. It leaves out every route that has a parameter in its address or seems to change something, and says how many were tried. Nightdog reads that from the code in your folder, not from what is online, so deploy first: a route you made safe only here still runs its old code there. Code that runs on every visit, such as a visitor log, runs for these requests too. Answers are looked at in memory and not kept: a finding has the address and the names of fields, never their content. Your site can refuse this computer for a while after the sign-in tries.
+
+Not checked: whether a stranger can *change* data (that cannot be tried without changing it), whether one user can see what belongs to another, database functions, and Supabase on your own domain. A site with a `basePath`, or an app in a subfolder of the repo, cannot be checked yet. *Nothing found* is about what was tried, not a promise that the site is safe.
 
 ## A branch
 
@@ -42,9 +73,9 @@ The *Branch* card, on this page and on Issues, compares a branch with your base 
 
 ## Not yet
 
-Ticket fields and GitHub Issues sync, a scan after every commit, and Gitleaks on files that are not committed yet.
+Ticket fields and GitHub Issues sync, and a scan after every commit.
 
 ## MCP
 
-- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
+- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. Findings of the live check are listed too, but no AI tool can start that check. `live` gives the steps to get the site and Supabase ready for it, and changes nothing itself. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
 - `nightdog_report_security_findings`: for AI audits and Aikido.
