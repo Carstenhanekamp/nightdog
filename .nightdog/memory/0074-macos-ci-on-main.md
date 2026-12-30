@@ -7,3 +7,5 @@ Decision: pull requests run on Windows and Ubuntu; every push to main also runs 
 A new commit on a pull request cancels the run of the commit before it. Runs on main are never cancelled this way.
 
 Cost was no reason: standard runners are free for a public repository.
+
+Replaced by decision 0137: macOS runs for a release and by hand.

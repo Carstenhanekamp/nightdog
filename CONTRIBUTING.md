@@ -15,7 +15,7 @@ Your first pull request asks you to sign a CLA through CLA Assistant. It confirm
 
 1. Fork the repo and create a branch from `main`.
 2. Keep the change small and focused.
-3. Run `pnpm guard` and the tests.
+3. Run `pnpm guard` and the tests. `git push` also runs them, with the typecheck and Gitleaks when it is installed (about a minute; `git push --no-verify` skips it).
 4. Open a pull request using the template.
 
 `main` is protected: every change goes through a pull request with green checks.
