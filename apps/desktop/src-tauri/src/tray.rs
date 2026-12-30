@@ -58,7 +58,7 @@ pub mod mac {
     use std::time::{Duration, Instant};
     use tauri::image::Image;
     use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-    use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Rect, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+    use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
     const PANEL: &str = "tray";
     const WIDTH: f64 = 360.0;
@@ -148,15 +148,16 @@ pub mod mac {
         if app.state::<Tray>().hidden_at.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(300)) {
             return;
         }
-        let scale = panel.scale_factor().unwrap_or(2.0);
-        let (at, item) = (rect.position.to_physical::<f64>(scale), rect.size.to_physical::<f64>(scale));
-        let width = WIDTH * scale;
-        let mut x = at.x;
+        // In points, not pixels: `monitor_from_point` takes points, and screens can differ in scale.
+        let Ok(Some(primary)) = panel.primary_monitor() else { return };
+        let cursor = app.cursor_position().map(|c| c.to_logical::<f64>(primary.scale_factor()));
+        let screen = cursor.and_then(|c| panel.monitor_from_point(c.x, c.y)).ok().flatten().unwrap_or(primary);
+        let scale = screen.scale_factor();
+        let (at, item) = (rect.position.to_logical::<f64>(scale), rect.size.to_logical::<f64>(scale));
+        let right = screen.position().to_logical::<f64>(scale).x + screen.size().to_logical::<f64>(scale).width;
         // Under the item, but not past the right edge of its screen.
-        if let Ok(Some(m)) = panel.monitor_from_point(at.x, at.y) {
-            x = x.min(m.position().x as f64 + m.size().width as f64 - width - 8.0 * scale);
-        }
-        let _ = panel.set_position(PhysicalPosition::new(x, at.y + item.height + 4.0 * scale));
+        let x = at.x.min(right - WIDTH - 8.0);
+        let _ = panel.set_position(LogicalPosition::new(x, at.y + item.height + 4.0));
         let _ = panel.show();
         let _ = panel.set_focus();
     }
