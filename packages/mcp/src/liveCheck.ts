@@ -8,8 +8,8 @@ import { isUrl, readEnvironments } from "./hosting.ts";
 import { liveSetup } from "./liveSetup.ts";
 import { readSecurity, saveRun } from "./security.ts";
 
-// The live check (plan 0088): tries the open doors on the project's own site. Only the app starts it, on a click: the code that
-// proves the site is this project's is in the keychain, which the MCP server never asks for (decision 0133).
+// The live check (plan 0090): tries the open doors on the project's own site. Only the app starts it, on a click: the code that
+// proves the site is this project's is in the keychain, which the MCP server never asks for (decision 0135).
 
 // The sites that may be checked: production from Hosting and the domains. Never an address someone types.
 export async function liveSites(root: string): Promise<string[]> {

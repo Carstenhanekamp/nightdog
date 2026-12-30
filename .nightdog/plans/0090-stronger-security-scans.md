@@ -4,7 +4,7 @@ step: build
 branch: claude/nightdog-security-scans-d2a468-f1d045
 ---
 
-# Plan 0088: Security scans that find more, and a live check of your own site
+# Plan 0090: Security scans that find more, and a live check of your own site
 
 The maintainer asked for all of these points in one run, with a strict live check, and reviews the pull request afterwards.
 
@@ -56,7 +56,7 @@ No new tool. `nightdog_list_security_issues` lists the `live` findings, and with
 
 Many projects have a Supabase that an AI tool set up, so an agent can also put the proof there. The same text goes three ways: *Copy for your agent* on the card, the command `live-setup`, and the `live` option.
 
-- The agent puts a file with a hash online and nothing more. The code stays in the keychain, and it cannot start the check (decision 0133).
+- The agent puts a file with a hash online and nothing more. The code stays in the keychain, and it cannot start the check (decision 0135).
 - It names the Supabase project and waits for a yes before it changes it. No other bucket, table or policy.
 - The card tells about the Supabase bucket right after *Add proof file*, only when the project uses Supabase, and links to the docs with *How it works*.
 

@@ -6,7 +6,7 @@ import type { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { readCapped, type Lookup } from "./crawl.ts";
 
-// The gate of the live check (plan 0088, decision 0133). `proveSite` is the only way to a client that can ask a site
+// The gate of the live check (plan 0090, decision 0135). `proveSite` is the only way to a client that can ask a site
 // anything, and it hands one out only after the site served this computer's proof line. Keep `locked` unexported.
 
 export const PROOF_PATH = "/.well-known/nightdog.txt";

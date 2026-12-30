@@ -680,7 +680,7 @@ const methods: Record<string, Handler> = {
     await scanned(dir, notify, only ? (d) => scanOne(d, only) : scanSecurity);
     return { ...(await readSecurity(dir)), ignored: (await readIgnored(dir)).map((i) => i.key) };
   },
-  // The live check (plan 0088). The app reads the proof code from the keychain and gives it along; without it nothing is asked.
+  // The live check (plan 0090). The app reads the proof code from the keychain and gives it along; without it nothing is asked.
   "live.get": async (params) => readLiveState(projectRoot(), params?.code),
   // path: the project the code belongs to; another one may have been opened while the keychain answered.
   "live.prove": async (params) => writeProof(sameProject(params?.path), params?.code),

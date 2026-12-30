@@ -1,4 +1,4 @@
-// Nightdog's own Semgrep rules for Next.js (plan 0088). A TS object, not a yml file: the sidecar is one bundled file.
+// Nightdog's own Semgrep rules for Next.js (plan 0090). A TS object, not a yml file: the sidecar is one bundled file.
 // Limits: Semgrep CE follows a value inside one function only. Input that goes through a helper in another function or file is not
 // seen. An unknown call is taken as safe, because `db.find(id).url` is not the visitor's input; calls that do pass text on are in TEXT.
 

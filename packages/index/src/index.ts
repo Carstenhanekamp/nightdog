@@ -275,7 +275,7 @@ export class ProjectIndex {
     return routeIssues(doors, open, guard && open(guard.path, `./${guard.path.split("/").pop()}`), strict);
   }
 
-  // Plan 0088, step 5: what the live check may ask of the site. Read again on every call: it runs on a click.
+  // Plan 0090, step 5: what the live check may ask of the site. Read again on every call: it runs on a click.
   async liveTargets(): Promise<LiveTargets> {
     const [files, collections, open] = [[...this.files.values()], this.collections, this.opener()]; // before the first await, as payloadIssues
     const read = (path: string) => {

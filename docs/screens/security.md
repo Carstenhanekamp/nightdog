@@ -35,7 +35,7 @@ Risks in the Payload config itself (write access for everyone, a secret in the c
 
 ## Your live site
 
-The card *Your live site* asks your site what any visitor can ask (plan 0088, decision 0133). It works on your own site only:
+The card *Your live site* asks your site what any visitor can ask (plan 0090, decision 0135). It works on your own site only:
 
 1. Add your domain on [Domains](domains.md), or the production address on Hosting. There is no field for another address.
 2. Click *Add proof file*. Nightdog makes a random code, keeps it in the keychain of this computer and writes its hash to `public/.well-known/nightdog.txt` (or `static/`). Commit and deploy that file. The address is part of the hash, so each address has its own line; after you add a domain, click it again.

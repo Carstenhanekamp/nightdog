@@ -11,7 +11,7 @@ import { REPO } from "./Settings.tsx";
 import { call } from "./sidecar.ts";
 import { SendButton, type useTasks } from "./Tasks.tsx";
 
-// The code that proves the live site is this project's: per project, in the keychain of this computer (decision 0133).
+// The code that proves the live site is this project's: per project, in the keychain of this computer (decision 0135).
 const nameOf = (project: Project) => `live:${project.path}`;
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -19,7 +19,7 @@ type Load = { state: "loading" } | { state: "ready"; data: LiveCheckState; code?
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const small = "text-(length:--text-sm) text-fg-2";
 
-// The live check (plan 0088), next to the scans on Security: first the proof that the site is the user's own, then the check itself.
+// The live check (plan 0090), next to the scans on Security: first the proof that the site is the user's own, then the check itself.
 export function LiveCheckCard({ project, tasks, run, open, onDone, onDomains }: { project: Project; tasks: ReturnType<typeof useTasks>; run?: SourceRun; open: number; onDone: (data?: SecurityOverview) => void; onDomains: () => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [asking, setAsking] = useState(false);

@@ -1,4 +1,4 @@
-// What an agent does to get the site and Supabase ready for the live check (plan 0088). No Node imports: the app copies it inside a click.
+// What an agent does to get the site and Supabase ready for the live check (plan 0090). No Node imports: the app copies it inside a click.
 // The agent only puts a file with a hash online. The code behind it stays in the keychain, and starting the check stays the user's click.
 
 export interface LiveSetup {

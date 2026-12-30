@@ -2,7 +2,7 @@ import type { DataTable, Field, Finding, LiveTargets, Policy, Severity } from "@
 import { randomBytes } from "node:crypto";
 import { NoProof, proveSite, publicKeyOf, safePath, Stopped, type Answer, type LiveNet, type Locked, type ProvenSite } from "./liveProof.ts";
 
-// The live check (plan 0088): tries the open doors on the project's own site. The gate is in liveProof.ts; this file cannot
+// The live check (plan 0090): tries the open doors on the project's own site. The gate is in liveProof.ts; this file cannot
 // send anything but through the client that `proveSite` gives out. Answers are looked at in memory. A finding names paths,
 // kinds and the names of fields, never a value.
 

@@ -6,7 +6,7 @@ import { hookless } from "./payloadReads.ts";
 import { DOES, handler, literal, PATH_DOES, reachOf, scoped, unwrap, words, type Reach, type Reader } from "./readsOnly.ts";
 import { doorReader, functionOf, HOPS, importsOf, nameOf, uses, type OpenImport } from "./routeChecks.ts";
 
-// What the live check (plan 0088, step 5) may ask of the real site, read from the code. The other way round from routeChecks.ts:
+// What the live check (plan 0090, step 5) may ask of the real site, read from the code. The other way round from routeChecks.ts:
 // there doubt means silence, here doubt means that an address is not asked for.
 
 const USER = [/^e-?mail(?:_?address)?$/i, /^user_?name$/i, /^(?:user|login|identifier)$/i];

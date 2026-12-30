@@ -697,7 +697,7 @@ export interface SecurityOverview {
   ignored?: string[]; // issue keys (`scanner:` + finding key) ignored as false positives
 }
 
-// The live check (plan 0088): what the code says there is to try on the project's own site.
+// The live check (plan 0090): what the code says there is to try on the project's own site.
 export interface LiveTargets {
   routes: LiveRoute[]; // API routes with a GET that changes nothing and no parameter in the path
   logins: LiveLogin[]; // routes that compare a password themselves
