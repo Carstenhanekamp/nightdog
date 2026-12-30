@@ -4,7 +4,7 @@ step: test
 branch: claude/nightdog-dev-mcp
 ---
 
-# Plan 0089: The development version connects by its own name
+# Plan 0091: The development version connects by its own name
 
 ## Goal
 

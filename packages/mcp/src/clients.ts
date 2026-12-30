@@ -19,7 +19,7 @@ const source = (): string[] | undefined => (process.env.NIGHTDOG_DEV_SOURCE ? JS
 // or node with the source while developing, so a new session has the newest code without a build.
 export const nightdogCommand = (): string[] => source() ?? [process.env.APPIMAGE || process.execPath];
 
-// The name in the client's settings (plan 0089). A development version has its own, so it leaves the installed app connected.
+// The name in the client's settings (plan 0091). A development version has its own, so it leaves the installed app connected.
 export const serverName = (): string => (source() ? "nightdog-dev" : "nightdog");
 
 // macOS runs an app opened from Downloads or a disk image from a temporary copy; a client could not start that later.

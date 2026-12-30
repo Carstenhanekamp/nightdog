@@ -15,7 +15,7 @@ Which `nightdog_` tools an AI tool gets in this project, and which AI tools are 
 
 ### The development version
 
-`pnpm tauri dev` connects as `nightdog-dev`, next to the `nightdog` of an installed app, and starts the MCP server from the source (plan 0089). After a change in the code, start a new session of your AI tool; nothing has to be built. Commands are then called `/mcp__nightdog-dev__…`. With both on in one project your AI tool sees every tool twice, so turn `nightdog` off there while you test: in Claude Code with `/mcp`. An app from `pnpm tauri build` is an ordinary one.
+`pnpm tauri dev` connects as `nightdog-dev`, next to the `nightdog` of an installed app, and starts the MCP server from the source (plan 0091). After a change in the code, start a new session of your AI tool; nothing has to be built. Commands are then called `/mcp__nightdog-dev__…`. With both on in one project your AI tool sees every tool twice, so turn `nightdog` off there while you test: in Claude Code with `/mcp`. An app from `pnpm tauri build` is an ordinary one.
 
 ## Which tools are on
 
