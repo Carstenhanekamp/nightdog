@@ -286,7 +286,7 @@ function Appearance({ settings, update }: SectionProps) {
 function AiTools({ onOpenMcp }: { onOpenMcp?: () => void }) {
   return (
     <Card title="MCP server">
-      <Row label="Connected tools" detail={onOpenMcp ? "You connect Claude Code, Codex and Cursor per project" : "Open a project first"}>
+      <Row label="Connected tools" detail={onOpenMcp ? "You connect them on MCP and AI tools" : "Open a project first"}>
         <Button isDisabled={!onOpenMcp} onPress={() => onOpenMcp?.()}>
           Go to MCP and AI tools
         </Button>

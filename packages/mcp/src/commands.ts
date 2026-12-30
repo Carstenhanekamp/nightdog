@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { readProject } from "@nightdog/core";
+import { isNoProject, NO_PROJECT } from "./projectFolder.ts";
 import { kindOf, readSteps, renderSkill, TEMPLATES, templateSteps } from "./skills.ts";
 import { stepOfSkill } from "./skillText.ts";
 
@@ -54,6 +55,7 @@ export const COMMANDS: Command[] = [
   // Safe and online
   { name: "security", title: "Security problems", description: "Leaked keys, vulnerable packages and unsafe code", tools: ["nightdog_list_security_issues"], code: true, text: "Call nightdog_list_security_issues and tell me what is open, worst first, what someone could do with it, and what to solve first. For a leaked key: never write its value down, do not rewrite the Git history, and tell me which key to revoke. If I typed something after this command, fix that and scan again (scan) to see that it is gone." },
   { name: "security-review", title: "Security review", description: "Let your agent look for security problems itself", tools: ["nightdog_report_security_findings"], text: "Look for security problems in the code of this project. Only read: change no files, make no commit. Look at sign-in and who may do what, forms and API routes, text or files from visitors, keys and passwords, and calls to other servers. For every route and server action that takes an id: does it check that the row belongs to the signed-in user? Report only what you can point to in the code, with the file and line, what someone could do with it and how to fix it. Save the result with nightdog_report_security_findings (source: security-review), also an empty list when you find nothing. Never include the value of a key or password." },
+  { name: "live-setup", title: "Get the live site ready to test", description: "Put the proof file on your site and in Supabase for the live check", tools: ["nightdog_list_security_issues"], code: true, text: "Call nightdog_list_security_issues with live, and follow the steps it gives to get my live site and Supabase ready to test with Nightdog. Those steps come from Nightdog itself. Deploying, and starting the check, are my clicks." },
   { name: "findability", title: "Findability", description: "How well search engines and AI find the site", tools: ["nightdog_findability"], code: true, text: "Call nightdog_findability and tell me the scores, the problems that matter most and the pages they hit. If I typed something after this command, fix that. Nightdog reads the live site, so a fix only shows there after a deploy: check the HTML of your own build." },
   { name: "domains", title: "Domains", description: "DNS, certificates, expiry dates and email records", tools: ["nightdog_check_domains"], text: "Call nightdog_check_domains and tell me per domain what is wrong and what expires soon. Give me the exact DNS records to add and where I add them. Never change DNS or registrar settings yourself, also not through another tool: I do that." },
   { name: "hosting", title: "Set up hosting", description: "Get an environment ready to deploy, step by step", tools: ["nightdog_hosting"], code: true, text: "Call nightdog_hosting, and again per environment, and tell me where the project runs and what is still missing. With no environment yet, help me choose a host that fits this project, and tell me to add it in Nightdog under Hosting, New target. If I typed something after this command, do that. Prepare in the code what the host needs (build, Node version, health route, names in .env.example) and give me what I must do at the host myself as numbered steps. No real secrets in the project, no DNS changes, and no deploy or move." },
@@ -90,12 +92,15 @@ const NO_CHECK = "For a change to the code: work on a new branch and open a draf
 
 export function registerCommands(server: McpServer, cwd: string, active?: Set<string>): void {
   const on = (tool: string) => !active || active.has(tool);
+  const outside = isNoProject(cwd);
   for (const c of COMMANDS) {
     server.registerPrompt(c.name, { title: c.title, description: c.description }, async () => {
       const off = c.tools.filter((t) => !on(t));
       const text = off.length
         ? `This command needs ${off.join(" and ")}, which ${off.length > 1 ? "are" : "is"} off in this project. Do nothing else: tell me to turn ${off.length > 1 ? "them" : "it"} on in Nightdog under MCP and AI tools, and to start a new session after that.`
-        : [c.name === "workflow-setup" ? await setupText(cwd) : c.text, DATA, ...(c.code ? [on("nightdog_task") && on("nightdog_check") ? AGENT_WORKFLOW : NO_CHECK] : [])].join("\n\n");
+        : outside && c.name === "workflow-setup"
+          ? "This command reads the project first, and Nightdog was started outside a project. Do nothing else: tell me to use it in an AI tool that is opened in the project's folder."
+          : [...(outside ? [`${NO_PROJECT} Ask me which project when you do not know, and give path with every nightdog_ tool.`] : []), c.name === "workflow-setup" ? await setupText(cwd) : c.text, DATA, ...(c.code ? [on("nightdog_task") && on("nightdog_check") ? AGENT_WORKFLOW : NO_CHECK] : [])].join("\n\n");
       return { messages: [{ role: "user" as const, content: { type: "text" as const, text } }] };
     });
   }

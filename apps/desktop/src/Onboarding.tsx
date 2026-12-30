@@ -1,9 +1,9 @@
-import type { IndexStatus, McpClientId, SecurityOverview } from "@nightdog/protocol";
+import type { IndexStatus, SecurityOverview } from "@nightdog/protocol";
 import { Badge, Button, PanelSkeleton } from "@nightdog/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Card, check, files, ProjectStep } from "./AddProject.tsx";
 import type { State } from "./App.tsx";
-import { useMcp } from "./Mcp.tsx";
+import { AiTools, useMcp } from "./Mcp.tsx";
 import { useRunning } from "./running.ts";
 import { call } from "./sidecar.ts";
 
@@ -154,8 +154,6 @@ function StartStep() {
   );
 }
 
-const initials: Record<McpClientId, string> = { claude: "CC", codex: "CX", cursor: "CU" };
-
 // The MCP page's client list (shared useMcp), laid out as on board Onboarding 3.
 function ToolsStep() {
   const { load, setLoad, fetch, busy, failed, act } = useMcp();
@@ -176,24 +174,7 @@ function ToolsStep() {
         </div>
       ) : (
         <>
-          <ul className="m-0 list-none p-0">
-            {mcp.clients.map((c) => (
-              <li key={c.id} className="flex min-h-12 items-center gap-3 border-t border-line py-1.5 first:border-t-0">
-                <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-[9px] bg-surface-hover text-(length:--text-sm) font-semibold text-fg-2 ${c.state === "missing" ? "opacity-50" : ""}`}>
-                  {initials[c.id]}
-                </span>
-                <span className={`min-w-0 flex-1 font-semibold ${c.state === "missing" ? "text-fg-2" : ""}`}>{c.name}</span>
-                {c.state === "connected" ? <Badge tone="live">Connected</Badge> : <Badge>{c.state === "missing" ? "Not found" : "Found"}</Badge>}
-                <span className="w-[104px] text-right">
-                  {c.state === "off" && (
-                    <Button variant="primary" isDisabled={busy === c.id} onPress={() => act(c.id, "mcp.connect", { client: c.id })}>
-                      {busy === c.id ? "Connecting…" : "Connect"}
-                    </Button>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <AiTools primary mcp={mcp} busy={busy} onConnect={(client) => act(client, "mcp.connect", { client })} />
           {failed && (
             <div role="alert" className="text-error-fg">
               {failed}

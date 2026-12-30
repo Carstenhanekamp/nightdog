@@ -37,7 +37,7 @@ export async function scanBranch(root: string, branch: string, o: { exec?: Exec;
     for (const c of copies) await git(root, ["worktree", "add", "-q", "--detach", c.dir, c.ref]);
     const errors: BranchScan["errors"] = [];
     const run = (dir: string) =>
-      Promise.all(bins.map(([s, bin]) => runScanner(s, join(dir, prefix), o.exec, bin).then((f) => ({ s, f }), (e: Error) => ({ s, f: undefined as Finding[] | undefined, error: e.message }))));
+      Promise.all(bins.map(([s, bin]) => runScanner(s, join(dir, prefix), o.exec, bin).then((r) => ({ s, f: r.findings, partial: r.partial, sees: r.sees }), (e: Error) => ({ s, f: undefined, error: e.message }))));
     const [mine, theirs] = await Promise.all(copies.map((c) => run(c.dir)));
     const added: Finding[] = [];
     const fixed: Finding[] = [];
@@ -50,8 +50,11 @@ export async function scanBranch(root: string, branch: string, o: { exec?: Exec;
       }
       const before = new Set(b.f.map(same));
       const now = new Set(a.f.map(same));
-      added.push(...a.f.filter((f) => !before.has(same(f))));
-      fixed.push(...b.f.filter((f) => !now.has(same(f))));
+      // What the other side could not read is not new and not fixed.
+      added.push(...a.f.filter((f) => !before.has(same(f)) && (b.sees?.(f.key) ?? true)));
+      fixed.push(...b.f.filter((f) => !now.has(same(f)) && (a.sees?.(f.key) ?? true)));
+      const partial = a.partial ?? b.partial;
+      if (partial) errors.push({ source: a.s, error: `partly compared, ${partial}` });
       kept += a.f.filter((f) => before.has(same(f))).length;
     }
     const scan: BranchScan = { branch, base, commit, ranAt: Date.now(), added, fixed, same: kept, errors };
@@ -68,7 +71,7 @@ export function formatBranchScan(s: BranchScan): string {
   const line = (f: Finding) => `- ${f.severity} · ${f.title}${placeOf(f) ? ` · ${placeOf(f)}` : ""} (${sourceName[f.source]})`;
   return [
     `${s.branch} at ${s.commit.slice(0, 7)} compared with ${s.base}: ${s.added.length} new, ${s.fixed.length} fixed, ${s.same} on both.`,
-    ...s.errors.map((e) => `${sourceName[e.source]} did not compare: ${e.error}`),
+    ...s.errors.map((e) => `${sourceName[e.source]} ${e.error.startsWith("partly compared") ? "" : "did not compare: "}${e.error}`),
     ...(s.added.length ? ["New on this branch:", ...[...s.added].sort(worst).slice(0, 30).map(line)] : []),
     ...(s.fixed.length ? ["Fixed on this branch:", ...[...s.fixed].sort(worst).slice(0, 30).map(line)] : []),
   ].join("\n");

@@ -10,7 +10,7 @@ import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports,
 import { connectVisitors, disconnectVisitors, readVisitorDetails, readVisitors, readVisitorsSite } from "@nightdog/mcp";
 import { addRecipe, installRecipe, readPackages, retryExec } from "@nightdog/mcp";
 import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@nightdog/mcp";
-import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDomain, setTool, syncAgents, updateMcpConfig } from "@nightdog/mcp";
+import { claudeState, connectClient, isMcpClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, readDataModel, readDomains, readLiveState, runLiveCheck, writeProof, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDomain, setTool, syncAgents, updateMcpConfig } from "@nightdog/mcp";
 import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@nightdog/protocol";
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
@@ -186,6 +186,12 @@ async function handle(dir: string, key: string) {
 function projectRoot(): string {
   if (!root) throw new Error("No project open");
   return root;
+}
+// For what the app does with something of one project, such as its proof code: another one may be open by now.
+function sameProject(path: unknown): string {
+  const dir = projectRoot();
+  if (path !== dir) throw new Error("Another project was opened");
+  return dir;
 }
 const blogCollections = () => {
   if (!index) throw new Error("The index is not ready yet");
@@ -674,6 +680,21 @@ const methods: Record<string, Handler> = {
     await scanned(dir, notify, only ? (d) => scanOne(d, only) : scanSecurity);
     return { ...(await readSecurity(dir)), ignored: (await readIgnored(dir)).map((i) => i.key) };
   },
+  // The live check (plan 0090). The app reads the proof code from the keychain and gives it along; without it nothing is asked.
+  "live.get": async (params) => readLiveState(projectRoot(), params?.code),
+  // path: the project the code belongs to; another one may have been opened while the keychain answered.
+  "live.prove": async (params) => writeProof(sameProject(params?.path), params?.code),
+  "live.check": async (params, notify) => {
+    const dir = sameProject(params?.path);
+    const at = index;
+    await indexed;
+    if (!at || at !== index || dir !== root) throw new Error("The project is still being read. Try again in a moment.");
+    try {
+      return { ...(await runLiveCheck(dir, { site: params?.site, code: params?.code, login: params?.login === true, targets: await at.liveTargets() })), ignored: (await readIgnored(dir)).map((i) => i.key) };
+    } finally {
+      if (root === dir) notify("security.changed", {});
+    }
+  },
   "notices.set": async (params, notify) => {
     const next = { build: params?.build === true, domain: params?.domain === true };
     if (next.build === noticeOn.build && next.domain === noticeOn.domain) return true; // other switches: keep the watchers and their baseline
@@ -771,7 +792,7 @@ const methods: Record<string, Handler> = {
   },
   "mcp.connect": async (params) => {
     if (!root) throw new Error("No project open");
-    if (!["claude", "codex", "cursor"].includes(params?.client)) throw new Error(`Unknown client: ${params?.client}`);
+    if (!isMcpClient(params?.client)) throw new Error(`Unknown client: ${params?.client}`);
     const dir = root;
     await connectClient(params.client, dir);
     return readMcpOverview(root);

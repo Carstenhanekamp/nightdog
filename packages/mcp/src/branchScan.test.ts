@@ -11,7 +11,8 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user
 // Semgrep as far as the scan uses it: a finding for each file that holds "eval".
 const exec = async (_bin: string, _args: string[], cwd: string) => {
   const results = ["a.ts", "b.ts"].filter((f) => existsSync(join(cwd, f)) && readFileSync(join(cwd, f), "utf8").includes("eval")).map((path) => ({ check_id: "eval", path, start: { line: 1 }, extra: { message: `eval in ${path}.`, severity: "ERROR" } }));
-  return { code: results.length ? 1 : 0, stdout: JSON.stringify({ results }), stderr: "" };
+  const broken = ["a.ts", "b.ts"].filter((f) => existsSync(join(cwd, f)) && readFileSync(join(cwd, f), "utf8").includes("{{{"));
+  return { code: results.length ? 1 : 0, stdout: JSON.stringify({ results, errors: broken.map((path) => ({ type: ["PartialParsing", []], level: "warn", path })) }), stderr: "" };
 };
 const only = (s: string) => (s === "semgrep" ? "semgrep" : undefined);
 
@@ -39,4 +40,18 @@ it("says what is new and what is fixed on a branch, without touching the folder"
   expect(git(root, "worktree", "list").split("\n")).toHaveLength(1);
   await expect(scanBranch(root, "main", { exec, find: only })).rejects.toThrow(/base branch/);
   await expect(scanBranch(root, "--upload-pack=x", { exec, find: only })).rejects.toThrow(/Not a branch/);
+});
+
+it("does not call a problem fixed in a file that could not be read on the branch", async () => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "nightdog-branchscan-root-")));
+  git(root, "init", "-q", "-b", "main");
+  writeFileSync(join(root, "a.ts"), "eval(x)");
+  git(root, "add", ".");
+  git(root, "commit", "-q", "-m", "start");
+  git(root, "switch", "-q", "-c", "feature");
+  writeFileSync(join(root, "a.ts"), "{{{");
+  git(root, "commit", "-qam", "broken");
+  const s = await scanBranch(root, "feature", { exec, find: only });
+  expect(s).toMatchObject({ added: [], fixed: [], errors: [{ source: "semgrep", error: "partly compared, 1 file not fully read: a.ts" }] });
+  expect(formatBranchScan(s)).toContain("Semgrep CE partly compared, 1 file not fully read: a.ts");
 });
