@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { liveSites, readLiveState, runLiveCheck, writeProof } from "./liveCheck.ts";
+import { liveSetupOf, liveSites, readLiveState, runLiveCheck, writeProof } from "./liveCheck.ts";
 import { readSecurity } from "./security.ts";
 
 const CODE = "a".repeat(64);
@@ -79,4 +79,23 @@ test.skipIf(process.platform === "win32")("a link in the repo never leads the pr
   await expect(writeProof(root, CODE)).rejects.toThrow("outside the project");
   expect(await readFile(join(outside, "notes.txt"), "utf8")).toBe("mine");
   await rm(outside, { recursive: true });
+});
+
+test("an agent gets the steps, only after the user's own ones, and never the code", async () => {
+  const config = join(root, ".nightdog", "config.json");
+  const before = await readFile(config, "utf8");
+  await writeFile(config, "{}");
+  expect(await liveSetupOf(root)).toMatch(/add the address of the site.*and then to click Add proof file/);
+  await writeFile(config, before);
+  expect(await liveSetupOf(root)).toMatch(/^Not ready.*Ask me to click Add proof file/);
+  await writeProof(root, CODE);
+  const plain = await liveSetupOf(root);
+  expect(plain).toContain("https://shop.example/.well-known/nightdog.txt");
+  expect(plain).toContain("You cannot start the check");
+  expect(plain).not.toMatch(/supabase/i);
+  await writeFile(join(root, "package.json"), JSON.stringify({ dependencies: { "@supabase/ssr": "1.0.0" } }));
+  expect((await readLiveState(root, CODE)).supabase).toBe(true);
+  const both = await liveSetupOf(root);
+  expect(both).toMatch(/wait for my yes[^]*bucket named nightdog[^]*--remote=<ref>[^]*Make no other bucket public/);
+  expect(both).not.toContain(CODE);
 });

@@ -47,6 +47,7 @@ In Claude Code, type `/nightdog` in a connected project to see them all (plan 00
 | `/mcp__nightdog__memory` | Look up a decision, or record what you type after it | `nightdog_read_memory`, `nightdog_log_decision` |
 | `/mcp__nightdog__security` | Leaked keys, vulnerable packages and unsafe code | `nightdog_list_security_issues` |
 | `/mcp__nightdog__security-review` | Let your agent look for security problems itself | `nightdog_report_security_findings` |
+| `/mcp__nightdog__live-setup` | Put the proof file on your site and in Supabase for the live check | `nightdog_list_security_issues` |
 | `/mcp__nightdog__findability` | How well search engines and AI find the site | `nightdog_findability` |
 | `/mcp__nightdog__domains` | DNS, certificates, expiry dates and email records | `nightdog_check_domains` |
 | `/mcp__nightdog__hosting` | Get an environment ready to deploy, step by step | `nightdog_hosting` |

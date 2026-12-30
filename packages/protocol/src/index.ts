@@ -729,6 +729,7 @@ export interface LiveCheckState {
   sites: string[]; // origins from Domains and Hosting that may be checked
   proofFile: string; // relative to the project
   proven: boolean; // the proof file holds this computer's line for each of these sites; whether the site serves it is asked when the check starts
+  supabase: boolean; // the project uses Supabase, which needs the same file in a bucket
 }
 
 // Hosting (4.5): where each environment runs, its last deploy, and whether the project is ready for it.

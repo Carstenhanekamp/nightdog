@@ -43,7 +43,9 @@ The card *Your live site* asks your site what any visitor can ask (plan 0088, de
 
 A colleague clicks *Add proof file* too; each project folder on each computer has its own line, so a moved folder needs a new one. Someone who copies the repo has the hash, not the code, so they cannot start the check. And when they put their copy online, your line does not count for their address, so you cannot check their site either.
 
-**Supabase** is another address, so it needs its own proof: in your Supabase project, make a public storage bucket named `nightdog` and upload the same `nightdog.txt`. Without it Nightdog asks your Supabase project for that file and nothing else, and the card says that the tables were not tried.
+**Supabase** is another address, so it needs its own proof: in your Supabase project, make a public storage bucket named `nightdog` and upload the same `nightdog.txt`. The card says so when your project uses Supabase. Without it Nightdog asks your Supabase project for that file and nothing else, and the card says that the tables were not tried.
+
+**Let your agent do it.** After *Add proof file*, click *Copy for your agent*, type `/mcp__nightdog__live-setup`, or ask: "Can you get my live site and Supabase ready to test with Nightdog?" Your agent commits the file, makes the bucket and uploads the file with the access to Supabase it already has, and looks whether both are online. It asks before it changes your Supabase project. Four things stay yours: *Add proof file*, saying yes to the Supabase project, the deploy, and *Check*. Nightdog gives the agent no code and no key.
 
 | Part | What it looks for |
 |---|---|
@@ -75,5 +77,5 @@ Ticket fields and GitHub Issues sync, and a scan after every commit.
 
 ## MCP
 
-- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. Findings of the live check are listed too, but no AI tool can start that check. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
+- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. Findings of the live check are listed too, but no AI tool can start that check. `live` gives the steps to get the site and Supabase ready for it, and changes nothing itself. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
 - `nightdog_report_security_findings`: for AI audits and Aikido.

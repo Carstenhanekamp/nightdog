@@ -5,6 +5,7 @@ import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { domainSites } from "./findability.ts";
 import { isUrl, readEnvironments } from "./hosting.ts";
+import { liveSetup } from "./liveSetup.ts";
 import { readSecurity, saveRun } from "./security.ts";
 
 // The live check (plan 0088): tries the open doors on the project's own site. Only the app starts it, on a click: the code that
@@ -22,9 +23,22 @@ const proofPath = (root: string) => join(root, proofFolder(root), ".well-known",
 const readProof = (root: string) => readFile(proofPath(root), "utf8").catch((e) => (e.code === "ENOENT" ? "" : Promise.reject(e)));
 const missing = (text: string, code: string, sites: string[]) => sites.map((s) => proofLine(code, s)).filter((line) => !text.split(/\r?\n/).some((l) => l.trim() === line));
 
+// shortcut: a Supabase that only another package of a monorepo uses is not seen.
+async function usesSupabase(root: string): Promise<boolean> {
+  if (existsSync(join(root, "supabase", "migrations")) || existsSync(join(root, "supabase", "config.toml"))) return true;
+  const pkg = await readFile(join(root, "package.json"), "utf8").then(JSON.parse).catch(() => undefined);
+  return Object.keys({ ...pkg?.dependencies, ...pkg?.devDependencies }).some((n) => n.startsWith("@supabase/"));
+}
+
+// For an agent: what is still to do before the user can start the check. Without the code, so without a word on whose line it is.
+export async function liveSetupOf(root: string): Promise<string> {
+  const state = await readLiveState(root);
+  return liveSetup({ ...state, written: /^nightdog-site-proof=[0-9a-f]{64}\s*$/m.test(await readProof(root)) });
+}
+
 export async function readLiveState(root: string, code?: unknown): Promise<LiveCheckState> {
   const sites = await liveSites(root);
-  return { sites, proofFile: `${proofFolder(root)}/.well-known/nightdog.txt`, proven: isCode(code) && sites.length > 0 && !missing(await readProof(root), code, sites).length };
+  return { sites, proofFile: `${proofFolder(root)}/.well-known/nightdog.txt`, proven: isCode(code) && sites.length > 0 && !missing(await readProof(root), code, sites).length, supabase: await usesSupabase(root) };
 }
 
 // Adds this computer's line for each site of the project; the lines of others stay.

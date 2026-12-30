@@ -184,7 +184,7 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, onDomains
           </section>
         );
       })}
-      <LiveCheckCard project={project} run={runOf("live")} open={open.filter((f) => f.source === "live").length} onDone={(data) => (data ? setLoad({ state: "ready", data }) : void fetch(), onChange())} onDomains={onDomains} />
+      <LiveCheckCard project={project} tasks={tasks} run={runOf("live")} open={open.filter((f) => f.source === "live").length} onDone={(data) => (data ? setLoad({ state: "ready", data }) : void fetch(), onChange())} onDomains={onDomains} />
     </div>
   );
   const audits = d && (

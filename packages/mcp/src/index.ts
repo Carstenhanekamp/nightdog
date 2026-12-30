@@ -18,6 +18,7 @@ import { contentDraftAnswer, formatContent, formatDoc, formatRecords, readConten
 import { formatContentFile, formatContentFiles, readContentFile, readContentFiles } from "./contentFiles.ts";
 import { formatMedia, readMediaSummary } from "./media.ts";
 import { blogDraftAnswer, blogSecret, line, formatBlog, formatPost, formatTemplates, readBlog, readPost, readTemplates } from "./blog.ts";
+import { liveSetupOf } from "./liveCheck.ts";
 import { formatHosting, readHosting } from "./hosting.ts";
 import { formatVisitors, readVisitorDetails, readVisitors, readVisitorsConfig } from "./visitors.ts";
 import { formatPackages, readPackages } from "./packages.ts";
@@ -828,17 +829,19 @@ export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), rea
     "nightdog_list_security_issues",
     {
       description:
-        "Security findings of the project: leaked secrets in the Git history and in files not committed yet (Gitleaks), vulnerable dependencies (OSV-Scanner), code issues (Semgrep CE), what the live check found on the site itself (only the user starts that, in the app) and what AI audits reported. Counts per severity, then one line per open finding, worst first. scan runs the installed scanners again first (can take minutes). branch: what is new and what is fixed on that branch compared with the base branch, from clean copies of both (scans when the branch has a newer commit, or with scan).",
+        "Security findings of the project: leaked secrets in the Git history and in files not committed yet (Gitleaks), vulnerable dependencies (OSV-Scanner), code issues (Semgrep CE), what the live check found on the site itself (only the user starts that, in the app) and what AI audits reported. Counts per severity, then one line per open finding, worst first. scan runs the installed scanners again first (can take minutes). branch: what is new and what is fixed on that branch compared with the base branch, from clean copies of both (scans when the branch has a newer commit, or with scan). live: how to get the live site and Supabase ready to test with Nightdog; use it when the user asks for that.",
       inputSchema: {
         path: z.string().optional().describe("Project folder; defaults to the current folder"),
         scan: z.boolean().optional().describe("Run the installed scanners again first"),
         all: z.boolean().optional().describe("Also list findings ignored as false positives"),
         branch: z.string().max(200).optional().describe("A branch to compare with the base branch"),
+        live: z.boolean().optional().describe("Only the steps to get the live site and Supabase ready for the live check"),
       },
     },
-    async ({ path, scan, all, branch }) => {
+    async ({ path, scan, all, branch, live }) => {
       try {
         const project = await readProject(resolve(cwd, path ?? "."));
+        if (live) return text(await liveSetupOf(project.path));
         if (branch) {
           const last = await readBranchScan(project.path, branch);
           const tip = await git(project.path, ["rev-parse", "--verify", "--quiet", `${await baseRef(project.path, branch)}^{commit}`]).then((r) => r.stdout.trim(), () => "");

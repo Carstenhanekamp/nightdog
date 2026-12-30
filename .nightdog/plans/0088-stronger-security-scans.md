@@ -50,7 +50,15 @@ It never sends `PUT`, `PATCH` or `DELETE`, and no `POST` but the sign-in tries. 
 
 ## MCP
 
-No new tool. `nightdog_list_security_issues` lists the `live` findings.
+No new tool. `nightdog_list_security_issues` lists the `live` findings, and with `live` gives the steps to get the site and Supabase ready.
+
+### Getting ready with an agent
+
+Many projects have a Supabase that an AI tool set up, so an agent can also put the proof there. The same text goes three ways: *Copy for your agent* on the card, the command `live-setup`, and the `live` option.
+
+- The agent puts a file with a hash online and nothing more. The code stays in the keychain, and it cannot start the check (decision 0133).
+- It names the Supabase project and waits for a yes before it changes it. No other bucket, table or policy.
+- The card tells about the Supabase bucket right after *Add proof file*, only when the project uses Supabase, and links to the docs with *How it works*.
 
 ## Board
 

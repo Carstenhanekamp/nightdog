@@ -1,11 +1,15 @@
 import type { LiveCheckState, Project, SecurityOverview, SourceRun } from "@nightdog/protocol";
 import { invoke } from "@tauri-apps/api/core";
+import { liveSetup } from "@nightdog/mcp/live-setup";
 import { Badge, Button, Dialog, ErrorLine, Switch } from "@nightdog/ui";
 import { useCallback, useEffect, useState } from "react";
+import { openUrl } from "./editor.ts";
 import { ago } from "./Git.tsx";
 import { card } from "./parts.tsx";
 import { useRunning } from "./running.ts";
+import { REPO } from "./Settings.tsx";
 import { call } from "./sidecar.ts";
+import { SendButton, type useTasks } from "./Tasks.tsx";
 
 // The code that proves the live site is this project's: per project, in the keychain of this computer (decision 0133).
 const nameOf = (project: Project) => `live:${project.path}`;
@@ -16,7 +20,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const small = "text-(length:--text-sm) text-fg-2";
 
 // The live check (plan 0088), next to the scans on Security: first the proof that the site is the user's own, then the check itself.
-export function LiveCheckCard({ project, run, open, onDone, onDomains }: { project: Project; run?: SourceRun; open: number; onDone: (data?: SecurityOverview) => void; onDomains: () => void }) {
+export function LiveCheckCard({ project, tasks, run, open, onDone, onDomains }: { project: Project; tasks: ReturnType<typeof useTasks>; run?: SourceRun; open: number; onDone: (data?: SecurityOverview) => void; onDomains: () => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [asking, setAsking] = useState(false);
   const [site, setSite] = useState<string>();
@@ -74,12 +78,14 @@ export function LiveCheckCard({ project, run, open, onDone, onDomains }: { proje
         : !target
           ? "Needs the address of your site"
           : !d.proven
-            ? "Needs proof that the site is yours"
+            ? `Needs proof that ${d.sites.length > 1 ? "each address" : "the site"} is yours`
             : run?.error
               ? run.error
               : run?.ranAt
                 ? [ago(run.ranAt), run.partial].filter(Boolean).join(" · ")
-                : `Deploy ${d.proofFile}, then check`;
+                : `Deploy ${d.proofFile}, then check.${d.supabase ? " For Supabase: upload the same file to a public bucket named nightdog." : ""}`;
+  // Until a check has seen everything there can be something to get ready.
+  const preparing = d?.proven && (!run || run.error || (d.supabase && run.partial));
   return (
     <section aria-label="Your live site" className={`${card} col-span-full flex flex-col gap-2 p-4`}>
       <div className="flex items-start justify-between gap-2">
@@ -98,7 +104,12 @@ export function LiveCheckCard({ project, run, open, onDone, onDomains }: { proje
           <Badge tone="live">Nothing found</Badge>
         )}
       </div>
-      <span className={small}>{run?.site ? new URL(run.site).host : target ? new URL(target).host : "Open files, API routes, database, sign-in"}</span>
+      <div className={`flex items-center justify-between gap-2 ${small}`}>
+        <span>{run?.site ? new URL(run.site).host : target ? new URL(target).host : "Open files, API routes, database, sign-in"}</span>
+        <button type="button" onClick={() => void openUrl(`${REPO}/blob/main/docs/screens/security.md#your-live-site`).catch((e) => setFailed(messageOf(e)))} className="shrink-0 cursor-pointer rounded-(--radius-sm) border-0 bg-transparent p-0 text-inherit outline-none hover:text-fg hover:underline focus-visible:ring-2 focus-visible:ring-accent-4">
+          How it works
+        </button>
+      </div>
       {failed && failed !== run?.error && <ErrorLine>{failed}</ErrorLine>}
       <div className="mt-auto flex min-h-7 flex-wrap items-center justify-between gap-2">
         <span className={`min-w-0 break-words ${small}`}>{text}</span>
@@ -111,9 +122,12 @@ export function LiveCheckCard({ project, run, open, onDone, onDomains }: { proje
             Add proof file
           </Button>
         ) : (
-          <Button isDisabled={running} onPress={() => setAsking(true)}>
-            {running ? "Checking…" : run ? "Check again" : "Check"}
-          </Button>
+          <div className="flex gap-2">
+            {preparing && <SendButton aria-label="Copy for your agent: get the live site ready" tasks={tasks} title="Get the live site ready to test" prompt={() => liveSetup({ ...d, written: true })} issues={[]} onFail={setFailed} />}
+            <Button isDisabled={running} onPress={() => setAsking(true)}>
+              {running ? "Checking…" : run ? "Check again" : "Check"}
+            </Button>
+          </div>
         )}
       </div>
       {d && target && load.state === "ready" && load.code && (
