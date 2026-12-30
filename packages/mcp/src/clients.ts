@@ -12,9 +12,15 @@ import { readHosts, targetLabel } from "./hosting.ts";
 import { readCalls } from "./index.ts";
 import { ADVISED_MAX, isActive, readMcpConfig, TOOLS, type McpConfig } from "./tools.ts";
 
+// `pnpm tauri dev` puts node and the sidecar's source here while it builds (build-sidecar.mjs --dev); in every other build it is empty.
+const source = (): string[] | undefined => (process.env.NIGHTDOG_DEV_SOURCE ? JSON.parse(process.env.NIGHTDOG_DEV_SOURCE) : isSea() ? undefined : [process.execPath, process.argv[1]]);
+
 // How a client starts `nightdog mcp`: the app's own binary (on Linux the AppImage, not its temporary mount),
-// or node with this script while developing.
-export const nightdogCommand = (): string[] => (isSea() ? [process.env.APPIMAGE || process.execPath] : [process.execPath, process.argv[1]]);
+// or node with the source while developing, so a new session has the newest code without a build.
+export const nightdogCommand = (): string[] => source() ?? [process.env.APPIMAGE || process.execPath];
+
+// The name in the client's settings (plan 0089). A development version has its own, so it leaves the installed app connected.
+export const serverName = (): string => (source() ? "nightdog-dev" : "nightdog");
 
 // macOS runs an app opened from Downloads or a disk image from a temporary copy; a client could not start that later.
 const temporary = (path: string) => process.platform === "darwin" && (path.includes("/AppTranslocation/") || path.startsWith("/Volumes/"));
@@ -38,15 +44,15 @@ async function stateOf(id: McpClientId, root: string): Promise<McpClient["state"
   if (id === "cursor") {
     if (!existsSync(join(homedir(), ".cursor"))) return "missing";
     const json = await cursorServers().catch(() => undefined);
-    return (json?.mcpServers as Record<string, unknown> | undefined)?.nightdog ? "connected" : "off";
+    return (json?.mcpServers as Record<string, unknown> | undefined)?.[serverName()] ? "connected" : "off";
   }
   await shellPath(); // Claude Code and Codex from npm can sit in nvm's folder
   const bin = findBin(id);
   if (!bin) return "missing";
   // `mcp get` looks in the project's local scope too, so it runs in the project folder. An entry that starts
   // another Nightdog (moved or reinstalled) counts as off, so Verbinden can fix it.
-  return run(bin, ["mcp", "get", "nightdog"], root).then(
-    ({ stdout }) => (stdout.includes(nightdogCommand()[0]) ? ("connected" as const) : ("off" as const)),
+  return run(bin, ["mcp", "get", serverName()], root).then(
+    ({ stdout }) => (stdout.includes(nightdogCommand().at(-1)!) ? ("connected" as const) : ("off" as const)),
     () => "off" as const,
   );
 }
@@ -124,7 +130,7 @@ export async function readMcpOverview(root: string): Promise<McpOverview> {
     advisedMax: ADVISED_MAX,
     clients: ids.map((id, i) => ({ id, name: NAMES[id], state: states[i], lastCall: last.get(id), ...(id === "claude" && signedIn !== undefined ? { signedIn } : {}) })),
     services: serviceStates(github, hosts),
-    config: JSON.stringify({ mcpServers: { nightdog: { command, args: [...args, "mcp", root] } } }, null, 2),
+    config: JSON.stringify({ mcpServers: { [serverName()]: { command, args: [...args, "mcp", root] } } }, null, 2),
   };
 }
 
@@ -154,14 +160,14 @@ export async function connectClient(id: McpClientId, root: string): Promise<void
     if (!json) throw new Error(`${cursorFile()} cannot be read; fix it first`);
     const servers = (json.mcpServers ?? {}) as Record<string, unknown>;
     // ${workspaceFolder}: Cursor fills in the open project, so one entry serves every project.
-    await writeJson(cursorFile(), { ...json, mcpServers: { ...servers, nightdog: { command, args: [...args, "mcp", "${workspaceFolder}"] } } });
+    await writeJson(cursorFile(), { ...json, mcpServers: { ...servers, [serverName()]: { command, args: [...args, "mcp", "${workspaceFolder}"] } } });
     return;
   }
   await shellPath();
   const bin = findBin(id);
   if (!bin) throw new Error(`${NAMES[id]} was not found`);
   // Claude Code: local scope, per user and per project, never in Git. Codex keeps one global list and starts in the project folder.
-  const add = id === "claude" ? ["mcp", "add", "--scope", "local", "nightdog", "--", command, ...args, "mcp", root] : ["mcp", "add", "nightdog", "--", command, ...args, "mcp"];
-  await run(bin, ["mcp", "remove", ...(id === "claude" ? ["--scope", "local"] : []), "nightdog"], root).catch(() => {}); // an old entry, for example after a move
+  const add = id === "claude" ? ["mcp", "add", "--scope", "local", serverName(), "--", command, ...args, "mcp", root] : ["mcp", "add", serverName(), "--", command, ...args, "mcp"];
+  await run(bin, ["mcp", "remove", ...(id === "claude" ? ["--scope", "local"] : []), serverName()], root).catch(() => {}); // an old entry, for example after a move
   await run(bin, add, root);
 }
