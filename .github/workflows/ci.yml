@@ -1,10 +1,11 @@
 name: ci
 
+# Tests on Linux and Windows for a pull request, on Linux for main (decision 0137). guard.yml runs the guard.
 on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch: # all three systems on a branch, when a change needs macOS before the merge
+  workflow_dispatch: # all three systems and the app, when a change needs macOS before the merge
 
 permissions:
   contents: read
@@ -20,28 +21,44 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runners are scarce (decision 0074): not on pull requests, always on main.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest", "ubuntu-latest"]' || '["macos-latest", "windows-latest", "ubuntu-latest"]') }}
+        # macOS runners are scarce: only for a release (release.yml) and by hand. The names are required checks of main.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest", "ubuntu-latest"]' || github.event_name == 'push' && '["ubuntu-latest"]' || '["macos-latest", "windows-latest", "ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the commit before the merge, to see what changed
+      # The app in Rust takes half of the time and only changes with these files. Not sure: build it.
+      - name: Does this change the app in Rust or how it is built?
+        id: app
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! git diff --quiet HEAD^1 HEAD -- \
+            apps/desktop/src-tauri apps/desktop/scripts apps/desktop/package.json .github/workflows/ci.yml; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.app.outputs.build
       - uses: Swatinem/rust-cache@v2
+        if: steps.app.outputs.build
         with:
           workspaces: apps/desktop/src-tauri
       - name: Linux system packages for Tauri
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.app.outputs.build
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: pnpm install --frozen-lockfile
-      - run: pnpm guard
       - run: pnpm typecheck
       - run: pnpm test
-      # Compile only, unsigned, no installers yet.
+      # Seconds: finds a screen or sidecar that cannot be bundled.
+      - run: pnpm --filter @nightdog/desktop build:web
+        if: runner.os == 'Linux' && !steps.app.outputs.build
+      # Compile only, unsigned, no installers.
       - run: pnpm tauri build --no-bundle
+        if: steps.app.outputs.build
