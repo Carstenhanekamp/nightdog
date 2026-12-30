@@ -1,7 +1,6 @@
-import type { McpClient, McpOverview, McpProfile, Project } from "@nightdog/protocol";
-import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, Switch, TopBar } from "@nightdog/ui";
+import type { McpClient, McpOverview, Project } from "@nightdog/protocol";
+import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Switch, TopBar } from "@nightdog/ui";
 import { useEffect, useState } from "react";
-import { loadSettings } from "./appSettings.ts";
 import { ago } from "./Git.tsx";
 import { call } from "./sidecar.ts";
 
@@ -9,7 +8,6 @@ type Load = { state: "loading" } | { state: "ready"; mcp: McpOverview } | { stat
 
 const card = "rounded-(--radius-md) border border-line bg-bg";
 const mono = "font-(family-name:--font-mono)";
-export const profileLabel: Record<McpProfile, string> = { design: "Design", build: "Build", ship: "Ship" };
 const clientLine = (c: McpClient) =>
   c.state === "missing" ? "Not found" : c.state === "off" ? "Not connected" : c.lastCall ? `Last call ${ago(c.lastCall)}` : "No calls yet";
 
@@ -23,7 +21,7 @@ export function useMcp() {
   useEffect(() => void fetch(), []);
 
   // Every change answers with the new overview; a failure shows under the top bar's buttons.
-  // mcp.set answers with the profile and tools only; the rest of the overview stays.
+  // mcp.set answers with the tools only; the rest of the overview stays.
   const act = async (key: string, method: string, params: object) => {
     setBusy(key);
     setFailed(undefined);
@@ -44,7 +42,7 @@ export function McpPage({ project, onNavigate }: { project: Project; onNavigate:
 
   return (
     <>
-      <TopBar crumbs={[project.name, "MCP and AI tools"]} detail={mcp && `local MCP server · stdio · profile ${profileLabel[mcp.profile]} · ${active} tools active, max ${mcp.advisedMax}`}>
+      <TopBar crumbs={[project.name, "MCP and AI tools"]} detail={mcp && `local MCP server · stdio · ${active} of ${mcp.tools.length} tools on`}>
         {mcp && (
           <Button onPress={() => setOther(true)}>Other AI tool</Button>
         )}
@@ -76,7 +74,7 @@ export function McpPage({ project, onNavigate }: { project: Project; onNavigate:
                     {c.state === "connected" ? (
                       <Badge tone="live">Connected</Badge>
                     ) : c.state === "off" ? (
-                      <Button isDisabled={busy === c.id} onPress={() => act(c.id, "mcp.connect", { client: c.id, profile: loadSettings().profile })}>
+                      <Button isDisabled={busy === c.id} onPress={() => act(c.id, "mcp.connect", { client: c.id })}>
                         {busy === c.id ? "Connecting…" : "Connect"}
                       </Button>
                     ) : null}
@@ -102,15 +100,7 @@ export function McpPage({ project, onNavigate }: { project: Project; onNavigate:
             </div>
 
             <section className={`${card} overflow-x-auto`}>
-              <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 pt-3 pb-1.5">
-                <h2 className="m-0 text-(length:--text-ui) font-semibold">Tools</h2>
-                <Segmented
-                  label="Profile"
-                  value={mcp.profile}
-                  onChange={(profile) => act("profile", "mcp.set", { profile })}
-                  options={(["design", "build", "ship"] as const).map((id) => ({ id, label: profileLabel[id] }))}
-                />
-              </div>
+              <h2 className="m-0 px-4 pt-3 pb-1.5 text-(length:--text-ui) font-semibold">Tools</h2>
               <table className="w-full min-w-[620px] border-collapse text-left">
                 <thead>
                   <tr className="text-(length:--text-sm) text-fg-2">
@@ -139,18 +129,6 @@ export function McpPage({ project, onNavigate }: { project: Project; onNavigate:
           </div>
 
           <aside className="flex max-w-[340px] min-w-0 flex-[1_1_280px] flex-col gap-3">
-            <section className={`${card} p-4`}>
-              <h2 className="m-0 text-(length:--text-ui) font-semibold">Context budget</h2>
-              <div className="mt-3 flex justify-between">
-                <span>Active tools</span>
-                <span className="font-semibold tabular-nums">
-                  {active} / {mcp.advisedMax}
-                </span>
-              </div>
-              <div aria-hidden="true" className="mt-1.5 h-1.5 rounded-full bg-surface-hover">
-                <div className="h-1.5 rounded-full bg-accent-6" style={{ width: `${Math.min(100, (active / mcp.advisedMax) * 100)}%` }} />
-              </div>
-            </section>
             <section className={`${card} p-4`}>
               <h2 className="m-0 mb-2 text-(length:--text-ui) font-semibold">Services</h2>
               {mcp.services.map((s) => (
