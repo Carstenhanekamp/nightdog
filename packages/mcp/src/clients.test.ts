@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
-import { serviceStates } from "./clients.ts";
+import { afterEach, expect, it, vi } from "vitest";
+import { connectClient, nightdogCommand, serverName, serviceStates } from "./clients.ts";
 import { readHosts } from "./hosting.ts";
 
 const state = (s: ReturnType<typeof serviceStates>) => Object.fromEntries(s.map((x) => [x.id, x.reason ? `${x.state}: ${x.reason}` : x.state]));
@@ -23,4 +23,19 @@ it("reads the hosts from the project's config and files", async () => {
   mkdirSync(join(root, ".nightdog"));
   writeFileSync(join(root, ".nightdog", "config.json"), "{ broken");
   expect(state(serviceStates("ok", await readHosts(root).catch((e: Error) => e)))).toEqual({ github: "ok", none: "error: .nightdog/config.json cannot be read" });
+});
+
+afterEach(() => vi.unstubAllEnvs());
+it("connects the development version next to the installed one", async () => {
+  const home = mkdtempSync(join(tmpdir(), "nightdog-home-"));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
+  mkdirSync(join(home, ".cursor"));
+  const file = join(home, ".cursor", "mcp.json");
+  const installed = { command: "/Applications/Nightdog.app/Contents/MacOS/nightdog", args: ["mcp", "${workspaceFolder}"] };
+  writeFileSync(file, JSON.stringify({ mcpServers: { nightdog: installed } }));
+  vi.stubEnv("NIGHTDOG_DEV_SOURCE", JSON.stringify(["/bin/node", "/repo/main.ts"])); // what build-sidecar.mjs --dev fills in
+  expect([serverName(), nightdogCommand()]).toEqual(["nightdog-dev", ["/bin/node", "/repo/main.ts"]]);
+  await connectClient("cursor", home);
+  expect(JSON.parse(readFileSync(file, "utf8")).mcpServers).toEqual({ nightdog: installed, "nightdog-dev": { command: "/bin/node", args: ["/repo/main.ts", "mcp", "${workspaceFolder}"] } });
 });
