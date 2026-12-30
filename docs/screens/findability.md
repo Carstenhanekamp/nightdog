@@ -74,7 +74,7 @@ Every problem is one issue on the Issues page (source *findability*), with all p
 
 ## MCP
 
-`nightdog_findability({ site?, page?, fresh? })`: one line with health and GEO, one line per problem with its pages and file, then AI crawlers, llms.txt and speed, and one Bing line (clicks, impressions, the top 3 queries) when the keychain has the key. On Windows `nightdog mcp` cannot read the keychain, so the Bing line says there is no key. With `page`, that page's rules and its focus keyword. When the site's questions were tested, one line with the last result (mentioned in X of Y answers, per model); the tool never runs a test. With several sites, one line per site comes first; `site` (a URL or host from the list) picks one, default the first. The list itself is set only in Nightdog. On in the Build and Ship profiles.
+`nightdog_findability({ site?, page?, fresh? })`: one line with health and GEO, one line per problem with its pages and file, then AI crawlers, llms.txt and speed, and one Bing line (clicks, impressions, the top 3 queries) when the keychain has the key. On Windows `nightdog mcp` cannot read the keychain, so the Bing line says there is no key. With `page`, that page's rules and its focus keyword. When the site's questions were tested, one line with the last result (mentioned in X of Y answers, per model); the tool never runs a test. With several sites, one line per site comes first; `site` (a URL or host from the list) picks one, default the first. The list itself is set only in Nightdog.
 
 ## Not yet
 
