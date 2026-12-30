@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Exec } from "@nightdog/adapters";
 import { buildIssues } from "@nightdog/core";
 import { expect, it } from "vitest";
-import { formatSecurity, leaksOutdated, ownFile, readSecurity, reportFindings, scanAgain, scanLeaks, scanSecurity } from "./security.ts";
+import { formatSecurity, leaksOutdated, ownFile, readSecurity, reportFindings, saveRun, scanAgain, scanLeaks, scanSecurity } from "./security.ts";
 
 process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-sec-cache-"));
 
@@ -47,6 +47,7 @@ it("keeps the last run per source, marks what is gone as resolved, and answers i
   const again = await reportFindings(root, "security-review", [{ title: "Geen rate limit", severity: "medium" }]);
   expect(again.resolved.map((f) => f.title)).toEqual(["SQL met ongefilterde invoer"]);
   await expect(reportFindings(root, "gitleaks", [])).rejects.toThrow("through its scanner");
+  await expect(reportFindings(root, "live", [])).rejects.toThrow("through its scanner");
 
   o = await readSecurity(root);
   const all = o.runs.flatMap((r) => r.findings);
@@ -60,6 +61,59 @@ it("keeps the last run per source, marks what is gone as resolved, and answers i
   expect(text).not.toContain("a.env");
   expect(formatSecurity(o, new Set(), true)).toContain("critical Generic API Key in Git history  a.env:2 · commit abcdef1  (Gitleaks)");
   await expect(scanSecurity(root, exec, { semgrep: undefined, gitleaks: undefined, osv: undefined })).rejects.toThrow("No scanner installed");
+});
+
+it("does not call solved what a scan could not see", async () => {
+  const root = mkdtempSync(join(tmpdir(), "nightdog-part-"));
+  const hit = (check_id: string, path: string) => ({ check_id, path, start: { line: 1 }, extra: { message: check_id, severity: "ERROR" } });
+  let answer: { results: object[]; errors?: object[] } = { results: [hit("js.eval", "a.ts"), hit("js.eval", "b.ts"), hit("tmp.x1.nightdog.ssrf", "a.ts"), hit("tmp.x1.nightdog.ssrf", "b.ts")] };
+  let offline = false;
+  const exec: Exec = async (_bin, args) => (offline && args.includes("p/default") ? { code: 2, stdout: "", stderr: "ProxyError: HTTPSConnectionPool(host='semgrep.dev', port=443)" } : { code: 0, stdout: JSON.stringify(answer), stderr: "" });
+  const scan = async () => {
+    const o = await scanSecurity(root, exec, { semgrep: "/bin/semgrep", gitleaks: undefined, osv: undefined });
+    const run = o.runs[0];
+    return { run, open: run.findings.map((f) => `${f.rule} ${f.file}`).sort(), resolved: run.resolved.map((f) => `${f.rule} ${f.file}`), text: formatSecurity(o, new Set()) };
+  };
+  await scan();
+  // The registry is away and b.ts cannot be read: only our own rule on a.ts can be called solved.
+  offline = true;
+  answer = { results: [], errors: [{ type: ["PartialParsing", []], level: "warn", path: "b.ts" }] };
+  for (const resolved of [["nightdog.ssrf a.ts"], []]) {
+    const o = await scan(); // twice: what stays open the first time also does the second
+    expect(o.open).toEqual(["js.eval a.ts", "js.eval b.ts", "nightdog.ssrf b.ts"]);
+    expect(o.resolved).toEqual(resolved);
+    expect(o.run.skipped).toEqual(["b.ts"]);
+    expect(o.text).toContain("Semgrep CE: 3 found, partly checked (Semgrep's own rules could not be downloaded; only Nightdog's rules ran; 1 file not fully read: b.ts)");
+  }
+  // A full scan sees it all.
+  offline = false;
+  answer = { results: [] };
+  const full = await scan();
+  expect([full.open, full.resolved.length, full.run.partial]).toEqual([[], 3, undefined]);
+});
+
+it("does not call a key solved because it was committed", async () => {
+  const root = mkdtempSync(join(tmpdir(), "nightdog-commit-"));
+  const f = (key: string, commit?: string) => ({ key, source: "gitleaks", rule: "stripe", title: "Stripe", severity: "critical", file: "a.ts", ...(commit ? { commit } : {}) }) as const;
+  await saveRun(root, "gitleaks", { findings: [f("gitleaks:stripe:a.ts:new:1"), f("gitleaks:stripe:b.ts:new:1")] }, { at: 1 });
+  const run = await saveRun(root, "gitleaks", { findings: [f("gitleaks:stripe:a.ts:abcdef1:3", "abcdef1")] }, { at: 2 });
+  expect(run.findings).toHaveLength(1);
+  expect(run.resolved.map((x) => x.key)).toEqual(["gitleaks:stripe:b.ts:new:1"]); // this one was taken out
+});
+
+it("saves a live check: what it did not try stays, also of another site, and an older run never wins", async () => {
+  const root = mkdtempSync(join(tmpdir(), "nightdog-live-"));
+  const f = (key: string) => ({ key: `live:${key}`, source: "live", rule: key, title: key, severity: "high", url: `https://a.example/${key}` }) as const;
+  await saveRun(root, "live", { site: "https://a.example", findings: [f("env"), f("api")] }, { at: 10 });
+  const run = await saveRun(root, "live", { site: "https://a.example", findings: [], partial: "API routes not tried" }, { at: 20, seen: (x) => x.rule !== "api" });
+  expect(run).toMatchObject({ site: "https://a.example", partial: "API routes not tried" });
+  expect([run.findings.map((x) => x.rule), run.resolved.map((x) => x.rule)]).toEqual([["api"], ["env"]]);
+  expect(await saveRun(root, "live", { site: "https://a.example", findings: [] }, { at: 15 })).toEqual(run);
+  expect(await saveRun(root, "live", { error: "no answer" }, { at: 25 })).toMatchObject({ error: "no answer", site: "https://a.example", findings: [{ rule: "api" }] });
+  const text = formatSecurity(await readSecurity(root), new Set());
+  expect(text).toContain("Live site: failed (no answer)");
+  expect(text).toContain("high     api  https://a.example/api  (Live site)");
+  expect(await saveRun(root, "live", { site: "https://b.example", findings: [] }, { at: 30, seen: () => false })).toMatchObject({ site: "https://b.example", findings: [{ rule: "api" }], resolved: [] });
 });
 
 it("leaves out files inside a nested worktree or repo", () => {
@@ -144,6 +198,12 @@ it("keeps apart what is resolved and what is only on another branch (plan 0089)"
   git("switch", "-q", "main");
   found = 0;
   expect((await scan()).run).toMatchObject({ branch: "main", findings: [], resolved: [] });
+
+  // What a partial scan could not see stays open, also on a branch beside it, and is not called resolved.
+  const f = (key: string) => ({ key, source: "semgrep", rule: key, title: key, severity: "high", file: "a.ts" }) as const;
+  await saveRun(root, "semgrep", { findings: [f("read"), f("unread")] }, { head: { branch: "fix", commit: String(git("rev-parse", "fix")).trim() } });
+  const beside = await saveRun(root, "semgrep", { findings: [], partial: "x" }, { head: { branch: "main" }, seen: (x) => x.key === "read" });
+  expect([beside.findings.map((x) => x.key), beside.resolved]).toEqual([["unread"], []]);
 
   // Moved while it ran: half of each branch, so the last findings stay with their own branch.
   during = () => git("switch", "-q", "fix");

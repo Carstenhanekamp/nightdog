@@ -8,10 +8,12 @@ import { CHECK_LABEL, checkOf } from "./taskPrompt.ts";
 export function projectChecks(o: { project: Pick<Project, "framework">; indexedAt?: number; git?: GitOverview; security: SecurityOverview; domains: DomainsOverview; reports: FindabilityReport[]; docs: DocsReport; issues: Issue[] }): CheckRow[] {
   const found = (id: CheckId) => o.issues.filter((i) => !i.ignored && checkOf(i.key) === id).length;
   const row = (id: CheckId, rest: Omit<CheckRow, "id" | "issues">): CheckRow => ({ id, issues: found(id), ...rest });
-  const scanner = (id: "osv" | "gitleaks" | "semgrep") => {
+  const scanner = (id: "osv" | "gitleaks" | "semgrep" | "live") => {
     const run = o.security.runs.find((r) => r.source === id);
     const other = scannedOn(run, o.security.branch);
-    if (run) return row(id, run.error ? { state: "failed", at: run.ranAt, note: run.error } : { state: "ran", at: run.ranAt, ...(other ? { note: `Scanned on ${other}` } : {}) });
+    const note = [other && `Scanned on ${other}`, run?.partial].filter(Boolean).join(" · ");
+    if (run) return row(id, run.error ? { state: "failed", at: run.ranAt, note: run.error } : { state: run.partial ? "part" : "ran", at: run.ranAt, ...(note ? { note } : {}) });
+    if (id === "live") return row(id, { state: "never", ...(o.domains.names.length ? {} : { note: "no site yet" }) });
     return row(id, { state: "never", ...(o.security.installed[id] ? {} : { missing: true }) });
   };
   const ci = o.git?.branches.filter((b) => b.ci) ?? [];
@@ -23,6 +25,7 @@ export function projectChecks(o: { project: Pick<Project, "framework">; indexedA
     row("ci", ci.length ? { state: "ran", at: Math.max(...ci.map((b) => b.date)) } : { state: "never", note: !o.git ? "no Git repository" : o.git.github.state === "off" ? o.git.github.reason : "no checks on GitHub" }),
     scanner("gitleaks"),
     scanner("semgrep"),
+    scanner("live"),
     row("pages", o.reports.length ? { state: "ran", at: Math.min(...o.reports.map((r) => r.checkedAt)), ...(pages[0] ? { note: `${pages[0].pages.length} of ${pages[0].total} pages` } : {}) } : { state: "never" }),
     row("domains", !o.domains.names.length ? { state: "never", note: "no domain yet" } : o.domains.checks.length < o.domains.names.length ? { state: "never" } : { state: "ran", at: o.domains.checkedAt }),
     row("docs", { state: o.docs.error ? "failed" : o.docs.partly ? "part" : "ran", at: o.docs.at, ...((o.docs.error ?? o.docs.partly) ? { note: o.docs.error ?? o.docs.partly } : !o.docs.docs ? { note: "no README, AGENTS.md, CLAUDE.md or docs folder" } : {}) }),

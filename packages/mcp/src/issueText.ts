@@ -293,6 +293,16 @@ export const explain = (i: Issue): Explained => {
       sure: "Sure: the reason in this file is still empty.",
       claude: "Look in the code and history for the reason and write it down. Where it cannot find one, it says so.",
     };
+  if (kind === "gitleaks" && (i.leaks ?? [i]).every((l) => /:new:\d+$/.test(l.key)))
+    return {
+      what: "A key or password is in a file that is not committed yet.",
+      mark: "in a file that is not committed yet",
+      check: "Cannot tell from the branch: the file is only on your computer. Scan again after you change it.",
+      risk: "With the next commit it ends up in your project's history, where everyone with a copy can read it.",
+      sure: "The text looks like a real key. Not checked: whether it still works. Nightdog never tries it.",
+      you: ["Take the key out of the file and put it in .env.local, which Git leaves alone.", "Replace the key only if someone else has seen the file."],
+      learn: "Keys and passwords come only from environment variables, never from the code.",
+    };
   if (kind === "gitleaks")
     return {
       what: "A key or password is saved in your project's history.",
@@ -304,6 +314,17 @@ export const explain = (i: Issue): Explained => {
       you: ["Make a new key at the service it belongs to.", "Put the new key in your private settings, here and at your host.", "Switch the old key off at that service."],
       learn: "Keys and passwords come only from environment variables, never from the code.",
     };
+  if (kind === "osv" && (i.leaks ?? [i]).some((l) => /^Malware in | is malware/.test(l.title)))
+    return {
+      what: "A package in your project was made to steal.",
+      mark: "made to steal",
+      check: "Looks up the versions again. The problem is gone when this version is no longer in your project.",
+      risk: "It could read every key and password on this computer and in your builds.",
+      sure: "Sure about the version: it is on the public list of malware. Not checked: whether it ran on this computer.",
+      claude: "Remove the package or this version of it, and run all checks.",
+      you: ["Replace every key and password this computer and your builds could read."],
+      learn: "Only add a package you know, and look at a new version before you update.",
+    };
   if (kind === "osv")
     return {
       what: "A package your project uses has a weak spot that is publicly known.",
@@ -314,6 +335,17 @@ export const explain = (i: Issue): Explained => {
       claude: "Update the package to a version without the leak, together with the packages that belong to it, and run all checks.",
     };
   if (kind === "semgrep") return { what: "A piece of code looks like a known mistake.", mark: "a known mistake", said: saidOf(i), check: "Scans the code again. The problem is gone when the scanner no longer finds it.", risk: "Depending on where the data comes from, someone could misuse it.", sure: LOOKALIKE, claude: "Read the code around it. If it is a real problem it repairs it; if not, it says why." };
+  if (kind === "live")
+    return {
+      what: "Nightdog tried this on your live site, the way any visitor can.",
+      mark: "the way any visitor can",
+      said: saidOf(i),
+      check: "Cannot tell from the branch. Check your live site again after the deploy.",
+      risk: "Who finds the address can do the same. See the finding for what they get.",
+      sure: "Sure about the moment Nightdog asked your site. Not checked: whether you meant it to be open.",
+      claude: "Look in the code and settings for why the site answers this way, and close it without breaking your pages.",
+      you: ["Put the change live, and then check your live site again on Security."],
+    };
   return { what: "An AI review marked this as a security problem.", mark: "a security problem", said: saidOf(i), check: "Cannot tell: an AI found this, not Nightdog. Read the change, or run that review again.", risk: "See the finding for what someone could do with it.", sure: "An AI read your code and reported this. It can be a false alarm.", claude: "Check the finding first, and repair it if it is real." };
 };
 

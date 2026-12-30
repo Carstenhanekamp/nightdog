@@ -25,10 +25,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The ci workflow does this for pull requests and main; a tag can sit on any commit.
+  # The ci workflow does this for pull requests and main, without macOS; a tag can sit on any commit.
   check:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    name: check (${{ matrix.os }})
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -37,6 +42,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - name: The tag is the version of the app
+        if: github.event_name == 'push'
+        shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./apps/desktop/package.json').version")"
       - run: pnpm install --frozen-lockfile
       - run: pnpm guard

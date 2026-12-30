@@ -99,8 +99,8 @@ describe("tools", () => {
       writeFileSync(file, JSON.stringify({ mcpServers: { other: { url: "https://example.com" } } }));
       await connectClient("cursor", home);
       const json = JSON.parse(readFileSync(file, "utf8"));
-      expect(Object.keys(json.mcpServers)).toEqual(["other", "nightdog"]);
-      expect(json.mcpServers.nightdog.args.slice(-2)).toEqual(["mcp", "${workspaceFolder}"]);
+      expect(Object.keys(json.mcpServers)).toEqual(["other", "nightdog-dev"]); // tests run from the source
+      expect(json.mcpServers["nightdog-dev"].args.slice(-2)).toEqual(["mcp", "${workspaceFolder}"]);
 
       writeFileSync(file, "{ broken");
       await expect(connectClient("cursor", home)).rejects.toThrow("cannot be read");

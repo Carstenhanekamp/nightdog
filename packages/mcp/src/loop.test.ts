@@ -109,7 +109,7 @@ it("looks for the problem again the way it was found", async () => {
   const finding = (key: string) => ({ key, source: "osv", rule: "r", severity: "high", title: "x" }) as Finding;
   const keys = ["scanner:osv:a", "scanner:osv:b", "domain:dns:error:shop.example", "scanner:gitleaks:k:f:c:1", "blog:post:1"];
   // At the start both were there; now only b.
-  const twice = (start: Finding[], now: Finding[]) => { let n = 0; return async () => (n++ ? start : now); };
+  const twice = (start: Finding[], now: Finding[]) => { let n = 0; return async () => ({ findings: n++ ? start : now }); };
   const found = await detectProblems(root, keys, "HEAD", twice([finding("osv:a"), finding("osv:b")], [finding("osv:b")]), () => "/bin/osv");
   expect(found).toEqual([
     { key: "scanner:osv:a", state: "gone" },
@@ -118,10 +118,24 @@ it("looks for the problem again the way it was found", async () => {
     { key: "scanner:gitleaks:k:f:c:1", state: "later" },
   ]);
   // A scanner that fails or is missing never reads as solved.
-  for (const [scan, has] of [[async () => Promise.reject(new Error("no")), () => "/bin/osv"], [async () => [], () => undefined]] as const) expect((await detectProblems(root, ["scanner:osv:a"], "HEAD", scan as never, has as never))[0].state).toBe("later");
+  for (const [scan, has] of [[async () => Promise.reject(new Error("no")), () => "/bin/osv"], [async () => ({ findings: [] }), () => undefined]] as const) expect((await detectProblems(root, ["scanner:osv:a"], "HEAD", scan as never, has as never))[0].state).toBe("later");
   // Never in the commit the work started from, only in files the user did not push: not solved.
-  expect((await detectProblems(root, ["scanner:osv:a", "scanner:semgrep:r:a.ts:1"], "HEAD", async () => [], () => "/bin/x")).map((p) => p.state)).toEqual(["later", "later"]);
-  expect((await detectProblems(root, ["scanner:osv:a"], "0".repeat(40), async () => [], () => "/bin/x"))[0].state).toBe("later"); // the start is not known
+  expect((await detectProblems(root, ["scanner:osv:a", "scanner:semgrep:r:a.ts:1"], "HEAD", async () => ({ findings: [] }), () => "/bin/x")).map((p) => p.state)).toEqual(["later", "later"]);
+  expect((await detectProblems(root, ["scanner:osv:a"], "0".repeat(40), async () => ({ findings: [] }), () => "/bin/x"))[0].state).toBe("later"); // the start is not known
+});
+
+it("never calls a problem gone that the scan could not see", async () => {
+  const { root } = repo();
+  writeFileSync(join(root, "a.ts"), "x");
+  const keys = ["scanner:semgrep:nightdog.x:a.ts:1", "scanner:semgrep:js.y:a.ts:1", "scanner:semgrep:nightdog.x:moved.ts:1"];
+  const start = keys.map((k) => ({ key: k.slice("scanner:".length) }) as Finding);
+  const state = async (now: object) => {
+    let n = 0;
+    return (await detectProblems(root, keys, "HEAD", async () => (n++ ? { findings: start } : { findings: [], ...now }), () => "/bin/semgrep")).map((p) => p.state);
+  };
+  expect(await state({})).toEqual(["gone", "gone", "gone"]);
+  expect(await state({ partial: "x", sees: (k: string) => k.includes(":nightdog.") })).toEqual(["gone", "later", "gone"]); // Semgrep's own rules did not run
+  expect(await state({ partial: "x", skipped: ["a.ts"], sees: (k: string) => !k.includes(":a.ts:") })).toEqual(["later", "later", "later"]); // moved.ts is not there: it can be the file that was not read
 });
 
 it("calls a table closed only when the migrations say so", async () => {
@@ -200,7 +214,7 @@ it("counts Semgrep hits against the commit the work started from, never against 
   const from = git("rev-parse", "HEAD");
   const write = (hits: number) => writeFileSync(join(root, "a.ts"), "x".repeat(hits));
   // One hit per character in a.ts.
-  const scan = async () => [...readFileSync(join(root, "a.ts"), "utf8")].map((_, n) => ({ key: `semgrep:r:a.ts:${n + 1}` }) as Finding);
+  const scan = async () => ({ findings: [...readFileSync(join(root, "a.ts"), "utf8")].map((_, n) => ({ key: `semgrep:r:a.ts:${n + 1}` }) as Finding) });
   const at = async (start: number, now: number, keys: number[]) => {
     git("checkout", "-q", "--detach", from);
     write(start), git("add", "."), git("commit", "-qm", "before", "--allow-empty");
@@ -218,9 +232,15 @@ it("counts Semgrep hits against the commit the work started from, never against 
 
 it("never calls a check done that failed or did not run", () => {
   const security = { runs: [{ source: "osv", ranAt: 5, findings: [], resolved: [] }, { source: "semgrep", ranAt: 5, error: "no rules", findings: [], resolved: [] }], installed: { osv: true, semgrep: true, gitleaks: false }, ignored: [] } as unknown as SecurityOverview;
+  const live = (domains: string[], run?: object) => projectChecks({ project: { framework: "nextjs" }, security: { ...security, runs: run ? [{ source: "live", ranAt: 5, findings: [], resolved: [], ...run }] : [] } as never, domains: { names: domains, checks: [] }, reports: [], docs: { issues: [], docs: 1, at: 7 }, issues: [] }).find((r) => r.id === "live");
+  expect(live([])).toMatchObject({ state: "never", note: "no site yet" });
+  expect(live(["a.example"])).toEqual({ id: "live", issues: 0, state: "never" });
+  expect(live(["a.example"], {})).toMatchObject({ state: "ran", at: 5 });
+  expect(live(["a.example"], { partial: "API routes not tried" })).toMatchObject({ state: "part", note: "API routes not tried" });
+  expect(live(["a.example"], { error: "no answer" })).toMatchObject({ state: "failed", note: "no answer" });
   const rows = projectChecks({ project: { framework: "nextjs" }, indexedAt: 9, security, domains: { names: [], checks: [] }, reports: [], docs: { issues: [], docs: 1, at: 7 }, issues: [] });
   const state = Object.fromEntries(rows.map((r) => [r.id, r.missing ? "missing" : r.state]));
-  expect(state).toEqual({ code: "ran", osv: "ran", ci: "never", gitleaks: "missing", semgrep: "failed", pages: "never", domains: "never", docs: "ran", review: "never" });
+  expect(state).toEqual({ code: "ran", osv: "ran", ci: "never", gitleaks: "missing", semgrep: "failed", live: "never", pages: "never", domains: "never", docs: "ran", review: "never" });
   expect(formatUnchecked(rows)).toContain("Unsafe code patterns (failed: no rules)");
   expect(formatUnchecked(rows.filter((r) => r.state === "ran"))).toBeUndefined();
   expect(projectChecks({ project: { framework: "unknown" } as never, indexedAt: 9, security, domains: { names: [], checks: [] }, reports: [], docs: { issues: [], docs: 0, at: 7 }, issues: [] })[0].state).toBe("part");

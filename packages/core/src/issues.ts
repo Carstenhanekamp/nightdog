@@ -5,9 +5,12 @@ import { findabilityKey } from "./issueKeys.ts";
 import { isUnfilled } from "./memory.ts";
 import { writeJson } from "./write.ts";
 
+// parseOsv gives malware this title. An update alone does not solve it: the keys it could read must be replaced too.
+const isMalware = (i: Pick<Issue, "key" | "title">) => i.key.startsWith("scanner:osv:") && i.title.startsWith("Malware in ");
+
 // What hurts most comes first (plan 0068): a leak or an open door, a site that is down, a build that fails, mail, search engines, upkeep.
 export function urgencyOf(i: Issue): number {
-  if (i.key.startsWith("scanner:gitleaks:")) return 0;
+  if (i.key.startsWith("scanner:gitleaks:") || isMalware(i)) return 0;
   if (i.area === "security" || /^(access|payload:(secret|open-write|open-create)):/.test(i.key)) return 1;
   if (/^domain:(dns|ssl|registration):/.test(i.key)) return 2;
   if (i.source === "git") return 3;
@@ -106,10 +109,11 @@ export const findingIssue = (f: Finding): Issue => ({
   source: "scanner",
   severity: f.severity === "critical" || f.severity === "high" ? "error" : "warning",
   title: [f.title, f.package, f.commit && `commit ${f.commit}`].filter(Boolean).join(" · "),
-  place: { file: f.file, line: f.line },
+  place: { file: f.file, line: f.line, ...(f.url ? { url: f.url } : {}) },
   area: "security",
   ...(f.detail && f.detail !== f.title ? { detail: f.detail } : {}),
   ...(f.source === "osv" && f.package ? { package: packageOf(f) } : {}),
+  ...(isMalware({ key: `scanner:${f.key}`, title: f.title }) ? { fix: "This version is malware. Remove it, and replace every key and password this computer and your builds could read." } : {}),
 });
 
 const packageOf = (f: Finding): Issue["package"] => {
@@ -127,8 +131,10 @@ export function groupKeys(issues: Issue[]): Issue[] {
     const key = m ? `scanner:gitleaks:key:${m[1]}:${m[2]}${i.ignored ? ":ignored" : ""}` : i.key;
     const row = rows.get(key);
     const leaks = [...(row?.leaks ?? []), i];
-    const title = i.title.replace(/ · commit \S+$/, "");
-    rows.set(key, m ? { ...(row ?? i), key, title: leaks.length > 1 ? `${title} · ${leaks.length} commits` : title, leaks } : i);
+    const commits = leaks.filter((l) => !/:new:\d+$/.test(l.key)).length; // "new": in a file that is not committed yet
+    const title = (row ?? i).title.replace(/ · (?:commit \S+|\d+ (?:commits|times))$/, "");
+    const times = commits > 1 ? ` · ${commits} commits` : !commits && leaks.length > 1 ? ` · ${leaks.length} times` : "";
+    rows.set(key, m ? { ...(row ?? i), key, title: title + times, leaks } : i);
   }
   return [...rows.values()];
 }
@@ -147,11 +153,13 @@ export function groupPackages(issues: Issue[]): Issue[] {
     const row = rows.get(key);
     const leaks = [...(row?.leaks ?? []), i];
     const fixes = leaks.map((l) => l.package!.fix);
+    const malware = leaks.find(isMalware);
     rows.set(key, {
       ...(row ?? i),
       key,
-      title: `${name} ${version} · ${leaks.length} ${leaks.length === 1 ? "vulnerability" : "vulnerabilities"}`,
-      package: { name, version, ...(fixes.every((f) => f) ? { fix: fixes.sort((a, b) => a!.localeCompare(b!, "en", { numeric: true })).at(-1) } : {}) },
+      title: malware ? `${name} ${version} is malware` : `${name} ${version} · ${leaks.length} ${leaks.length === 1 ? "vulnerability" : "vulnerabilities"}`,
+      ...(malware ? { fix: malware.fix } : {}),
+      package: { name, version, ...(!malware && fixes.every((f) => f) ? { fix: fixes.sort((a, b) => a!.localeCompare(b!, "en", { numeric: true })).at(-1) } : {}) },
       leaks,
     });
   }

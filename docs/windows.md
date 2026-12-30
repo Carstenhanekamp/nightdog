@@ -19,7 +19,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-If something is off, ask Claude Code on the Windows PC to fix it on a branch named `fix/windows-<topic>` and open a PR. CI runs the same checks as on the Mac.
+If something is off, ask Claude Code on the Windows PC to fix it on a branch named `fix/windows-<topic>` and open a PR. CI runs the tests on Windows for every pull request.
 
 ## What usually differs
 

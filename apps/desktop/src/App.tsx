@@ -596,7 +596,7 @@ export function App() {
             onDone={() => setPage("setup")}
           />
         ) : project && page === "security" ? (
-          <SecurityPage key={project.path} project={project} issues={issues.state === "ready" ? issues.issues : []} onChange={fetchIssues} onOpenIssue={openIssue} requested={pending === "scan" ? () => setPending(undefined) : undefined} />
+          <SecurityPage key={project.path} project={project} issues={issues.state === "ready" ? issues.issues : []} onChange={fetchIssues} onOpenIssue={openIssue} onDomains={() => navigate("domains")} requested={pending === "scan" ? () => setPending(undefined) : undefined} />
         ) : project && page === "hosting" ? (
           <HostingPage key={project.path} project={project} requested={pending === "deploy" ? () => setPending(undefined) : undefined} />
         ) : project && page === "domains" ? (
