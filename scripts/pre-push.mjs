@@ -23,7 +23,7 @@ const run = (name, command) =>
 
 const jobs = [run("guard", "node scripts/guard.mjs"), run("typecheck", "pnpm typecheck"), run("tests", "pnpm test")];
 const gitleaks = scannerPath("gitleaks");
-if (gitleaks) jobs.push(run("secret scan", `"${gitleaks}" git --redact --no-banner --log-opts="${commits.join(" ")} --not --remotes" .`));
+if (gitleaks) jobs.push(run("secret scan", `"${gitleaks}" git --redact --verbose --no-color --no-banner --log-opts="${commits.join(" ")} --not --remotes" .`));
 else console.log("skipped: secret scan, Gitleaks is not installed (Nightdog installs it under Security)");
 
 console.log("Checking before the push, about a minute");
