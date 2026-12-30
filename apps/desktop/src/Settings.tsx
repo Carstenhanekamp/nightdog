@@ -6,7 +6,6 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { openUrl } from "./editor.ts";
 import { KEY_SERVICES, readKey, type KeyId, type KeyService } from "./keys.ts";
 import { NotificationSettings } from "./NotificationSettings.tsx";
-import { profileLabel } from "./Mcp.tsx";
 import { applyAppearance, isAiLimit, loadSettings, MAX_AI_LIMIT, resolveMotion, saveSettings, type AppSettings, type Theme } from "./appSettings.ts";
 import { SHORTCUTS, shortcutLabel } from "./shortcuts.ts";
 import { call } from "./sidecar.ts";
@@ -198,7 +197,7 @@ export function SettingsPage({ onOpenMcp, section: start = "keys", version }: { 
         <div className="flex max-w-[720px] min-w-0 flex-1 flex-col gap-3">
           {section === "general" && <General settings={settings} update={update} />}
           {section === "appearance" && <Appearance settings={settings} update={update} />}
-          {section === "ai" && <AiTools settings={settings} update={update} onOpenMcp={onOpenMcp} />}
+          {section === "ai" && <AiTools onOpenMcp={onOpenMcp} />}
           {section === "keys" && <Keys settings={settings} update={update} />}
           {section === "notifications" && <NotificationSettings />}
           {section === "shortcuts" && <Shortcuts />}
@@ -284,26 +283,9 @@ function Appearance({ settings, update }: SectionProps) {
   );
 }
 
-function AiTools(props: SectionProps & { onOpenMcp?: () => void }) {
-  return (
-    <>
-      <Mcp {...props} />
-    </>
-  );
-}
-
-
-function Mcp({ settings, update, onOpenMcp }: SectionProps & { onOpenMcp?: () => void }) {
+function AiTools({ onOpenMcp }: { onOpenMcp?: () => void }) {
   return (
     <Card title="MCP server">
-      <Row label="Default profile" detail="For projects without a profile of their own">
-        <Segmented
-          label="Default profile"
-          options={(["design", "build", "ship"] as const).map((id) => ({ id, label: profileLabel[id] }))}
-          value={settings.profile}
-          onChange={(profile) => update({ profile })}
-        />
-      </Row>
       <Row label="Connected tools" detail={onOpenMcp ? "You connect Claude Code, Codex and Cursor per project" : "Open a project first"}>
         <Button isDisabled={!onOpenMcp} onPress={() => onOpenMcp?.()}>
           Go to MCP and AI tools

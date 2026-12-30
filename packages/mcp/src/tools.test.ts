@@ -6,41 +6,51 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createMcpServer, memoryInstructions, readCalls, startMcpServer } from "./index.ts";
 import { connectClient, parseAuthStatus } from "./clients.ts";
-import { activeTools, ADVISED_MAX, PROFILES, readMcpConfig, setDefaultProfile, setTool, TOOLS, updateMcpConfig, writeMcpConfig } from "./tools.ts";
+import { activeTools, readMcpConfig, setTool, TOOLS, updateMcpConfig } from "./tools.ts";
 
 process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-mcp-"));
 
-describe("profiles", () => {
-  it("defaults to Build with at most the advised number of tools, and keeps only real choices", async () => {
-    const root = mkdtempSync(join(tmpdir(), "nightdog-profile-"));
-    const config = await readMcpConfig(root);
-    expect(config).toEqual({ profile: "build", overrides: {} });
-    expect([...activeTools(config, undefined)]).toEqual(TOOLS.filter((t) => t.profiles.includes("build")).map((t) => t.name));
-    for (const p of PROFILES) expect(TOOLS.filter((t) => t.profiles.includes(p)).length).toBeLessThanOrEqual(ADVISED_MAX);
-    expect(activeTools(config, undefined).has("nightdog_blog_draft")).toBe(false); // writes posts: off until the user switches it on
-    expect(activeTools(setTool(config, "nightdog_blog_draft", true), undefined).has("nightdog_blog_draft")).toBe(true);
+const withConfig = (config: object) => {
+  const root = mkdtempSync(join(tmpdir(), "nightdog-tools-"));
+  mkdirSync(join(root, ".nightdog"));
+  writeFileSync(join(root, ".nightdog", "config.json"), JSON.stringify(config));
+  return { root, file: () => JSON.parse(readFileSync(join(root, ".nightdog", "config.json"), "utf8")) };
+};
+
+describe("tools", () => {
+  it("has every tool on except the two that write drafts, and keeps only real choices", async () => {
+    const config = await readMcpConfig(mkdtempSync(join(tmpdir(), "nightdog-tools-")));
+    expect(config).toEqual({ tools: {} });
+    expect(TOOLS.map((t) => t.name).filter((n) => !activeTools(config).has(n))).toEqual(["nightdog_blog_draft", "nightdog_content_draft"]);
+    expect(activeTools(setTool(config, "nightdog_blog_draft", true)).has("nightdog_blog_draft")).toBe(true);
 
     const off = setTool(config, "nightdog_git", false);
-    expect(off.overrides).toEqual({ build: { nightdog_git: false } });
-    expect(setTool(off, "nightdog_git", true).overrides).toEqual({ build: {} }); // back to the default
+    expect(off).toEqual({ tools: { nightdog_git: false } });
+    expect(activeTools(off).has("nightdog_git")).toBe(false);
+    expect(setTool(off, "nightdog_git", true)).toEqual({ tools: {} }); // back to the default
     expect(() => setTool(config, "nope", true)).toThrow("Unknown tool");
+  });
 
-    mkdirSync(join(root, ".nightdog"));
-    writeFileSync(join(root, ".nightdog", "config.json"), '{"other":1}');
-    await writeMcpConfig(root, { ...off, profile: "design" });
-    expect(JSON.parse(readFileSync(join(root, ".nightdog", "config.json"), "utf8"))).toEqual({ other: 1, mcp: { profile: "design", overrides: { build: { nightdog_git: false } } } });
-    const design = await readMcpConfig(root);
-    expect(activeTools(design, undefined).has("nightdog_git")).toBe(false);
-    expect(activeTools(design, "ship").has("nightdog_git")).toBe(true); // NIGHTDOG_PROFILE wins
+  it("keeps the switches of the chosen profile of 0.1.0, and writes the new form on the first change", async () => {
+    const old = { other: 1, mcp: { profile: "ship", overrides: { ship: { nightdog_git: false, nightdog_blog_draft: true, nightdog_blog: true }, build: { nightdog_task: false } } } };
+    const { root, file } = withConfig(old);
+    expect(await readMcpConfig(root)).toEqual({ tools: { nightdog_git: false, nightdog_blog_draft: true } });
+    expect(file()).toEqual(old); // reading writes nothing
+    await updateMcpConfig(root, (c) => setTool(c, "nightdog_hosting", false));
+    expect(file()).toEqual({ other: 1, mcp: { tools: { nightdog_git: false, nightdog_blog_draft: true, nightdog_hosting: false } } });
+    // no profile chosen was Build
+    expect(await readMcpConfig(withConfig({ mcp: { overrides: { build: { nightdog_task: false } } } }).root)).toEqual({ tools: { nightdog_task: false } });
+    // a file edited by hand
+    expect(await readMcpConfig(withConfig({ mcp: { tools: { nightdog_git: "no", nope: false } } }).root)).toEqual({ tools: {} });
   });
 
   it("keeps quick switches and leaves a broken config.json alone", async () => {
-    const root = mkdtempSync(join(tmpdir(), "nightdog-profile-"));
+    const root = mkdtempSync(join(tmpdir(), "nightdog-tools-"));
     await Promise.all(["nightdog_git", "nightdog_list_issues"].map((t) => updateMcpConfig(root, (c) => setTool(c, t, false))));
-    expect((await readMcpConfig(root)).overrides.build).toEqual({ nightdog_git: false, nightdog_list_issues: false });
+    expect(await readMcpConfig(root)).toEqual({ tools: { nightdog_git: false, nightdog_list_issues: false } });
 
     writeFileSync(join(root, ".nightdog", "config.json"), '{ "other": 1, }');
-    expect(await readMcpConfig(root)).toEqual({ profile: "build", overrides: {} }); // reading: defaults
+    expect(await readMcpConfig(root)).toEqual({ tools: {} }); // reading: defaults
     await expect(updateMcpConfig(root, (c) => c)).rejects.toThrow("cannot be read");
     expect(readFileSync(join(root, ".nightdog", "config.json"), "utf8")).toBe('{ "other": 1, }');
     await expect(startMcpServer(join(root, "${workspaceFolder}"))).rejects.toThrow("folder not found");
@@ -105,11 +115,4 @@ it("reads Claude Code's login from auth status", () => {
   expect(parseAuthStatus('{"loggedIn": false, "authMethod": "none"}')).toBe(false);
   expect(parseAuthStatus('{"loggedIn": true}')).toBe(true);
   expect(parseAuthStatus("Not logged in")).toBeUndefined(); // an older Claude Code without JSON: unknown, no button
-});
-
-it("writes the default profile only into a project without one", async () => {
-  const root = mkdtempSync(join(tmpdir(), "nightdog-default-profile-"));
-  await setDefaultProfile(root, "ship");
-  await setDefaultProfile(root, "design");
-  expect((await readMcpConfig(root)).profile).toBe("ship");
 });

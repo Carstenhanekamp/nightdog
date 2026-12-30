@@ -32,7 +32,7 @@ The suggested DMARC record starts with `p=none`, so reports come in and no mail 
 
 ## MCP
 
-`nightdog_check_domains({ fresh? })`: one line per domain, then the records to add. On in the Build and Ship profiles.
+`nightdog_check_domains({ fresh? })`: one line per domain, then the records to add.
 
 ## Not yet
 

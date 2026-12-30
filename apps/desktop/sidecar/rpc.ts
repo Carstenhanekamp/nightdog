@@ -10,7 +10,7 @@ import { aiUsed, isFindStale, readBing, readFindability, readFindabilityReports,
 import { connectVisitors, disconnectVisitors, readVisitorDetails, readVisitors, readVisitorsSite } from "@nightdog/mcp";
 import { addRecipe, installRecipe, readPackages, retryExec } from "@nightdog/mcp";
 import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@nightdog/mcp";
-import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, syncAgents, updateMcpConfig } from "@nightdog/mcp";
+import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDomain, setTool, syncAgents, updateMcpConfig } from "@nightdog/mcp";
 import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@nightdog/protocol";
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
@@ -763,20 +763,16 @@ const methods: Record<string, Handler> = {
   "mcp.get": async () => (root ? readMcpOverview(root) : null),
   "mcp.tools": async () => (root ? readMcpTools(root) : null),
   "mcp.claude": async () => (root ? claudeState(root) : null), // Overzicht's chip, cached a minute
-  // { profile } switches the profile; { tool, on } sets one tool in the current profile.
+  // { tool, on } switches one tool.
   "mcp.set": async (params) => {
     if (!root) throw new Error("No project open");
-    if (params?.profile !== undefined && !PROFILES.includes(params.profile)) throw new Error(`Unknown profile: ${params.profile}`);
-    const config = await updateMcpConfig(root, (c) => (params?.profile !== undefined ? { ...c, profile: params.profile } : setTool(c, String(params?.tool ?? ""), params?.on === true)));
+    const config = await updateMcpConfig(root, (c) => setTool(c, String(params?.tool ?? ""), params?.on === true));
     return mcpTools(config); // quick: the clients are not asked again
   },
   "mcp.connect": async (params) => {
     if (!root) throw new Error("No project open");
     if (!["claude", "codex", "cursor"].includes(params?.client)) throw new Error(`Unknown client: ${params?.client}`);
     const dir = root;
-    // The app's default profile (plan 0035) is written on this click, only into a project without a profile; opening a project writes nothing.
-    if (PROFILES.includes(params?.profile) && params.profile !== "build")
-      await setDefaultProfile(dir, params.profile);
     await connectClient(params.client, dir);
     return readMcpOverview(root);
   },

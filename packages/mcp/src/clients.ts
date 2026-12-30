@@ -10,7 +10,7 @@ import { isSea } from "node:sea";
 import { promisify } from "node:util";
 import { readHosts, targetLabel } from "./hosting.ts";
 import { readCalls } from "./index.ts";
-import { ADVISED_MAX, isActive, readMcpConfig, TOOLS, type McpConfig } from "./tools.ts";
+import { isActive, readMcpConfig, TOOLS, type McpConfig } from "./tools.ts";
 
 // How a client starts `nightdog mcp`: the app's own binary (on Linux the AppImage, not its temporary mount),
 // or node with this script while developing.
@@ -86,8 +86,7 @@ export async function loginClaude(root: string): Promise<void> {
 const clientOf = (name: string): McpClientId | undefined => (["claude", "codex", "cursor"] as const).find((id) => name.toLowerCase().includes(id));
 
 // The tools part of the overview, quick to answer after a switch.
-export const mcpTools = (config: McpConfig): Pick<McpOverview, "profile" | "tools"> => ({
-  profile: config.profile,
+export const mcpTools = (config: McpConfig): Pick<McpOverview, "tools"> => ({
   tools: TOOLS.map((t) => ({ name: t.name, module: t.module, answer: t.answer, active: isActive(config, t) })),
 });
 
@@ -101,8 +100,8 @@ export function claudeState(root: string, now = Date.now()): Promise<McpClient["
   return state;
 }
 
-// Overzicht's MCP card: the profile and tools without asking the clients' CLIs, which takes seconds.
-export const readMcpTools = async (root: string): Promise<Pick<McpOverview, "profile" | "tools" | "advisedMax">> => ({ ...mcpTools(await readMcpConfig(root)), advisedMax: ADVISED_MAX });
+// Overzicht's MCP card: the tools without asking the clients' CLIs, which takes seconds.
+export const readMcpTools = async (root: string): Promise<Pick<McpOverview, "tools">> => mcpTools(await readMcpConfig(root));
 
 export async function readMcpOverview(root: string): Promise<McpOverview> {
   const [config, calls] = await Promise.all([readMcpConfig(root), readCalls()]);
@@ -121,7 +120,6 @@ export async function readMcpOverview(root: string): Promise<McpOverview> {
   const [command, ...args] = nightdogCommand();
   return {
     ...mcpTools(config),
-    advisedMax: ADVISED_MAX,
     clients: ids.map((id, i) => ({ id, name: NAMES[id], state: states[i], lastCall: last.get(id), ...(id === "claude" && signedIn !== undefined ? { signedIn } : {}) })),
     services: serviceStates(github, hosts),
     config: JSON.stringify({ mcpServers: { nightdog: { command, args: [...args, "mcp", root] } } }, null, 2),

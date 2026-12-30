@@ -295,7 +295,7 @@ export function formatIssues(all: Issue[], severity?: Issue["severity"], ignored
   return [head, ...(unchecked ? [unchecked] : []), ...(lines.length ? lines : [ignored ? "Nothing ignored." : unchecked ? "No open issues in what was checked." : "No open issues."])].join("\n");
 }
 
-// The panel in the chat (plan 0077), only for a client that can show it: another one keeps the tools of its profile and nothing more.
+// The panel in the chat (plan 0077), only for a client that can show it: another one keeps the tools that are on and nothing more.
 const PANEL = `ui://nightdog/issues-${PAGE_ID}.html`;
 function registerPanel(server: McpServer, cwd: string, readGit: (path: string) => Promise<GitOverview | undefined>, active?: Set<string>): void {
   if (active && !active.has("nightdog_list_issues")) return;
@@ -361,11 +361,11 @@ function registerPanel(server: McpServer, cwd: string, readGit: (path: string) =
 }
 
 // cwd: the folder a relative or missing path is read from (the user's project, not this repo).
-// readGit: replaced in tests, where the fixture sits inside this repo. active: the tools of the profile; all when left out.
+// readGit: replaced in tests, where the fixture sits inside this repo. active: the tools that are on; all when left out.
 // instructions: the project's always-loaded memory, sent to every client when it connects. version: of the app.
 export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), readGit = readGitOverview, active?: Set<string>, instructions?: string, version = "0.0.0"): McpServer {
   const server = new McpServer({ name: "nightdog", version }, { instructions });
-  // Only the tools of the active profile are registered, and every call is noted for the MCP screen.
+  // Only the tools that are on are registered, and every call is noted for the MCP screen.
   const register = ((name: string, config: unknown, handler: (...args: unknown[]) => unknown) => {
     if (active && !active.has(name)) return;
     return (server.registerTool as Function).call(server, name, config, (...args: unknown[]) => {
@@ -1030,4 +1030,4 @@ export { readLive, readPlaces } from "./places.ts";
 export { projectChecks } from "./projectChecks.ts";
 export { readDocsReport, readDocumentation } from "./docs.ts";
 export { syncPulls } from "./mergedTasks.ts";
-export { readMcpConfig, setDefaultProfile, setTool, updateMcpConfig, writeMcpConfig, PROFILES } from "./tools.ts";
+export { readMcpConfig, setTool, updateMcpConfig } from "./tools.ts";
