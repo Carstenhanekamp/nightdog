@@ -1013,7 +1013,7 @@ function recordCall(client: string, tool: string) {
   writing = writing.then(async () => writeJson(callsFile(), { ...(await readCalls()), [client]: { tool, at: Date.now() } })).catch(() => {});
 }
 
-export { claudeState, connectClient, isMcpClient, loginClaude, mcpTools, readMcpOverview, readMcpTools } from "./clients.ts";
+export { claudeState, connectClient, isMcpClient, loginClaude, mcpTools, readMcpOverview, readMcpTools, readServices } from "./clients.ts";
 export { AUDITS, formatSecurity, leaksOutdated, onScan, placeOf, readSecurity, reportFindings, scanAgain, scanLeaks, scanOne, scanSecurity, SEVERITIES, sourceName } from "./security.ts";
 export { liveSites, readLiveState, runLiveCheck, writeProof } from "./liveCheck.ts";
 export { formatDataModel, readDataModel } from "./datamodel.ts";

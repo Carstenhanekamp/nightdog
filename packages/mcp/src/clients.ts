@@ -178,23 +178,28 @@ export const readMcpTools = async (root: string): Promise<Pick<McpOverview, "too
 export async function readMcpOverview(root: string): Promise<McpOverview> {
   const [config, calls] = await Promise.all([readMcpConfig(root), readCalls()]);
   const { last, others } = callsByClient(calls);
-  const [states, github, signedIn, hosts] = await Promise.all([
+  const [states, signedIn] = await Promise.all([
     Promise.all(IDS.map((id) => stateOf(id, root))),
-    ghRun(["auth", "status"], root).then(() => "ok" as const, (e) => (e instanceof GhMissing ? ("missing" as const) : ("login" as const))),
     claudeSignedIn(root),
-    readHosts(root).catch((e: Error) => e),
   ]);
   return {
     ...mcpTools(config),
     clients: IDS.map((id, i) => ({ id, name: NAMES[id], state: states[i], lastCall: last.get(id), ...(id === "claude" && signedIn !== undefined ? { signedIn } : {}) })),
     others,
-    services: serviceStates(github, hosts),
     setups: mcpSetups(nightdogCommand(), root, serverName()),
   };
 }
 
 // Diensten (plan 0046): GitHub by its CLI; then each host an environment of the project uses (Hosting, by config or
 // files). Nightdog keeps no host token (decision 0070): deploys come through GitHub Deployments.
+export async function readServices(root: string): Promise<McpService[]> {
+  const [github, hosts] = await Promise.all([
+    ghRun(["auth", "status"], root).then(() => "ok" as const, (e) => (e instanceof GhMissing ? ("missing" as const) : ("login" as const))),
+    readHosts(root).catch((e: Error) => e),
+  ]);
+  return serviceStates(github, hosts);
+}
+
 export function serviceStates(github: "ok" | "missing" | "login", hosts: EnvironmentConfig[] | Error): McpService[] {
   const gh: McpService = github === "ok" ? { id: "github", name: "GitHub", state: "ok" } : { id: "github", name: "GitHub", state: "error", reason: github === "missing" ? "gh not found" : "not signed in to gh" };
   if (hosts instanceof Error) return [gh, { id: "none", name: "Hosting", state: "error", reason: ".nightdog/config.json cannot be read" }];

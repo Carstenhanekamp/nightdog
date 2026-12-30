@@ -517,7 +517,8 @@ export interface McpSetup {
   pinned?: boolean; // holds the folder of the open project, so it serves this project only
 }
 
-// Diensten on the MCP screen (plan 0046): GitHub through gh, the hosts the project's environments use.
+// Services on the MCP screen (plan 0046), what the MCP tools reach beyond the project's files: GitHub through gh, the hosts the
+// project's environments use. Read apart from the overview: gh asks GitHub, which can take many seconds.
 export interface McpService {
   id: "github" | HostTarget | "none"; // none: no host in use, or the config cannot be read
   name: string;
@@ -529,7 +530,6 @@ export interface McpOverview {
   tools: McpTool[];
   clients: McpClient[];
   others: { name: string; lastCall: number }[]; // tools without a row of their own that called Nightdog this month
-  services: McpService[]; // what the MCP tools reach beyond the project's files
   setups: McpSetup[]; // for "Another AI tool"
 }
 

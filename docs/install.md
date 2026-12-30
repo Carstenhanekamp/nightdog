@@ -92,10 +92,12 @@ Your projects are ordinary folders and stay where they are, with their `.nightdo
 1. In your project, remove the connection from your AI tool: `claude mcp remove nightdog` or `codex mcp remove nightdog`. For another tool, take `nightdog` out of its file: `~/.cursor/mcp.json` for Cursor, `~/.config/opencode/opencode.jsonc` for opencode, `~/.agents/mcp.json` for Freebuff.
 2. Delete your keys in *Settings › Connections*.
 3. Mac: drag Nightdog from Applications to the Trash. Windows: *Settings › Apps*. Linux: delete the AppImage.
-4. What is left are the cache and the tools Nightdog installed:
+4. Delete what is left. A folder that is not there was never made.
 
-| | Cache | Tools |
-|---|---|---|
-| Mac | `~/Library/Caches/nightdog` | `~/Library/Application Support/nightdog` |
-| Windows | `%LOCALAPPDATA%\nightdog` | the same folder |
-| Linux | `~/.cache/nightdog` | `~/.local/share/nightdog` |
+| | Cache | Tools Nightdog installed | The app's own settings |
+|---|---|---|---|
+| Mac | `~/Library/Caches/nightdog` | `~/Library/Application Support/nightdog` | `dev.nightdog.desktop` in `~/Library/WebKit` and `~/Library/Caches`, `dev.nightdog.desktop.plist` in `~/Library/Preferences` |
+| Windows | `%LOCALAPPDATA%\nightdog\cache` | `%LOCALAPPDATA%\nightdog\tools` | `dev.nightdog.desktop` in `%LOCALAPPDATA%` and `%APPDATA%`; *Delete the application data* in the uninstaller does this |
+| Linux | `~/.cache/nightdog` | `~/.local/share/nightdog` | `dev.nightdog.desktop` in `~/.local/share` and `~/.cache` |
+
+Signed in to GitHub through Nightdog? That sign-in belongs to `gh`, GitHub's own tool, and stays. `gh auth logout` ends it; do that before you delete the tools, because `gh` can be in that folder.

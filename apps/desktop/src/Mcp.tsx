@@ -1,4 +1,4 @@
-import type { McpClient, McpClientId, McpOverview, McpSetup, Project } from "@nightdog/protocol";
+import type { McpClient, McpClientId, McpOverview, McpService, McpSetup, Project } from "@nightdog/protocol";
 import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, Switch, TopBar } from "@nightdog/ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { ago } from "./Git.tsx";
@@ -35,6 +35,8 @@ export function useMcp() {
 // MCP board (Koppelingen): which tools an AI tool gets in this project, and which AI tools are connected.
 export function McpPage({ project, onNavigate }: { project: Project; onNavigate: (page: string) => void }) {
   const { load, setLoad, fetch, busy, failed, act } = useMcp();
+  const [services, setServices] = useState<McpService[] | { error: string }>();
+  useEffect(() => void call<McpService[] | null>("mcp.services").then((s) => s && setServices(s), (e) => setServices({ error: (e as Error).message })), []);
 
   const mcp = load.state === "ready" ? load.mcp : undefined;
   const active = mcp?.tools.filter((t) => t.active).length ?? 0;
@@ -97,7 +99,13 @@ export function McpPage({ project, onNavigate }: { project: Project; onNavigate:
           <aside className="flex max-w-[340px] min-w-0 flex-[1_1_280px] flex-col gap-3">
             <section className={`${card} p-4`}>
               <h2 className="m-0 mb-2 text-(length:--text-ui) font-semibold">Services</h2>
-              {mcp.services.map((s) => (
+              {!services && <PanelSkeleton rows={2} />}
+              {services && "error" in services && (
+                <div role="alert" className="text-error-fg">
+                  {services.error}
+                </div>
+              )}
+              {Array.isArray(services) && services.map((s) => (
                 <div key={s.id} className="flex min-h-(--size-button) items-center justify-between gap-2 py-1">
                   <span>{s.name}</span>
                   {s.state === "ok" ? (

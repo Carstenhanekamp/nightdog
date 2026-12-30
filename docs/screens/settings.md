@@ -8,7 +8,7 @@ Opened with the gear on the account card at the bottom of the sidebar, or with â
 - **Connections** holds your own API keys for the services Nightdog can use. Nightdog has no keys of its own and runs no service in between: requests go from your computer straight to the service, on your own account. *Monthly limit* is the most AI test requests per calendar month on this computer (200 by default), with how many are used.
 - **Notifications** chooses what the computer tells you about; see [Notifications](#notifications) below.
 - **Keyboard shortcuts** lists the shortcuts below.
-- **About** shows the app version and new ones (see [Updates](#updates) below), the licence (AGPL-3.0), the source code on GitHub and *Open an issue*, which opens a new issue there in your browser.
+- **About** shows the app version and new ones (see [Updates](#updates) below), the licence (AGPL-3.0), *Open licenses* with the licence texts of the software inside Nightdog, the source code on GitHub and *Open an issue*, which opens a new issue there in your browser.
 
 General, Appearance and AI tools are stored per computer in the app's own storage (`nightdog.settings`), not in a project. Not here yet: Account and Server and team (not in this repository), open at login (no autostart yet), Language (English only), Density, and a maximum number of MCP tools (the server only advises one). On macOS Nightdog keeps running when you close the window, with an item in the menu bar: see [Overview](overview.md#menu-bar-macos).
 

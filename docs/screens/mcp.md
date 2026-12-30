@@ -8,7 +8,7 @@ Which `nightdog_` tools an AI tool gets in this project, and which AI tools are 
 - **Another AI tool**, the last row: *Set up* gives the lines for Zed, VS Code, Claude Desktop, opencode, Freebuff or any other tool, each in the shape of that tool, and says where to put them. See [Another AI tool](#another-ai-tool).
 - A tool without a row of its own gets one when it calls Nightdog, with its last call. After a month without a call the row goes away.
 - **Tools**: every tool with its screen and the size of its answer. A switch per tool turns it on or off for this project.
-- **Services**: what the MCP tools reach beyond the project's files.
+- **Services**: what the MCP tools reach beyond the project's files. It loads by itself: `gh` asks GitHub, which can take a while, and the rest of the page does not wait for it.
   - GitHub, through the `gh` CLI: *Connected*, or *Error* when `gh` is not installed or not signed in.
   - Then each host an environment of the project uses, as on Hosting: *In use*. The environments come from `.nightdog/config.json`; `vercel.json`, `.vercel/project.json` or `amplify.yml` only count when no production environment is configured. A homeserver without an address is *Error*, since Nightdog checks it through that address; *Fix* opens Hosting. With no host, one row *No host* with *Connect*, which opens Hosting, where *New target* adds one.
   - Nightdog keeps no host token, so there is nothing to disconnect here; *Delete* on Hosting removes an environment (decision 0070).

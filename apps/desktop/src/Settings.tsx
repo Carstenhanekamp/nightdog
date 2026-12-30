@@ -3,7 +3,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { openUrl } from "./editor.ts";
+import { openLicenses, openUrl } from "./editor.ts";
 import { KEY_SERVICES, readKey, type KeyId, type KeyService } from "./keys.ts";
 import { NotificationSettings } from "./NotificationSettings.tsx";
 import { applyAppearance, isAiLimit, loadSettings, MAX_AI_LIMIT, resolveMotion, saveSettings, type AppSettings, type Theme } from "./appSettings.ts";
@@ -369,6 +369,9 @@ function About(props: SectionProps) {
       <Updates {...props} />
       <Row label="License">
         <span className="text-fg-2">AGPL-3.0</span>
+      </Row>
+      <Row label="Software in Nightdog">
+        <Button onPress={() => void openLicenses().catch((e) => setProblem(message(e)))}>Open licenses</Button>
       </Row>
       <Row label="Source code">
         <Button variant="ghost" onPress={() => open(REPO)}>
