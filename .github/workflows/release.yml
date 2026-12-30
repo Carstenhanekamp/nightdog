@@ -98,6 +98,21 @@ jobs:
         run: |
           version="$(node -p "require('./apps/desktop/package.json').version")"
           COPYFILE_DISABLE=1 tar -czf "$target/bundle/dmg/Nightdog_${version}_aarch64.app.tar.gz" -C "$target/bundle/macos" Nightdog.app
+      - name: Install it with the script (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          script="$RUNNER_TEMP/install.sh"
+          app=/Applications/Nightdog.app/Contents/MacOS/nightdog
+          node apps/desktop/scripts/install-script.mjs "$target"/bundle/dmg/*.app.tar.gz "file://$PWD/$target/bundle/dmg" > "$script"
+          sh < "$script"
+          sleep 5
+          pgrep -f "^$app-desktop" # it opened
+          if xattr -r /Applications/Nightdog.app | grep com.apple.quarantine; then exit 1; fi
+          if sh < "$script"; then echo "It replaced an open Nightdog"; exit 1; fi
+          pkill -f "^$app-desktop"
+          while pgrep -f "^$app-desktop"; do sleep 1; done
+          sh < "$script" # over the version that is there
+          node apps/desktop/scripts/check-app.mjs "$app"
       - name: Check the finished app (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -156,9 +171,10 @@ jobs:
         run: for f in files/*.app.tar.gz files/*-setup.exe files/*.AppImage; do pnpm tauri signer sign "$PWD/$f"; done
       - run: node apps/desktop/scripts/update-feed.mjs files "$GITHUB_REPOSITORY"
       - run: rm files/*.sig # they are in latest.json
+      - run: node apps/desktop/scripts/install-script.mjs files/*.app.tar.gz "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" > files/install.sh
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "Nightdog ${GITHUB_REF_NAME#v} (pre-alpha)" --generate-notes \
-            --notes "Mac with Apple Silicon: \`.dmg\`. Windows: \`-setup.exe\`. Linux: \`.AppImage\`. Your computer warns at the first start: [what to click](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md)."
+            --notes "Mac with Apple Silicon: \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh\` in a terminal, or the \`.dmg\`. Windows: \`-setup.exe\`. Linux: \`.AppImage\`. With a downloaded file your computer warns at the first start: [what to click](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md)."
