@@ -1,6 +1,6 @@
 # Installing Nightdog
 
-You download one file from [Releases](https://github.com/Carstenhanekamp/nightdog/releases). Nightdog is pre-alpha and not registered with Apple or Microsoft yet, so your computer warns you the first time: [why](#why-your-computer-warns-you). Download it only from that page.
+On a Mac you install Nightdog with [one line in the terminal](#mac). Or you download one file from [Releases](https://github.com/Carstenhanekamp/nightdog/releases), and only from that page. Nightdog is pre-alpha and not registered with Apple or Microsoft yet, so with a downloaded file your computer warns you the first time: [why](#why-your-computer-warns-you).
 
 | Your computer | File |
 |---|---|
@@ -12,15 +12,30 @@ There is no version for a Mac with an Intel processor; build it from source ther
 
 ## Mac
 
+Open Terminal and paste this line (from version 0.1.1):
+
+```sh
+curl -fsSL https://github.com/Carstenhanekamp/nightdog/releases/latest/download/install.sh | sh
+```
+
+It downloads Nightdog, puts it in Applications and opens it, without a warning. The same line installs the newest version over an older one; your settings, projects and keys stay. Nightdog must be closed.
+
+macOS does not check an app that you install this way. [Read the script](../apps/desktop/scripts/install.sh) first if you like: it asks for no password and changes nothing else.
+
+### With the .dmg
+
 1. Open the `.dmg` and drag Nightdog to **Applications**. Leaving it in Downloads does not work: your AI tools could not start it later.
 
    <img src="install/mac-drag.svg" width="480" alt="A window with Nightdog on the left, the Applications folder on the right, and an arrow from one to the other">
 2. Open Nightdog. macOS says it cannot check the app. Close that message with **Done**, not *Move to Trash*.
 
    <img src="install/mac-blocked.svg" width="480" alt="The message that Nightdog was not opened, with Done marked">
-3. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Nightdog. Confirm with your password.
+3. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Nightdog.
 
    <img src="install/mac-open-anyway.svg" width="480" alt="System Settings at Privacy and Security, with Open Anyway marked">
+4. macOS asks once more. Click **Open Anyway** again, the button in the middle, and confirm with your password.
+
+   <img src="install/mac-open-confirm.svg" width="480" alt="The question Open Nightdog, with Open Anyway marked between Move to Trash and Done">
 
 You do this once. Apple explains it on [its own page](https://support.apple.com/en-us/102445).
 
@@ -46,7 +61,7 @@ If nothing happens, your system may miss FUSE: install the package `fuse3`.
 
 The warning means that your computer **could not check** Nightdog. It does not mean that something bad was found, and it is not proof that the app is safe either.
 
-- **Mac.** Apple wants every app from outside the App Store to come from a registered developer, and to be sent to Apple first for a scan for known malware. That registration costs 99 dollars a year. Nightdog is a free pre-alpha and does not have it yet, so macOS says that it cannot check the app. [Apple's explanation](https://support.apple.com/en-us/102445).
+- **Mac.** Apple wants every app from outside the App Store to come from a registered developer, and to be sent to Apple first for a scan for known malware. That registration costs 99 dollars a year. Nightdog is a free pre-alpha and does not have it yet, so macOS says that it cannot check the app. It looks at what a browser downloaded; a file from the terminal line does not get that check. [Apple's explanation](https://support.apple.com/en-us/102445).
 - **Windows.** SmartScreen looks at who signed a file and how many people downloaded it before without trouble. Nightdog is not signed yet, so every new version starts as unknown. A certificate would show who made it, but new files can still give the warning for a while. [Microsoft's explanation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
 - **Linux** has no such check. You only allow the file to run.
 
@@ -66,7 +81,7 @@ A new version gives the gear in the sidebar a dot. Go to *Settings › About* an
 
 Start a new session in your AI tool afterwards, so it uses the new version. On Windows an open session loses Nightdog's tools during the update.
 
-If updating does not work, download the new version and install it over the old one. On Windows, *Install over the version you have* is already chosen.
+If updating does not work, run the terminal line again (Mac), or download the new version and install it over the old one. On Windows, *Install over the version you have* is already chosen.
 
 macOS may ask for your password again after an update, because Nightdog keeps your keys in the keychain.
 
