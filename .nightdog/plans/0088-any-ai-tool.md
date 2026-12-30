@@ -63,7 +63,7 @@ From the public source (`CodebuffAI/freebuff`, 557551e). The desktop app itself 
 - **An entry holds only `command`, `args`, `env` and `type`.** One other key, such as `cwd`, makes Freebuff skip the whole file, with the user's other servers.
 - **The file in the home folder wins** from the one in a project, and needs no question about trust. So one entry there is enough, and nothing goes in the project.
 - **It calls itself `codebuff`**, its old name, at least in the CLI. The card must know that name.
-- **Installed?** The `freebuff` command is on the PATH, or the folder `~/.freebuff` is there. `~/.agents` alone says nothing: other tools use it too.
+- **Installed?** The `freebuff` command is on the PATH, or the desktop app left the folder `~/.freebuff` (known from guides by others, to be checked). `~/.agents` alone says nothing: other tools use it too.
 - **Importing from Cursor** in Freebuff would take over our `${workspaceFolder}`, which only Cursor fills in. Then `nightdog mcp` stops with *folder not found*. So *Connect* is the way, not the import.
 
 ### The desktop app does not say which project is open
@@ -71,7 +71,7 @@ From the public source (`CodebuffAI/freebuff`, 557551e). The desktop app itself 
 The CLI starts the server in the project. Desktop has one server for all projects, and a guide by others says it starts in the home folder. Tried that way, two things happen:
 
 1. A tool called without `path` **reads the whole home folder** as if it is a project. That is wrong, slow and none of Nightdog's business.
-2. With the full path of the project in `path`, every tool tried gives the right answer.
+2. With the full path of the project in `path`, `nightdog_project_info` gives the right answer. The other project tools take the same `path`; that is checked while building.
 
 So the server gets a rule: started in the home folder or the root of a disk, it reads nothing without `path`. The tool then answers *Which project? Give path, the full path of the project folder*, and the server's instructions say so at the start. This helps every tool that starts servers outside the project, Claude Desktop too. The profile is then the default, *Build*, and the slash commands ask for the project the same way.
 
