@@ -476,7 +476,6 @@ export interface ClaudeTask {
   updated: number; // ms
 }
 
-export type McpProfile = "design" | "build" | "ship";
 export type McpClientId = "claude" | "codex" | "cursor";
 
 export interface McpClient {
@@ -503,9 +502,7 @@ export interface McpService {
 }
 
 export interface McpOverview {
-  profile: McpProfile;
   tools: McpTool[];
-  advisedMax: number;
   clients: McpClient[];
   services: McpService[]; // what the MCP tools reach beyond the project's files
   config: string; // the launch config as JSON, for "Kopieer MCP-config"

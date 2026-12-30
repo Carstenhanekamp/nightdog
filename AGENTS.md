@@ -39,7 +39,7 @@ packages/core       data model: project, site, environment, issue
 packages/index      project index (ts-morph, Next.js, Payload)
 packages/checks     SEO, GEO and technical rules, scores
 packages/adapters   github, vercel, coolify, gsc, bing, pagespeed, payload, rybbit, rdap
-packages/mcp        MCP server, tool registry and profiles
+packages/mcp        MCP server and tool registry
 packages/protocol   API schemas and types (MIT)
 packages/ui         design tokens and components from the canvas
 recipes/            recipes for the quick installer
@@ -73,10 +73,10 @@ The project document still says `rigora`, `appmanager`, `appmgr` and `.appmanage
 
 ## 7. MCP server rules
 
-- Start with 10 to 15 broad tools, not one tool per button.
+- Broad tools, not one tool per button. A new tool needs a reason why an existing one cannot answer it.
 - Unique names with the `nightdog_` prefix.
 - Short answers: a summary of a few lines first; details via pagination or a file.
-- Knowledge goes in skills, not in tools. Tool profiles per workflow phase.
+- Knowledge goes in skills, not in tools. One list of tools with a switch each, no profiles (decision 0133).
 - Only stdio or localhost, with a token per client.
 
 ## 8. Design rules (UI)

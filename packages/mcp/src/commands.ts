@@ -95,7 +95,7 @@ export function registerCommands(server: McpServer, cwd: string, active?: Set<st
     server.registerPrompt(c.name, { title: c.title, description: c.description }, async () => {
       const off = c.tools.filter((t) => !on(t));
       const text = off.length
-        ? `This command needs ${off.join(" and ")}, which ${off.length > 1 ? "are" : "is"} off in this project's profile. Do nothing else: tell me to turn ${off.length > 1 ? "them" : "it"} on in Nightdog under MCP and AI tools, and to start a new session after that.`
+        ? `This command needs ${off.join(" and ")}, which ${off.length > 1 ? "are" : "is"} off in this project. Do nothing else: tell me to turn ${off.length > 1 ? "them" : "it"} on in Nightdog under MCP and AI tools, and to start a new session after that.`
         : [c.name === "workflow-setup" ? await setupText(cwd) : c.text, DATA, ...(c.code ? [on("nightdog_task") && on("nightdog_check") ? AGENT_WORKFLOW : NO_CHECK] : [])].join("\n\n");
       return { messages: [{ role: "user" as const, content: { type: "text" as const, text } }] };
     });

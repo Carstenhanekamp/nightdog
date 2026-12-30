@@ -8,7 +8,7 @@ The start screen of a project: the key numbers, what happened in Git, and what n
 - **Tasks**: the task your agent is working on, with its steps and progress, then the ones waiting and the ones that wait for you, each with its next step. A click opens the page of the task; *All* opens Issues.
 - **Needs attention**: the three most important open issues, in the order of Issues, with the screen each belongs to; a click opens that issue. Under them how many of the ten checks ran, so an empty list is not read as clean. A decision that still says `[TO FILL IN]` is an issue *Decision without a reason*; *Fill in* opens it in Memory, side by side.
 - **Environments**: production (the default branch) and staging when a `staging` branch exists, with their CI and the host from Hosting (Vercel, Homeserver, …).
-- **MCP tools**: how many tools are on, against the advised maximum of 15, and the profile. It reads the project's settings only; the AI tools themselves are on MCP and AI tools.
+- **MCP tools**: how many of the tools are on. It reads the project's settings only; the AI tools themselves are on MCP and AI tools.
 
 Without a project, this is where you open one.
 

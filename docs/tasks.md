@@ -64,7 +64,7 @@ A failed task leaves the list when all its issues went along in a pull request t
 
 ## For AI tools
 
-`nightdog_task` (in every profile):
+`nightdog_task`:
 
 - `open` with a short title, `issues` and `steps`: the agent opens a task of its own for what you asked (plan 0070). It runs at once and shows on Tasks; only real issue keys are kept, with the title and place of each issue, so the proof can still name one that is solved
 - without `task`: the open tasks, one line each, and which one is next
