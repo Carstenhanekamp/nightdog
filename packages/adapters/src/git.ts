@@ -1,7 +1,8 @@
 import type { GitBranch, GitCommit, GitFile, Who } from "@nightdog/protocol";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
@@ -216,11 +217,90 @@ export function cutDiff(raw: string, max = 1500): { text: string; cut: number } 
 export async function createBranch(root: string, name: string, from: string): Promise<void> {
   const valid = await ok(root, ["check-ref-format", "--branch", name]);
   if (!valid || valid !== name || from.startsWith("-")) throw new Error(`Not a valid branch name: ${name}`);
+  const loose = await looseCommits(root);
+  if (loose) throw new Error(loose);
   // from may be origin/main (Nieuwe feature): the new branch is local only, without an upstream.
-  await git(root, ["switch", "--no-track", "-c", name, from]).catch((error: Error & { stderr?: string }) => {
-    throw new Error(String(error.stderr || error.message).trim().split("\n")[0].replace(/^(fatal|error): /, ""));
-  });
+  await git(root, ["switch", "--no-overwrite-ignore", "--no-track", "-c", name, from], CHECKOUT).catch(refused);
 }
+
+// A checkout that is killed halfway leaves a half changed folder, so it gets far longer than a read.
+const CHECKOUT = 600_000;
+// Git names the files in the way on lines of their own that start with a tab, in every language.
+const refused = (e: Error & { stderr?: string }): never => {
+  const files = [...String(e.stderr ?? "").matchAll(/^\t(.+)$/gm)].map((m) => m[1]);
+  throw new Error(files.length ? `Files of your own are in the way: ${files.slice(0, 3).join(", ")}${files.length > 3 ? ` and ${files.length - 3} more` : ""}. Nothing changed. Commit or move them first.` : `Git refused: ${String(e.stderr || e.message).trim().split("\n")[0].replace(/^(fatal|error): /, "")}`);
+};
+
+// On no branch, with commits no branch has: Git leaves them behind with only a warning.
+async function looseCommits(root: string): Promise<string | undefined> {
+  if (await ok(root, ["branch", "--show-current"])) return undefined;
+  const n = Number(await ok(root, ["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes", "--tags"])) || 0;
+  return n ? `This folder has ${n} ${n === 1 ? "commit that is" : "commits that are"} on no branch. Keep ${n === 1 ? "it" : "them"} first, in a terminal: git switch -c my-work` : undefined;
+}
+
+const currentBranch = (root: string) => ok(root, ["branch", "--show-current"]); // "" on a single commit, undefined without Git
+// Where the folder is now, and whether an earlier commit is part of it: for scans that are compared with the one before.
+export const headOf = async (root: string) => ({ branch: await currentBranch(root), commit: await ok(root, ["rev-parse", "--verify", "--quiet", "HEAD"]) });
+export const hasCommit = (root: string, commit: string) => ok(root, ["merge-base", "--is-ancestor", commit, "HEAD"]).then((out) => out !== undefined);
+const LOCKFILES: Record<string, string> = { "package-lock.json": "npm", "pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "bun.lock": "bun", "bun.lockb": "bun" };
+
+// What a switch to `name` means for this folder (plan 0089). Changes nothing. `blocked`: why it cannot be done; `install`: the command
+// for a branch with another lockfile.
+export async function readSwitch(root: string, name: string): Promise<{ target: string; changed: string[]; install?: string; blocked?: string }> {
+  const has = (ref: string) => ok(root, ["show-ref", "--verify", "--quiet", ref]).then((out) => out !== undefined); // the exact name, so "main@{1}" is none
+  const target = (await has(`refs/heads/${name}`)) ? `refs/heads/${name}` : `refs/remotes/origin/${name}`;
+  if (!name || name.startsWith("-") || !(await has(target))) throw new Error(`There is no branch ${name}. Get the latest and try again.`);
+  const locks = Object.keys(LOCKFILES).flatMap((f) => [f, `:(top)${f}`]); // the project's own, or the one of the workspace around it
+  const [status, lock, blocked] = await Promise.all([
+    git(root, ["status", "--porcelain", "-z", "--no-renames"], 60_000),
+    ok(root, ["diff", "--name-only", "--no-renames", "--diff-filter=AM", "HEAD", target, "--", ...locks]),
+    whyNot(root, name, target),
+  ]);
+  return { target, changed: status.split("\0").filter(Boolean).map((l) => l.slice(3)), ...(lock ? { install: `${LOCKFILES[basename(lock.split("\n")[0])]} install` } : {}), ...(blocked ? { blocked } : {}) };
+}
+
+async function whyNot(root: string, name: string, target: string): Promise<string | undefined> {
+  if ((await currentBranch(root)) === name) return `Your folder is already on ${name}.`;
+  for (const f of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"]) {
+    const path = await ok(root, ["rev-parse", "--git-path", f]);
+    if (path && existsSync(resolve(root, path))) return "A merge or rebase is half done in this folder. Finish it first.";
+  }
+  const loose = await looseCommits(root);
+  if (loose) return loose;
+  // A folder that is gone ("prunable") does not count: switchBranch clears it first.
+  const other = ((await ok(root, ["worktree", "list", "--porcelain"])) ?? "").split("\n\n").find((w) => w.split("\n").includes(`branch refs/heads/${name}`) && !/^prunable/m.test(w));
+  if (other) return `This branch is already open in ${other.split("\n")[0].replace(/^worktree /, "")}. Git allows a branch in one folder at a time.`;
+  // Git removes the project's own folder when the other branch does not have it, while Nightdog has it open.
+  const folder = (await ok(root, ["rev-parse", "--show-prefix"]))?.replace(/\/$/, "");
+  const inTree = (ref: string) => ok(root, ["cat-file", "-e", `${ref}:${folder}`]).then((out) => out !== undefined);
+  if (folder && (await inTree("HEAD")) && !(await inTree(target))) return `This branch does not have the folder ${folder}.`;
+}
+
+// Switch branch (plan 0089, decision 0134): the user's own changes come along or Git refuses; nothing is thrown away or put aside.
+// `kept`: the switch worked, but the newest commits of GitHub could not be added, and why.
+export async function switchBranch(root: string, name: string): Promise<{ install?: string; kept?: string }> {
+  const before = await readSwitch(root, name); // also refuses a name that is no branch, before it reaches the fetch
+  if (before.blocked) throw new Error(before.blocked);
+  // Without a connection: what was fetched last.
+  await git(root, ["fetch", "origin", `refs/heads/${name}`]).catch(() => {});
+  const { target, install, blocked } = await readSwitch(root, name);
+  if (blocked) throw new Error(blocked);
+  const local = target.startsWith("refs/heads/");
+  await ok(root, ["worktree", "prune"]);
+  await git(root, ["switch", "--no-overwrite-ignore", ...(local ? [name] : ["-c", name, "--track", `origin/${name}`])], CHECKOUT).catch(refused);
+  const done = install ? { install } : {};
+  if (!local) return done;
+  const remote = `refs/remotes/origin/${name}`;
+  const [ahead = 0, behind = 0] = ((await ok(root, ["rev-list", "--left-right", "--count", `HEAD...${remote}`])) ?? "").split(/\s+/).map(Number);
+  if (!behind) return done;
+  const newer = `${behind} newer ${behind === 1 ? "commit" : "commits"} on GitHub ${behind === 1 ? "is" : "are"} not in your folder`;
+  if (ahead) return { ...done, kept: `${newer}: ${name} also has commits of its own here.` };
+  return forward(root, remote).then(() => done, (e: Error) => ({ ...done, kept: `${newer}. ${e.message.replace("Nothing changed. ", "")}` }));
+}
+
+// Only adds commits (decision 0100). --no-autostash: a setting of the user could put their changes away and bring them back with a
+// conflict. --no-overwrite-ignore: by default Git writes over an ignored file, such as .env.local, without a word.
+const forward = (root: string, remote: string) => git(root, ["merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", remote], CHECKOUT).catch(refused);
 
 // Alleen gewijzigd (Structuur): files changed on this branch since it left `base`, plus uncommitted and new files, relative to root.
 export async function changedFiles(root: string, base: string): Promise<string[]> {
@@ -259,11 +339,7 @@ export async function updateFolder(root: string, base: string, fetch = fetchRemo
   if (!behind) return 0;
   if (ahead) throw new Error(`Your folder has ${ahead} ${ahead === 1 ? "commit" : "commits"} of its own that ${ahead === 1 ? "is" : "are"} not on GitHub. Nothing changed. Put your own work in a pull request first.`);
   // The user's own changes are left to Git: it refuses when the update touches one of those files, and names it.
-  // --no-autostash: a setting of the user could put them away and bring them back with a conflict. --no-overwrite-ignore: by default Git writes over an ignored file, such as .env.local, without a word.
-  await git(root, ["merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", remote], 60_000).catch((e: Error & { stderr?: string }) => {
-    const files = [...String(e.stderr ?? "").matchAll(/^\t(.+)$/gm)].map((m) => m[1]);
-    throw new Error(files.length ? `Files of your own are in the way: ${files.slice(0, 3).join(", ")}. Nothing changed. Commit or move them first.` : `Git refused: ${String(e.stderr || e.message).trim().split("\n")[0]}`);
-  });
+  await forward(root, remote);
   return behind;
 }
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { cloneRepo } from "./clone.ts";
-import { cloneError, fetchedAt, fetchRemote, getLatest, readBranchDiff, readGit, repoName, repoUrl, updateFolder } from "./git.ts";
+import { cloneError, createBranch, fetchedAt, fetchRemote, getLatest, readBranchDiff, readGit, readSwitch, repoName, repoUrl, switchBranch, updateFolder } from "./git.ts";
 
 describe("repoUrl and repoName", () => {
   it("accepts https, ssh and scp-style URLs, and turns host/owner/repo into https", () => {
@@ -224,5 +224,115 @@ describe("readGit's default branch", () => {
     expect((await readGit(folder))?.defaultBranch).toBe("old");
     writeFileSync(join(folder, ".nightdog", "config.json"), '{"base":"gone"}');
     expect((await readGit(folder))?.defaultBranch).toBe("development");
+  });
+});
+
+describe("switchBranch (plan 0089)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-switch-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" }).toString().trim();
+  const put = (cwd: string, name: string, text: string) => writeFileSync(join(cwd, name), text);
+  const commit = (cwd: string, name: string, text = name) => (put(cwd, name, text), git(cwd, "add", "-f", "."), git(cwd, "commit", "-qm", name));
+  const read = (cwd: string, name: string) => readFileSync(join(cwd, name), "utf8");
+  // main; `feature` has another page.txt, a lockfile and its own .env.local; `noweb` has no folder web.
+  const start = (name: string) => {
+    const [work, mine] = [join(dir, name, "work"), join(dir, name, "mine")];
+    mkdirSync(join(work, "web"), { recursive: true });
+    git(work, "init", "-q", "-b", "main");
+    put(work, "other.txt", "1");
+    put(work, "web/page.txt", "1");
+    commit(work, ".gitignore", ".env.local\n");
+    git(work, "switch", "-qc", "feature");
+    put(work, "web/page.txt", "2");
+    put(work, "pnpm-lock.yaml", "lock");
+    commit(work, ".env.local", "SHARED");
+    git(work, "switch", "-q", "main");
+    git(work, "switch", "-qc", "noweb");
+    git(work, "rm", "-rq", "web");
+    git(work, "commit", "-qm", "noweb");
+    git(work, "switch", "-q", "main");
+    git(dir, "clone", "-q", work, mine);
+    return { work, mine, on: () => git(mine, "branch", "--show-current") };
+  };
+
+  it("gets a branch that is only on GitHub, with its newest commit, and takes changes along", async () => {
+    const { work, mine, on } = start("remote");
+    put(mine, "other.txt", "my own");
+    put(mine, "new file.txt", "new");
+    git(work, "switch", "-q", "feature");
+    commit(work, "later.txt"); // after the clone
+    expect(await readSwitch(mine, "feature")).toMatchObject({ changed: ["other.txt", "new file.txt"], install: "pnpm install" });
+    expect(await switchBranch(mine, "feature")).toEqual({ install: "pnpm install" });
+    expect([on(), read(mine, "other.txt"), read(mine, "new file.txt"), read(mine, "later.txt")]).toEqual(["feature", "my own", "new", "later.txt"]);
+    expect(git(mine, "rev-parse", "--abbrev-ref", "@{u}")).toBe("origin/feature");
+
+    // Back to a main that is behind GitHub: the new commits come in too.
+    git(work, "switch", "-q", "main");
+    commit(work, "main2.txt");
+    expect(await switchBranch(mine, "main")).toEqual({}); // no lockfile there
+    expect([on(), read(mine, "main2.txt"), read(mine, "other.txt")]).toEqual(["main", "main2.txt", "my own"]);
+    await expect(switchBranch(mine, "main")).rejects.toThrow("already on main");
+  });
+
+  it("changes nothing when a changed, new or ignored file is in the way, also for New branch", async () => {
+    const { mine, on } = start("way");
+    for (const [file, text] of [["web/page.txt", "mine"], ["pnpm-lock.yaml", "mine"], [".env.local", "MY KEYS"]]) {
+      put(mine, file, text);
+      await expect(switchBranch(mine, "feature")).rejects.toThrow(`in the way: ${file}. Nothing changed`);
+      await expect(createBranch(mine, "fresh", "origin/feature")).rejects.toThrow(`in the way: ${file}. Nothing changed`);
+      expect([on(), read(mine, file), git(mine, "branch", "--format=%(refname:short)")]).toEqual(["main", text, "main"]);
+      git(mine, "clean", "-fdxq");
+      git(mine, "checkout", "-q", "--", ".");
+    }
+  });
+
+  it("switches but keeps the older commits when the newer ones cannot be added", async () => {
+    const { work, mine, on } = start("kept");
+    git(mine, "switch", "-qc", "side");
+    commit(work, "own.txt");
+    put(mine, "own.txt", "mine");
+    expect((await switchBranch(mine, "main")).kept).toMatch(/^1 newer commit on GitHub is not in your folder\. Files of your own are in the way: own\.txt\. Commit or move them first\.$/);
+    expect([on(), read(mine, "own.txt")]).toEqual(["main", "mine"]);
+    rmSync(join(mine, "own.txt"));
+    commit(mine, "local.txt");
+    git(mine, "switch", "-q", "side");
+    expect((await switchBranch(mine, "main")).kept).toMatch(/main also has commits of its own here/);
+  });
+
+  it("says why a switch cannot be done", async () => {
+    const { mine, on } = start("why");
+    const blocked = async (name: string, why: string | RegExp, root = mine) => {
+      const before = [on(), git(mine, "rev-parse", "HEAD")];
+      expect((await readSwitch(root, name)).blocked).toMatch(why);
+      await expect(switchBranch(root, name)).rejects.toThrow(why);
+      expect([on(), git(mine, "rev-parse", "HEAD")]).toEqual(before);
+    };
+    for (const name of ["", "-f", "gone", "main@{0}", "main~0"]) await expect(switchBranch(mine, name)).rejects.toThrow("There is no branch");
+    await blocked("noweb", "does not have the folder web", join(mine, "web"));
+
+    git(mine, "worktree", "add", "-q", "../other", "feature");
+    await blocked("feature", /already open in .*other/);
+    rmSync(join(mine, "..", "other"), { recursive: true }); // removed by hand: Git still counts it
+    await switchBranch(mine, "feature");
+    await switchBranch(mine, "main");
+
+    git(mine, "switch", "-q", "--detach");
+    commit(mine, "loose.txt");
+    await blocked("main", "1 commit that is on no branch");
+    await expect(createBranch(mine, "fresh", "main")).rejects.toThrow("1 commit that is on no branch");
+    git(mine, "switch", "-qc", "my-work");
+
+    commit(mine, "web/page.txt", "3");
+    expect(() => git(mine, "merge", "feature")).toThrow();
+    await blocked("main", "half done");
+  });
+
+  it("works without a connection and without GitHub", async () => {
+    const { work, mine, on } = start("offline");
+    rmSync(work, { recursive: true });
+    await switchBranch(mine, "feature");
+    git(mine, "remote", "remove", "origin");
+    await switchBranch(mine, "main");
+    expect(on()).toBe("main");
   });
 });

@@ -2,6 +2,7 @@ import type { Finding, Issue, Project, SecurityOverview, SecuritySource, Severit
 import { BranchScanCard } from "./BranchScan.tsx";
 import { Badge, Button, ErrorLine, Panel, PanelSkeleton, PanelState, Segmented, TopBar } from "@nightdog/ui";
 import { useEffect, useState } from "react";
+import { scannedOn } from "@nightdog/mcp/issue-text";
 import { promptData } from "@nightdog/mcp/task-prompt";
 import { REVIEW, ReviewButton } from "./Checks.tsx";
 import { ago } from "./Git.tsx";
@@ -129,6 +130,9 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, requested
   const current = rows.find((r) => r.f.key === selected);
   const lastRun = Math.max(0, ...(d?.runs.map((r) => r.ranAt ?? 0) ?? []));
   const runOf = (s: SecuritySource) => d?.runs.find((r) => r.source === s);
+  // When and, if the folder is on another branch now, on which one (plan 0089).
+  const whenOf = (run?: SecurityOverview["runs"][number]) => (run?.ranAt ? [ago(run.ranAt), scannedOn(run, d?.branch) && `on ${scannedOn(run, d?.branch)}`].filter(Boolean).join(" · ") : "never");
+  const elsewhere = [...new Set(d?.runs.map((r) => scannedOn(r, d.branch)).filter(Boolean))];
   const anyInstalled = d && Object.values(d.installed).some(Boolean);
   useEffect(() => {
     // Runs when the request or the data arrives; requested() clears it in App first, so the action runs once.
@@ -143,7 +147,7 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, requested
   const started = SCANS.some((s) => runOf(s.id));
   const audited = !!d && AUDITS.some((s) => runOf(s));
   const missing = !!d && SCANS.some((s) => !d.installed[s.id]);
-  const detail = d && (!started ? "Not checked yet" : [wrong.length ? `Not fully checked · ${SCANS.length - wrong.length} of ${SCANS.length} scans worked` : `${open.length} open`, `last scan ${ago(lastRun)}`].join(" · "));
+  const detail = d && (!started ? "Not checked yet" : [...(elsewhere.length ? [`Scanned on ${elsewhere.join(" and ")}, not on this branch`] : []), wrong.length ? `Not fully checked · ${SCANS.length - wrong.length} of ${SCANS.length} scans worked` : `${open.length} open`, `last scan ${ago(lastRun)}`].join(" · "));
   const busy = scanning || installing;
   const setupButton = (variant: "primary" | "secondary", label = "Install and scan") => (
     <Button variant={variant} isDisabled={busy} onPress={() => void work("security.setup")}>
@@ -169,7 +173,7 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, requested
               {sourceName[s.id]} · {s.reads}
             </span>
             <div className="mt-auto flex min-h-7 items-center justify-between gap-2">
-              <span className="min-w-0 text-(length:--text-sm) break-words text-fg-2">{run?.error ?? (run?.ranAt ? ago(run.ranAt) : "never")}</span>
+              <span className="min-w-0 text-(length:--text-sm) break-words text-fg-2">{run?.error ?? whenOf(run)}</span>
               {!d.installed[s.id]
                 ? setupButton("secondary")
                 : (!run || run.error) && (
@@ -192,7 +196,7 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, requested
           <div key={s} className="flex items-center justify-between gap-2 border-b border-line py-2 last:border-0">
             <div className="min-w-0">
               <div className="font-medium">{sourceName[s]}</div>
-              <div className="text-(length:--text-sm) text-fg-2">{[run?.ranAt ? ago(run.ranAt) : "never", AUDIT[s] && "by your agent"].filter(Boolean).join(" · ")}</div>
+              <div className="text-(length:--text-sm) text-fg-2">{[whenOf(run), AUDIT[s] && "by your agent"].filter(Boolean).join(" · ")}</div>
             </div>
             <span className="flex shrink-0 items-center gap-2">
               {run?.error && <Badge tone="error">Failed</Badge>}

@@ -6,6 +6,7 @@ import { CiLogView, issuesPrompt, type LogLoad } from "./Issues.tsx";
 import { useBusy } from "./running.ts";
 import { call } from "./sidecar.ts";
 import { isOffline, staleText } from "./states.ts";
+import { SwitchBranch } from "./SwitchBranch.tsx";
 import { SendButton, TaskChip, taskOf, UpdateFolderButton, useTasks } from "./Tasks.tsx";
 import { promptData } from "@nightdog/mcp/task-prompt";
 
@@ -150,6 +151,7 @@ export function GitPage({ project, load, onRetry, onFetch }: { project: Project;
 const short = (sha: string) => sha.slice(0, 7);
 // Where the newest work is: this folder, the default branch on GitHub, and what visitors see (plan 0068).
 function Places({ git, again, onChange }: { git: GitOverview; again: unknown; onChange: () => void }) {
+  const [switching, setSwitching] = useState(false);
   const [places, setPlaces] = useState<GitPlaces | null | { error: string }>();
   const [failed, setFailed] = useState<string>();
   useEffect(() => {
@@ -186,7 +188,10 @@ function Places({ git, again, onChange }: { git: GitOverview; again: unknown; on
           !main ? undefined : folder.behind ? <Badge tone="warning">{folder.behind} {folder.behind === 1 ? "commit" : "commits"} behind</Badge> : <Badge tone="live">Up to date</Badge>,
           [folder.branch, short(folder.head)].filter(Boolean).join(" · "),
           "This computer",
-          folder.behind > 0 && <UpdateFolderButton onFail={setFailed} onDone={onChange} />,
+          <span className="flex flex-wrap gap-2">
+            {git.branches.length > 1 && <Button onPress={() => setSwitching(true)}>Switch branch</Button>}
+            {folder.behind > 0 && <UpdateFolderButton onFail={setFailed} onDone={onChange} />}
+          </span>,
         )}
         {main
           ? card(`${base} on GitHub`, main.pull ? <Badge>#{main.pull} merged</Badge> : undefined, short(main.head), `${main.subject} · ${ago(main.date)}`)
@@ -206,6 +211,7 @@ function Places({ git, again, onChange }: { git: GitOverview; again: unknown; on
           : card("Production", undefined, "–", "Nightdog cannot see what is live: your host does not tell GitHub")}
       </div>
       {failed && <ErrorLine>{failed}</ErrorLine>}
+      {switching && <SwitchBranch branches={git.branches} onClose={() => setSwitching(false)} />}
     </>
   );
 }

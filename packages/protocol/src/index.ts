@@ -352,6 +352,19 @@ export interface GitPlaces {
   production?: { sha: string; state: Deployment["state"]; at: number; url?: string; current: boolean }; // current: main's newest commit is live
 }
 
+// Before a switch to another branch (plan 0089): what comes along, what to know, or why it cannot be done.
+export interface SwitchCheck {
+  changed: string[]; // files that are not committed
+  install?: string; // the command for a branch with other packages
+  server?: "own" | "other"; // a running dev server: started by Nightdog, or by someone else
+  task?: string; // the title of a task an AI tool works on
+  blocked?: string;
+}
+export interface SwitchResult {
+  install?: string;
+  kept?: string; // why the newest commits of GitHub are not in the folder
+}
+
 // What Nightdog can check in a project, and whether it did (plan 0068). An empty list of issues says nothing without this.
 export type CheckId = "code" | "osv" | "ci" | "gitleaks" | "semgrep" | "pages" | "domains" | "docs" | "review";
 export interface CheckRow {
@@ -685,12 +698,15 @@ export interface SourceRun {
   error?: string;
   findings: Finding[];
   resolved: Finding[]; // in the run before this one, not in this one
+  branch?: string; // the branch the folder was on; "" on a single commit, undefined for a run from before plan 0089 or without Git
+  commit?: string;
 }
 
 export interface SecurityOverview {
   runs: SourceRun[]; // last run per source that ever ran or reported
   installed: Record<"semgrep" | "gitleaks" | "osv", boolean>;
   ignored?: string[]; // issue keys (`scanner:` + finding key) ignored as false positives
+  branch?: string; // the branch the folder is on now, as in SourceRun
 }
 
 // Hosting (4.5): where each environment runs, its last deploy, and whether the project is ready for it.

@@ -207,3 +207,24 @@ it("answers a clone that cannot work, and stops one that runs (plan 0086)", asyn
   server.close();
   rmSync(parent, { recursive: true, force: true });
 });
+
+it("switches the folder to another branch and tells every screen (plan 0089)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nightdog-rpc-switch-"));
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, stdio: "pipe" }).toString().trim();
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(dir, "package.json"), "{}");
+  git("add", ".");
+  git("commit", "-qm", "one");
+  git("branch", "other");
+  writeFileSync(join(dir, "notes.txt"), "mine");
+  const sent: string[] = [];
+  const rpc = async (method: string, params: object) => JSON.parse((await handleLine(JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), (m) => sent.push(m)))!);
+  await rpc("project.open", { path: dir });
+  expect((await rpc("git.switchCheck", { branch: "other" })).result).toEqual({ changed: ["notes.txt"] });
+  expect((await rpc("git.switchCheck", { branch: "main" })).result.blocked).toContain("already on main");
+  expect((await rpc("git.switch", { branch: "nope" })).error.message).toContain("There is no branch nope");
+  expect(sent).not.toContain("git.moved");
+  expect((await rpc("git.switch", { branch: "other" })).result).toEqual({});
+  expect(git("branch", "--show-current")).toBe("other");
+  expect(sent).toEqual(expect.arrayContaining(["git.moved", "security.changed"]));
+});

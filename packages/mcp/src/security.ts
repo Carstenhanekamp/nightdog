@@ -1,4 +1,4 @@
-import { runScanner, scannerPath, SCANNERS, type Exec, type Scanner } from "@nightdog/adapters";
+import { hasCommit, headOf, runScanner, scannerPath, SCANNERS, type Exec, type Scanner } from "@nightdog/adapters";
 import { writeJson } from "@nightdog/core";
 import { cacheDir } from "@nightdog/index";
 import type { Finding, SecurityOverview, SecuritySource, Severity, SourceRun } from "@nightdog/protocol";
@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { hidesCode, holdsSecret, looksLikeKey } from "./issueText.ts";
+import { hidesCode, holdsSecret, looksLikeKey, scannedOn } from "./issueText.ts";
 
 // Beveiliging (plan 0011): the last run per source stays on this computer, never in the repo.
 // One file per source: the app and the MCP server are separate processes, so a scan and an AI report never overwrite each other.
@@ -39,14 +39,16 @@ export async function readSecurity(root: string): Promise<SecurityOverview> {
   const installed = Object.fromEntries(SCANNERS.map((s) => [s, !!scannerPath(s)])) as SecurityOverview["installed"];
   const own = ownFile(root);
   const runs = (await readRuns(root)).map((r) => ({ ...r, findings: r.findings.filter((f) => own(f.file)), resolved: r.resolved.filter((f) => own(f.file)) }));
-  return { runs, installed };
+  return { runs, installed, branch: (await headOf(root)).branch };
 }
 
-// A finding of the run before that is gone now is resolved. A failed run keeps the last findings and says why.
-function nextRun(previous: SourceRun | undefined, source: SecuritySource, result: { findings: Finding[] } | { error: string }, ranAt = Date.now()): SourceRun {
-  if ("error" in result) return { source, ranAt, error: result.error, findings: previous?.findings ?? [], resolved: previous?.resolved ?? [] };
+// A finding of the run before that is gone now is resolved, unless that run was on another branch whose work is not in this one:
+// then it is only not here (plan 0089). A failed run keeps the last findings, with their branch, and says why.
+async function nextRun(root: string, at: { branch?: string; commit?: string }, previous: SourceRun | undefined, source: SecuritySource, result: { findings: Finding[] } | { error: string }, ranAt = Date.now()): Promise<SourceRun> {
+  if ("error" in result) return { ...(previous ?? { ...at, findings: [], resolved: [] }), source, ranAt, error: result.error };
   const keys = new Set(result.findings.map((f) => f.key));
-  return { source, ranAt, findings: result.findings, resolved: (previous?.findings ?? []).filter((f) => !keys.has(f.key)) };
+  const follows = !scannedOn(previous, at.branch) || (!!previous?.commit && (await hasCommit(root, previous.commit)));
+  return { source, ranAt, ...at, findings: result.findings, resolved: follows ? (previous?.findings ?? []).filter((f) => !keys.has(f.key)) : [] };
 }
 
 // Tells the app which scanner starts; the answer is called when it ends. One place, so every way to scan is covered.
@@ -58,18 +60,19 @@ export async function scanSecurity(root: string, exec?: Exec, paths: Partial<Rec
   const startedAt = Date.now(); // a lockfile that changes during the scan is newer than the scan
   const bins = SCANNERS.map((s) => [s, s in paths ? paths[s] : scannerPath(s)] as const).filter(([, bin]) => bin);
   if (!bins.length) throw new Error("No scanner installed. Install Semgrep CE, Gitleaks or OSV-Scanner and scan again.");
+  const at = await headOf(root);
   await Promise.all(
     bins.map(async ([s, bin]) => {
       const end = started(root, s);
       const result = await runScanner(s, root, exec, bin)
         .then(
-          (findings) => ({ findings }),
+          async (findings) => ((await headOf(root)).branch === at.branch ? { findings } : { error: "The folder went to another branch during the scan. Scan again." }),
           (e: Error) => ({ error: e.message }),
         )
         .finally(end);
       // Saved per source: two scans can run at once (Semgrep takes minutes, a lockfile rescan seconds), and the one that started last counts.
       const previous = (await readRuns(root)).find((r) => r.source === s);
-      if ((previous?.ranAt ?? 0) <= startedAt) await writeJson(cacheFile(root, s), nextRun(previous, s, result, startedAt));
+      if ((previous?.ranAt ?? 0) <= startedAt) await writeJson(cacheFile(root, s), await nextRun(root, at, previous, s, result, startedAt));
     }),
   );
   return readSecurity(root);
@@ -119,7 +122,7 @@ export async function reportFindings(root: string, source: SecuritySource, repor
     seen.set(base, n);
     return { key: `${base}:${n}`, source, rule, title: r.title, severity: r.severity, ...(inside ? { file: inside } : {}), ...(inside && r.line ? { line: r.line } : {}), ...(r.detail ? { detail: r.detail } : {}), ...(r.fix ? { fix: r.fix } : {}) };
   });
-  const run = nextRun((await readRuns(root)).find((r) => r.source === source), source, { findings: [...new Map(findings.map((f) => [f.key, f])).values()] });
+  const run = await nextRun(root, await headOf(root), (await readRuns(root)).find((r) => r.source === source), source, { findings: [...new Map(findings.map((f) => [f.key, f])).values()] });
   await writeJson(cacheFile(root, source), run);
   return run;
 }
@@ -135,7 +138,7 @@ export function formatSecurity(o: SecurityOverview, ignored: Set<string>, all = 
   const head = o.runs.length
     ? `${findings.length} ${all ? "findings" : "open"}: ${SEVERITIES.map((s) => `${findings.filter((f) => f.severity === s).length} ${severityName[s]}`).join(", ")}.`
     : "No scan yet.";
-  const runs = o.runs.map((r) => `${sourceName[r.source]}: ${r.error ? `failed (${r.error})` : `${r.findings.length} found`}${r.ranAt ? `, ${new Date(r.ranAt).toISOString().slice(0, 16).replace("T", " ")}` : ""}`);
+  const runs = o.runs.map((r) => `${sourceName[r.source]}: ${r.error ? `failed (${r.error})` : `${r.findings.length} found`}${r.ranAt ? `, ${new Date(r.ranAt).toISOString().slice(0, 16).replace("T", " ")}` : ""}${scannedOn(r, o.branch) ? `, on ${scannedOn(r, o.branch)}, not the branch the folder is on now` : ""}`);
   const sorted = [...findings].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
   const MAX = 40;
   const lines = sorted.slice(0, MAX).map((f) => `${severityName[f.severity].padEnd(9)}${f.title}  ${placeOf(f)}  (${sourceName[f.source]}${ignored.has(`scanner:${f.key}`) ? ", ignored" : ""})${f.source === "osv" && f.fix ? `  ${f.fix}` : ""}`);

@@ -1,4 +1,4 @@
-import { baseRef, cachedRun, changedFiles, cloneProject, createBranch, defaultProjectsDir, fetchedAt, getLatest, GhMissing, ghRun, GIT_PERIODS, installScanner, liveNet, liveWeb, localRepos, readBranchDiff, readCiLog, readCommitDiff, readCommitFiles, readGit, readGitHubStatus, readGitOverview, readRepos, SCANNERS, scannerPath, secretOf, signInGitHub, testKey, updateFolder } from "@nightdog/adapters";
+import { baseRef, cachedRun, changedFiles, cloneProject, createBranch, defaultProjectsDir, fetchedAt, getLatest, GhMissing, ghRun, GIT_PERIODS, installScanner, liveNet, liveWeb, localRepos, readBranchDiff, readCiLog, readCommitDiff, readCommitFiles, readGit, readGitHubStatus, readGitOverview, readRepos, readSwitch, SCANNERS, scannerPath, secretOf, signInGitHub, switchBranch, testKey, updateFolder } from "@nightdog/adapters";
 import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inboxKey, isInside, newMemoryFile, noteOf, readConfig, readGitUser, readIgnored, readMemory, readProject, setIgnored, withIgnored, withLoad, writeJson, writeText } from "@nightdog/core";
 import { cacheDir, ProjectIndex } from "@nightdog/index";
 import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@nightdog/mcp";
@@ -11,12 +11,12 @@ import { connectVisitors, disconnectVisitors, readVisitorDetails, readVisitors, 
 import { addRecipe, installRecipe, readPackages, retryExec } from "@nightdog/mcp";
 import { checkMerges, mergeTask, readBranchScan, scanBranch, startPackageFix, projectChecks, readDocsReport, readDocumentation, readLive, readPlaces, readPull, scanOne, readLines, readTasks, shownTasks, syncPulls, stopTask } from "@nightdog/mcp";
 import { claudeState, connectClient, isStale, leaksOutdated, loginClaude, onScan, sourceName, mcpTools, PROFILES, readDataModel, readDomains, readMcpOverview, readMcpTools, readSecurity, readSteps, readWorkflow, refreshDomains, writeCi, saveSteps, scanAgain, scanLeaks, scanSecurity, setDefaultProfile, setDomain, setTool, syncAgents, updateMcpConfig } from "@nightdog/mcp";
-import type { ContentTarget, IndexStatus, MemoryItem, WorkflowStep } from "@nightdog/protocol";
+import type { ContentTarget, IndexStatus, MemoryItem, SwitchCheck, WorkflowStep } from "@nightdog/protocol";
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { activityOf, begin, LONG, once, onActivity } from "./activity.ts";
-import { cancelDevServer, openPage, stopDevServers } from "./devserver.ts";
+import { cancelDevServer, devServerOf, openPage, stopDevServer, stopDevServers } from "./devserver.ts";
 import { endedTasks, mergedNotice, securityNotices, taskNotice, watchNotices } from "./notices.ts";
 import { join } from "node:path";
 import { buildPreview, clean, clearPreviews, record } from "./preview/index.ts";
@@ -430,6 +430,25 @@ const methods: Record<string, Handler> = {
     gh.clear();
     folderMoved(dir, notify);
     return came;
+  },
+  // Switch branch (plan 0089): what the dialog says first, then the switch itself, only from a click.
+  "git.switchCheck": async (params): Promise<SwitchCheck> => {
+    const dir = projectRoot();
+    const [{ changed, install, blocked }, server, tasks] = await Promise.all([readSwitch(dir, String(params?.branch ?? "")), devServerOf(dir), readTasks(dir)]);
+    const task = tasks.find((t) => !t.own && (t.state === "run" || t.state === "check")); // Nightdog's own runs have a folder of their own
+    return { changed, install, blocked, server, task: task?.title };
+  },
+  "git.switch": async (params, notify) => {
+    const dir = projectRoot();
+    const done = await switchBranch(dir, String(params?.branch ?? ""));
+    // After the switch, so a refused one leaves the server alone.
+    if (stopDevServer(dir)) notify("devserver.stopped", { root: dir, message: "Stopped: your folder is on another branch now." });
+    if (root !== dir) return done;
+    gh.clear();
+    folderMoved(dir, notify);
+    notify("git.moved", {});
+    notify("security.changed", {});
+    return done;
   },
   "git.fetchedAt": async () => (root ? ((await fetchedAt(root)) ?? null) : null), // Verouderd after a failed Ophalen
   "user.get": async () => ({ name: await readGitUser() }),

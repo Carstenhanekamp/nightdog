@@ -1,5 +1,9 @@
 import type { Issue } from "@nightdog/protocol";
 
+// The branch a scan ran on, when the folder is on another one now (plan 0089).
+export const scannedOn = (run?: { branch?: string }, now?: string): string | undefined =>
+  run?.branch === undefined || now === undefined || run.branch === now ? undefined : run.branch || "a single commit";
+
 // What an issue means, for someone who does not read code (plan 0068). Fixed text per kind of issue, so opening a row costs nothing.
 // No Node imports: the app, the MCP server and the panel in the chat (plan 0077) all use it.
 export interface Explained {
