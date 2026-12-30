@@ -4,7 +4,7 @@ Opened with the gear on the account card at the bottom of the sidebar, or with â
 
 - **General**: *Projects folder* is the folder *Open project* starts in and where a repository you clone in *Add project* goes; without one that is `~/Nightdog`. *Open last project at start* (on by default) reopens the last project when the app starts.
 - **Appearance**: *Theme* Light, Dark or System (follows the OS, also while the app runs). *Reduce motion* follows the OS setting until you flip it; when on, animations and transitions are turned off.
-- **AI tools**: Nightdog starts no AI that writes code; your own agent does the work through Nightdog's MCP server (plan 0070, see [Tasks](../tasks.md)). Connecting Claude Code, Codex and Cursor happens per project on *MCP and AI tools*; the button goes there.
+- **AI tools**: Nightdog starts no AI that writes code; your own agent does the work through Nightdog's MCP server (plan 0070, see [Tasks](../tasks.md)). Connecting an AI tool happens on *MCP and AI tools*; the button goes there.
 - **Connections** holds your own API keys for the services Nightdog can use. Nightdog has no keys of its own and runs no service in between: requests go from your computer straight to the service, on your own account. *Monthly limit* is the most AI test requests per calendar month on this computer (200 by default), with how many are used.
 - **Notifications** chooses what the computer tells you about; see [Notifications](#notifications) below.
 - **Keyboard shortcuts** lists the shortcuts below.

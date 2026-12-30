@@ -9,7 +9,7 @@
 
 <p align="center">
 Nightdog reads your project and shows its structure, components, Git, content and issues in one place.
-It gives Claude Code, Codex and Cursor the same view through a local MCP server: your own agent does the work, Nightdog follows it and checks the result.
+It gives Claude Code, Codex, Cursor, opencode, Freebuff and other AI tools the same view through a local MCP server: your own agent does the work, Nightdog follows it and checks the result.
 Everything runs on your own machine, and nothing merges, deploys or publishes without your click.
 </p>
 
@@ -97,7 +97,7 @@ pnpm tauri dev
 
 ### Connect your AI tool
 
-Open your project in Nightdog, go to **MCP and AI tools** and press **Connect** for Claude Code, Codex or Cursor. Or add it by hand, from your own project folder, with the path to your Nightdog checkout:
+Open your project in Nightdog, go to **MCP and AI tools** and press **Connect** for Claude Code, Codex, Cursor, opencode or Freebuff. For Zed, VS Code or any other tool that takes MCP servers, press **Set up** under *Another AI tool*. Or add it by hand, from your own project folder, with the path to your Nightdog checkout:
 
 ```bash
 claude mcp add nightdog -- pnpm -s --dir /path/to/nightdog nightdog mcp

@@ -4,14 +4,15 @@ Which `nightdog_` tools an AI tool gets in this project, and which AI tools are 
 
 ## The screen
 
-- **Claude Code, Codex, Cursor**: *Connected* with the last tool call, *Connect* when the tool is installed but not connected, *Not found* when it is not installed. Claude Code also shows *Not signed in* with *Sign in* when its own login is missing (`claude auth status`). When it is connected, the card shows how to find the commands. *Sign in* runs `claude auth login`, which opens the sign-in in your browser and waits up to 5 minutes.
+- **AI tools**: one list. Claude Code, Codex, Cursor, opencode and Freebuff show *Connected* with the last tool call, *Connect* when the tool is installed but not connected, or *Not found*. Claude Code also shows *Not signed in* with *Sign in* when its own login is missing (`claude auth status`), and how to find the commands once it is connected. *Sign in* runs `claude auth login`, which opens the sign-in in your browser and waits up to 5 minutes.
+- **Another AI tool**, the last row: *Set up* gives the lines for Zed, VS Code, Claude Desktop, opencode, Freebuff or any other tool, each in the shape of that tool, and says where to put them. See [Another AI tool](#another-ai-tool).
+- A tool without a row of its own gets one when it calls Nightdog, with its last call. After a month without a call the row goes away.
 - **Tools**: every tool with its screen and the size of its answer. A switch per tool turns it on or off for this project.
 - **Services**: what the MCP tools reach beyond the project's files.
   - GitHub, through the `gh` CLI: *Connected*, or *Error* when `gh` is not installed or not signed in.
   - Then each host an environment of the project uses, as on Hosting: *In use*. The environments come from `.nightdog/config.json`; `vercel.json`, `.vercel/project.json` or `amplify.yml` only count when no production environment is configured. A homeserver without an address is *Error*, since Nightdog checks it through that address; *Fix* opens Hosting. With no host, one row *No host* with *Connect*, which opens Hosting, where *New target* adds one.
   - Nightdog keeps no host token, so there is nothing to disconnect here; *Delete* on Hosting removes an environment (decision 0070).
   - Aikido is not listed: its findings come in through its own MCP server and `nightdog_report_security_findings` (see Security).
-- **Other AI tool**: for a tool without a *Connect* button (Claude Desktop, for example). Shows the server entry as JSON to put under `mcpServers` in that tool's MCP settings, with *Copy*.
 
 ### The development version
 
@@ -90,6 +91,27 @@ Nightdog uses each tool's own CLI (decision 0012):
 
 - Claude Code: `claude mcp add --scope local nightdog -- <nightdog> mcp <project>`, for you and this project only.
 - Codex: `codex mcp add nightdog -- <nightdog> mcp`; Codex starts it in the folder you work in.
-- Cursor has no CLI, so Nightdog adds one `nightdog` entry to `~/.cursor/mcp.json` with `${workspaceFolder}` as the project. A file it cannot read is left alone.
+- opencode: `opencode mcp add nightdog -- <nightdog> mcp`, once for all projects; opencode starts it in the folder you work in. This works with opencode 1. For version 2, use *Set up*.
+- Cursor has no command for it, so Nightdog adds one `nightdog` entry to `~/.cursor/mcp.json` with `${workspaceFolder}` as the project. A file it cannot read is left alone.
+- Freebuff has no command either: one entry in `~/.agents/mcp.json`, for its CLI and its desktop app (decision 0138). In the desktop app, switch Nightdog on once under *Integrations*.
+
+### Another AI tool
+
+| Tool | Where | Tried |
+|---|---|---|
+| Zed | `settings.json`, under `context_servers` | not tested |
+| VS Code | the user's `mcp.json`, under `servers` | not tested |
+| Claude Desktop | *Settings › Developer › Edit Config*, under `mcpServers` | not tested in this form |
+| opencode | `~/.config/opencode/opencode.jsonc`, under `mcp` | version 1.19.6 on Linux, with *Connect* |
+| Freebuff | `~/.agents/mcp.json`, under `mcpServers` | with the code of its CLI on Linux; the CLI itself and the desktop app are not tested |
+| Other | under `mcpServers` in most tools | - |
+
+The lines for Claude Desktop and *Other* hold the folder of the project that is open, because such a tool has no project of its own. The others start Nightdog in the project you work in.
+
+Only AI tools on your own computer can use Nightdog: the server runs there and has no address on the internet. Freebuff in the browser or on a phone cannot reach it by itself.
+
+### Started outside a project
+
+Some tools start the server in your home folder. Nightdog then reads nothing and asks the agent for `path`, the full path of the project folder, with every tool (decision 0139). The switches of a project do not count then. Say which project you mean, or give the folder yourself.
 
 Every tool call is noted in Nightdog's cache folder (`mcp-calls.json`), which gives *Last call*.

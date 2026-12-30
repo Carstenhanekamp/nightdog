@@ -1,6 +1,6 @@
-import type { McpClient, McpOverview, Project } from "@nightdog/protocol";
-import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Switch, TopBar } from "@nightdog/ui";
-import { useEffect, useState } from "react";
+import type { McpClient, McpClientId, McpOverview, McpSetup, Project } from "@nightdog/protocol";
+import { Badge, Button, Dialog, Panel, PanelSkeleton, PanelState, Segmented, Switch, TopBar } from "@nightdog/ui";
+import { useEffect, useState, type ReactNode } from "react";
 import { ago } from "./Git.tsx";
 import { call } from "./sidecar.ts";
 
@@ -35,19 +35,13 @@ export function useMcp() {
 // MCP board (Koppelingen): which tools an AI tool gets in this project, and which AI tools are connected.
 export function McpPage({ project, onNavigate }: { project: Project; onNavigate: (page: string) => void }) {
   const { load, setLoad, fetch, busy, failed, act } = useMcp();
-  const [other, setOther] = useState(false);
 
   const mcp = load.state === "ready" ? load.mcp : undefined;
   const active = mcp?.tools.filter((t) => t.active).length ?? 0;
 
   return (
     <>
-      <TopBar crumbs={[project.name, "MCP and AI tools"]} detail={mcp && `local MCP server · stdio · ${active} of ${mcp.tools.length} tools on`}>
-        {mcp && (
-          <Button onPress={() => setOther(true)}>Other AI tool</Button>
-        )}
-      </TopBar>
-      {other && mcp && <OtherTool config={mcp.config} onClose={() => setOther(false)} />}
+      <TopBar crumbs={[project.name, "MCP and AI tools"]} detail={mcp && `local MCP server · stdio · ${active} of ${mcp.tools.length} tools on`} />
       {load.state === "loading" ? (
         <Panel title="MCP and AI tools">
           <PanelSkeleton />
@@ -66,38 +60,10 @@ export function McpPage({ project, onNavigate }: { project: Project; onNavigate:
                 {failed}
               </div>
             )}
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
-              {mcp.clients.map((c) => (
-                <section key={c.id} className={`${card} px-4 py-3.5`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="m-0 text-(length:--text-ui) font-semibold">{c.name}</h2>
-                    {c.state === "connected" ? (
-                      <Badge tone="live">Connected</Badge>
-                    ) : c.state === "off" ? (
-                      <Button isDisabled={busy === c.id} onPress={() => act(c.id, "mcp.connect", { client: c.id })}>
-                        {busy === c.id ? "Connecting…" : "Connect"}
-                      </Button>
-                    ) : null}
-                  </div>
-                  <div className="mt-1.5 text-fg-2">{clientLine(c)}</div>
-                  {/* Connected alone does not say how to call it (plan 0071). */}
-                  {c.id === "claude" && c.state === "connected" && (
-                    <div className="mt-1 text-fg-2">
-                      Type <code className={`${mono} text-fg select-text`}>/nightdog</code> for all commands
-                    </div>
-                  )}
-                  {c.signedIn === false && (
-                    // Naar Claude starts Claude Code itself, which needs its own login (plan 0033); separate from the MCP connection.
-                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line pt-2.5">
-                      <span className="text-error-fg">Not signed in</span>
-                      <Button isDisabled={busy === "login"} onPress={() => act("login", "mcp.login", {})}>
-                        {busy === "login" ? "Waiting for browser…" : "Sign in"}
-                      </Button>
-                    </div>
-                  )}
-                </section>
-              ))}
-            </div>
+            <section className={`${card} px-4 pt-3 pb-1.5`}>
+              <h2 className="m-0 mb-1 text-(length:--text-ui) font-semibold">AI tools</h2>
+              <AiTools mcp={mcp} busy={busy} onConnect={(client) => act(client, "mcp.connect", { client })} onSignIn={() => act("login", "mcp.login", {})} />
+            </section>
 
             <section className={`${card} overflow-x-auto`}>
               <h2 className="m-0 px-4 pt-3 pb-1.5 text-(length:--text-ui) font-semibold">Tools</h2>
@@ -157,18 +123,101 @@ export function McpPage({ project, onNavigate }: { project: Project; onNavigate:
   );
 }
 
-// For an AI tool without a Verbinden button: the server entry to paste into its own MCP settings.
-function OtherTool({ config, onClose }: { config: string; onClose: () => void }) {
+const initials: Record<McpClientId, string> = { claude: "CC", codex: "CX", cursor: "CU", opencode: "OC", freebuff: "FB" };
+
+function ToolRow({ sign, name, dim, line, children }: { sign: string; name: string; dim?: boolean; line: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="flex min-h-12 items-center gap-3 border-t border-line py-1.5 first:border-t-0">
+      <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-[9px] bg-surface-hover text-(length:--text-sm) font-semibold text-fg-2 ${dim ? "opacity-50" : ""}`}>
+        {sign}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className={`truncate font-semibold ${dim ? "text-fg-2" : ""}`}>{name}</div>
+        <div className="text-(length:--text-sm) text-fg-2">{line}</div>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+// Every AI tool in one list, with the way in for any other tool as its last row (plan 0093); this page and the onboarding.
+export function AiTools({ mcp, busy, primary, onConnect, onSignIn }: { mcp: McpOverview; busy?: string; primary?: boolean; onConnect: (client: McpClientId) => void; onSignIn?: () => void }) {
+  const [other, setOther] = useState(false);
+  return (
+    <>
+      <ul className="m-0 list-none p-0">
+        {mcp.clients.map((c) => (
+          <ToolRow
+            key={c.id}
+            sign={initials[c.id]}
+            name={c.name}
+            dim={c.state === "missing"}
+            line={
+              // Connected alone does not say how to call it (plan 0071).
+              c.id === "claude" && c.state === "connected" ? (
+                <>
+                  {clientLine(c)} · type <code className={`${mono} text-fg select-text`}>/nightdog</code> for all commands
+                </>
+              ) : c.id === "freebuff" && c.state === "connected" && !c.lastCall ? (
+                "No calls yet · in its desktop app, switch Nightdog on under Integrations"
+              ) : (
+                clientLine(c)
+              )
+            }
+          >
+            {/* Claude Code's own login (plan 0033); separate from the MCP connection. */}
+            {onSignIn && c.signedIn === false && (
+              <>
+                <span className="text-error-fg">Not signed in</span>
+                <Button isDisabled={busy === "login"} onPress={onSignIn}>
+                  {busy === "login" ? "Waiting for browser…" : "Sign in"}
+                </Button>
+              </>
+            )}
+            {c.state === "connected" ? (
+              <Badge tone="live">Connected</Badge>
+            ) : c.state === "off" ? (
+              <Button aria-label={`Connect ${c.name}`} variant={primary ? "primary" : undefined} isDisabled={busy === c.id} onPress={() => onConnect(c.id)}>
+                {busy === c.id ? "Connecting…" : "Connect"}
+              </Button>
+            ) : null}
+          </ToolRow>
+        ))}
+        {mcp.others.map((o) => (
+          <ToolRow key={o.name} sign={o.name.slice(0, 2).toUpperCase()} name={o.name} line={`Last call ${ago(o.lastCall)}`} />
+        ))}
+        <ToolRow sign="+" name="Another AI tool" line="Zed, VS Code, Claude Desktop and others">
+          <Button aria-label="Set up another AI tool" onPress={() => setOther(true)}>
+            Set up
+          </Button>
+        </ToolRow>
+      </ul>
+      {other && <OtherTool setups={mcp.setups} onClose={() => setOther(false)} />}
+    </>
+  );
+}
+
+// For an AI tool without a Connect button: where its MCP settings are, and the server in its own shape.
+function OtherTool({ setups, onClose }: { setups: McpSetup[]; onClose: () => void }) {
+  const [id, setId] = useState(setups[0].id);
   const [copied, setCopied] = useState(false);
+  const setup = setups.find((s) => s.id === id)!;
   return (
     <Dialog title="Connect another AI tool" isOpen onClose={onClose}>
-      <p className="mt-2 mb-0 text-fg-2">
-        Put this in the AI tool's MCP settings, under <span className={mono}>mcpServers</span>. In Claude Desktop that is Settings › Developer › Edit Config; restart the tool afterwards.
+      <div className="mt-3">
+        <Segmented label="AI tool" value={id} onChange={(next) => (setId(next), setCopied(false))} options={setups.map((s) => ({ id: s.id, label: s.name }))} />
+      </div>
+      <p className="mt-3 mb-0 text-fg-2">
+        Put this in: <span className="text-fg">{setup.where}</span>.
       </p>
-      <pre className={`${mono} mt-3 max-h-64 overflow-auto rounded-(--radius-sm) border border-line bg-surface p-3 text-(length:--text-sm) select-all`}>{config}</pre>
+      <p className="mt-1 mb-0 text-fg-2">
+        Is <span className={mono}>{setup.key}</span> already there? Then add only the <span className={mono}>{setup.server}</span> part to it.
+      </p>
+      {setup.pinned && <p className="mt-1 mb-0 text-fg-2">This is for the project that is open now. For another project, change the folder at the end.</p>}
+      <pre className={`${mono} mt-3 max-h-64 overflow-auto rounded-(--radius-sm) border border-line bg-surface p-3 text-(length:--text-sm) select-all`}>{setup.text}</pre>
       <div className="mt-5 flex justify-end gap-2">
         <Button onPress={onClose}>Close</Button>
-        <Button variant="primary" onPress={() => navigator.clipboard.writeText(config).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
+        <Button variant="primary" onPress={() => navigator.clipboard.writeText(setup.text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>

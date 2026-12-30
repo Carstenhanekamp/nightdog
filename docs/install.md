@@ -74,7 +74,7 @@ macOS may ask for your password again after an update, because Nightdog keeps yo
 
 Your projects are ordinary folders and stay where they are, with their `.nightdog/` folder.
 
-1. In your project, remove the connection from your AI tool: `claude mcp remove nightdog` or `codex mcp remove nightdog`. For Cursor, take `nightdog` out of `~/.cursor/mcp.json`.
+1. In your project, remove the connection from your AI tool: `claude mcp remove nightdog` or `codex mcp remove nightdog`. For another tool, take `nightdog` out of its file: `~/.cursor/mcp.json` for Cursor, `~/.config/opencode/opencode.jsonc` for opencode, `~/.agents/mcp.json` for Freebuff.
 2. Delete your keys in *Settings › Connections*.
 3. Mac: drag Nightdog from Applications to the Trash. Windows: *Settings › Apps*. Linux: delete the AppImage.
 4. What is left are the cache and the tools Nightdog installed:

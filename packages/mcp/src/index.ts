@@ -28,6 +28,7 @@ import { formatUnchecked, projectChecks } from "./projectChecks.ts";
 import { formatJudged, judge, mainFolder } from "./judge.ts";
 import { isIssueKey, keysOf, oneLine, promptData } from "./taskPrompt.ts";
 import { type PanelAsk, readPanel } from "./panel.ts";
+import { isNoProject, NO_PROJECT } from "./projectFolder.ts";
 import { buildPanel, PAGE_ID } from "./panel/build.ts";
 import { KEY_MAX, type IssuePanel } from "./panel/data.ts";
 import { aboutOf, blockOf, findingsOf, formatPlain, formatPlan, placeOf } from "./picks.ts";
@@ -309,7 +310,10 @@ function registerPanel(server: McpServer, cwd: string, readGit: (path: string) =
   registerAppResource(server, "Nightdog issues", PANEL, about, page);
   // An older chat asks for the address of an older version: it gets the page of now.
   server.registerResource("Nightdog issues, older address", new ResourceTemplate("ui://nightdog/{page}", { list: undefined }), { ...about, mimeType: RESOURCE_MIME_TYPE }, page);
-  const panel = (ask: PanelAsk) => readPanel(cwd, ask, () => readIssues(cwd, ask.path, readGit));
+  const panel = async (ask: PanelAsk) => {
+    if (isNoProject(resolve(cwd, ask.path ?? "."))) throw new Error(NO_PROJECT);
+    return readPanel(cwd, ask, () => readIssues(cwd, ask.path, readGit));
+  };
   const answer = (data: IssuePanel, body: string) => ({ ...text(body), structuredContent: { ...data } });
   server.server.oninitialized = () => {
     if (!getUiCapability(server.server.getClientCapabilities())?.mimeTypes?.includes(RESOURCE_MIME_TYPE)) return;
@@ -366,11 +370,13 @@ function registerPanel(server: McpServer, cwd: string, readGit: (path: string) =
 // instructions: the project's always-loaded memory, sent to every client when it connects. version: of the app.
 export function createMcpServer(cwd = process.env.INIT_CWD ?? process.cwd(), readGit = readGitOverview, active?: Set<string>, instructions?: string, version = "0.0.0"): McpServer {
   const server = new McpServer({ name: "nightdog", version }, { instructions });
-  // Only the tools that are on are registered, and every call is noted for the MCP screen.
+  // Only the tools that are on are registered, and every call is noted for the MCP screen. Every tool here reads
+  // a project and takes its folder as path, so the home folder is refused in this one place.
   const register = ((name: string, config: unknown, handler: (...args: unknown[]) => unknown) => {
     if (active && !active.has(name)) return;
     return (server.registerTool as Function).call(server, name, config, (...args: unknown[]) => {
       recordCall(server.server.getClientVersion()?.name ?? "unknown", name);
+      if (isNoProject(resolve(cwd, (args[0] as { path?: string } | undefined)?.path ?? "."))) return failure(new Error(NO_PROJECT));
       return handler(...args);
     });
   }) as unknown as McpServer["registerTool"];
@@ -989,10 +995,12 @@ export async function startMcpServer(folder = process.argv[3], version?: string)
   if (folder && !existsSync(folder)) throw new Error(`nightdog mcp: folder not found: ${folder}`);
   const started = folder ?? process.env.INIT_CWD ?? process.cwd();
   // The same folder as the app opens (decision 0078), so tasks, memory and settings match. Several apps: the tools take a path.
-  const apps = await findApps(started).catch(() => []);
+  // Outside a project nothing is looked up: not one app that happens to be in the home folder, and not its memory.
+  const outside = isNoProject(started);
+  const apps = outside ? [] : await findApps(started).catch(() => []);
   const cwd = apps.length === 1 ? apps[0].path : started;
   const active = activeTools(await readMcpConfig(cwd));
-  await createMcpServer(cwd, readGitOverview, active, await memoryInstructions(cwd), version).connect(new StdioServerTransport());
+  await createMcpServer(cwd, readGitOverview, active, outside ? `${NO_PROJECT} Do that with every nightdog_ tool.\n\n${AGENT_WORKFLOW}` : await memoryInstructions(cwd), version).connect(new StdioServerTransport());
 }
 
 export type Calls = Record<string, { tool: string; at: number }>; // by client name
@@ -1005,7 +1013,7 @@ function recordCall(client: string, tool: string) {
   writing = writing.then(async () => writeJson(callsFile(), { ...(await readCalls()), [client]: { tool, at: Date.now() } })).catch(() => {});
 }
 
-export { claudeState, connectClient, loginClaude, mcpTools, readMcpOverview, readMcpTools } from "./clients.ts";
+export { claudeState, connectClient, isMcpClient, loginClaude, mcpTools, readMcpOverview, readMcpTools } from "./clients.ts";
 export { AUDITS, formatSecurity, leaksOutdated, onScan, placeOf, readSecurity, reportFindings, scanAgain, scanLeaks, scanOne, scanSecurity, SEVERITIES, sourceName } from "./security.ts";
 export { liveSites, readLiveState, runLiveCheck, writeProof } from "./liveCheck.ts";
 export { formatDataModel, readDataModel } from "./datamodel.ts";

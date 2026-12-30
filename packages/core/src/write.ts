@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 // Whether a path ("docs/a.md") really is a file of this folder. No link may lead out of it; with exact, no link at all.
@@ -23,7 +23,8 @@ export async function writeText(link: string, text: string, exclusive = false): 
   await mkdir(dirname(path), { recursive: true });
   if (exclusive) return writeFile(path, text, { flag: "wx" });
   const tmp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(tmp, text);
+  const mode = await stat(path).then((s) => s.mode & 0o777, () => undefined); // a file only its owner may read stays that way
+  await writeFile(tmp, text, { mode });
   await renameRetry(tmp, path).catch(async (error) => {
     await rm(tmp, { force: true });
     throw error;

@@ -489,7 +489,7 @@ export interface ClaudeTask {
   updated: number; // ms
 }
 
-export type McpClientId = "claude" | "codex" | "cursor";
+export type McpClientId = "claude" | "codex" | "cursor" | "opencode" | "freebuff";
 
 export interface McpClient {
   id: McpClientId;
@@ -506,6 +506,17 @@ export interface McpTool {
   active: boolean;
 }
 
+// How to connect one AI tool by hand (plan 0093): each has its own place and its own shape for the same server.
+export interface McpSetup {
+  id: string;
+  name: string;
+  where: string; // the menu or file it goes in
+  key: string; // the setting that holds the servers: mcpServers, context_servers, servers or mcp
+  server: string; // our name in there: nightdog, or nightdog-dev for a development version
+  text: string; // JSON to paste
+  pinned?: boolean; // holds the folder of the open project, so it serves this project only
+}
+
 // Diensten on the MCP screen (plan 0046): GitHub through gh, the hosts the project's environments use.
 export interface McpService {
   id: "github" | HostTarget | "none"; // none: no host in use, or the config cannot be read
@@ -517,8 +528,9 @@ export interface McpService {
 export interface McpOverview {
   tools: McpTool[];
   clients: McpClient[];
+  others: { name: string; lastCall: number }[]; // tools without a row of their own that called Nightdog this month
   services: McpService[]; // what the MCP tools reach beyond the project's files
-  config: string; // the launch config as JSON, for "Kopieer MCP-config"
+  setups: McpSetup[]; // for "Another AI tool"
 }
 
 export type MemoryKind = "agents" | "decision" | "plan" | "inbox" | "doc"; // doc: README, CLAUDE.md and docs/ (plan 0075)
