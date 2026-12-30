@@ -64,7 +64,11 @@ Not checked: whether a stranger can *change* data (that cannot be tried without 
 
 ## A branch
 
-The *Branch* card, on this page and on Issues, compares a branch with your base branch (plan 0070, step 6). Choose a branch and click *Scan branch*: Nightdog makes clean copies of the branch and of the base in its cache folder, runs the installed scanners (Semgrep, Gitleaks, OSV-Scanner) on both, and removes the copies. Rows say *New on this branch* or *Fixed on this branch*; what both have is only counted. It uses what was fetched last when GitHub cannot be reached, and says *newer commits* when the branch moved after the scan. A scanner that fails on either copy is named and left out, so it never calls everything new. Your own folder is never touched. Code issues from the index are not compared yet: they follow your folder's branch.
+The *Branch* card, on this page and on Issues, compares a branch with your base branch (plan 0070, step 6). Choose a branch and click *Scan branch*: Nightdog makes clean copies of the branch and of the base in its cache folder, runs the installed scanners (Semgrep, Gitleaks, OSV-Scanner) on both, and removes the copies. Rows say *New on this branch* or *Fixed on this branch*; what both have is only counted. It uses what was fetched last when GitHub cannot be reached, and says *newer commits* when the branch moved after the scan. A scanner that fails on either copy is named and left out, so it never calls everything new. Your own folder is never touched by a scan; *Switch to branch* does put it on that branch (see [Switch branch](git.md#switch-branch)). Code issues from the index are not compared yet: they follow your folder's branch.
+
+## After a switch
+
+Each scan keeps the branch it ran on. When your folder is on another branch now, the top bar, the scan and the Checks tab of Issues say so (*Scanned on main*), until you scan again. A finding that is gone counts as *resolved* only when the new branch goes on from the work that was scanned before; on a branch beside it, the finding is only not there. A scan during which the folder went to another branch is not used.
 
 ## Where it is stored
 
@@ -77,5 +81,5 @@ Ticket fields and GitHub Issues sync, and a scan after every commit.
 
 ## MCP
 
-- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. Findings of the live check are listed too, but no AI tool can start that check. `live` gives the steps to get the site and Supabase ready for it, and changes nothing itself. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
+- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. A scan of another branch than the folder is on says so. Findings of the live check are listed too, but no AI tool can start that check. `live` gives the steps to get the site and Supabase ready for it, and changes nothing itself. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
 - `nightdog_report_security_findings`: for AI audits and Aikido.

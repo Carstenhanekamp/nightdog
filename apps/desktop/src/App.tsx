@@ -296,6 +296,7 @@ export function App() {
   useEffect(() => on<IndexStatus>("index.changed", (status) => (setIndex(status), setNow(Date.now()))), []);
   // Branches change outside the files the index watches: a task Claude ran in its own worktree, a push from a terminal.
   useEffect(() => on("task.ended", () => fetchGit(true)), []);
+  useEffect(() => on("git.moved", () => fetchGit()), []); // the folder is on another branch, also when no indexed file differs
   useEffect(() => on("security.changed", () => fetchIssues()), []); // leaks checked again after a lockfile changed
   useEffect(startNotices, []);
   useEffect(() => startUpdates(() => loadSettings().checkUpdates), []);

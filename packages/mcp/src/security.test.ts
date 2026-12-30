@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -167,4 +168,44 @@ it("reads a run saved with the Dutch texts as English", async () => {
   writeFileSync(join(process.env.NIGHTDOG_CACHE_DIR!, `security-${file}-osv.json`), JSON.stringify({ source: "osv", ranAt: 1, findings: [old], resolved: [] }));
   const [run] = (await readSecurity(root)).runs;
   expect(run.findings[0]).toMatchObject({ title: "Known vulnerability in next", fix: "Update next to 15.2.3 or newer." });
+});
+
+it("keeps apart what is resolved and what is only on another branch (plan 0089)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "nightdog-sec-branch-"));
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, stdio: "pipe" });
+  const commit = (m: string) => git("commit", "-qm", m, "--allow-empty");
+  git("init", "-q", "-b", "main");
+  commit("one");
+  let found = 2;
+  let during = () => {};
+  const exec: Exec = async () => (during(), { code: 0, stdout: semgrep(found), stderr: "" });
+  const scan = async () => {
+    const o = await scanSecurity(root, exec, { semgrep: "/bin/semgrep", gitleaks: undefined, osv: undefined });
+    return { run: o.runs[0], text: formatSecurity(o, new Set()) };
+  };
+  expect((await scan()).run).toMatchObject({ branch: "main", resolved: [] });
+
+  // A fix on a branch made from main: that work goes on from the last scan, so it is resolved.
+  git("switch", "-qc", "fix");
+  commit("fix");
+  expect(formatSecurity(await readSecurity(root), new Set())).toContain("on main, not the branch the folder is on now");
+  found = 1;
+  const fixed = await scan();
+  expect(fixed.run).toMatchObject({ branch: "fix", resolved: [{ title: "Problem 1" }] });
+  expect(fixed.text).not.toContain("not the branch");
+
+  // Back on main, without the fix: nothing is resolved there.
+  git("switch", "-q", "main");
+  found = 0;
+  expect((await scan()).run).toMatchObject({ branch: "main", findings: [], resolved: [] });
+
+  // What a partial scan could not see stays open, also on a branch beside it, and is not called resolved.
+  const f = (key: string) => ({ key, source: "semgrep", rule: key, title: key, severity: "high", file: "a.ts" }) as const;
+  await saveRun(root, "semgrep", { findings: [f("read"), f("unread")] }, { head: { branch: "fix", commit: String(git("rev-parse", "fix")).trim() } });
+  const beside = await saveRun(root, "semgrep", { findings: [], partial: "x" }, { head: { branch: "main" }, seen: (x) => x.key === "read" });
+  expect([beside.findings.map((x) => x.key), beside.resolved]).toEqual([["unread"], []]);
+
+  // Moved while it ran: half of each branch, so the last findings stay with their own branch.
+  during = () => git("switch", "-q", "fix");
+  expect((await scan()).run).toMatchObject({ branch: "main", error: expect.stringContaining("another branch during the scan") });
 });

@@ -132,12 +132,21 @@ export async function openPage(root: string, route: string, notify: Notify): Pro
   return { url, root, framed: !headers || !frameBlocked(headers) };
 }
 
-export function stopDevServer(root: string) {
+// true: there was one that Nightdog started.
+export function stopDevServer(root: string): boolean {
   const server = servers.get(root);
   servers.delete(root);
-  if (!server?.guard) return;
+  if (!server?.guard) return false;
   server.stopped = true;
   killTree(server.guard.pid);
+  return true;
+}
+
+// The dev server that runs now: started by Nightdog, or by someone else in a terminal.
+export async function devServerOf(root: string): Promise<"own" | "other" | undefined> {
+  if (servers.get(root)?.guard) return "own";
+  const script = await devScript(root);
+  return script && (await running(root, script.command)) ? "other" : undefined;
 }
 
 // Annuleren: also drops a start that is still looking for a running server.

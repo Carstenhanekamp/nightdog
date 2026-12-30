@@ -1,5 +1,6 @@
 import type { CheckId, CheckRow, DomainsOverview, FindabilityReport, GitOverview, Issue, Project, SecurityOverview } from "@nightdog/protocol";
 import type { DocsReport } from "./docs.ts";
+import { scannedOn } from "./issueText.ts";
 import { AUDITS } from "./security.ts";
 import { CHECK_LABEL, checkOf } from "./taskPrompt.ts";
 
@@ -9,7 +10,9 @@ export function projectChecks(o: { project: Pick<Project, "framework">; indexedA
   const row = (id: CheckId, rest: Omit<CheckRow, "id" | "issues">): CheckRow => ({ id, issues: found(id), ...rest });
   const scanner = (id: "osv" | "gitleaks" | "semgrep" | "live") => {
     const run = o.security.runs.find((r) => r.source === id);
-    if (run) return row(id, run.error ? { state: "failed", at: run.ranAt, note: run.error } : run.partial ? { state: "part", at: run.ranAt, note: run.partial } : { state: "ran", at: run.ranAt });
+    const other = scannedOn(run, o.security.branch);
+    const note = [other && `Scanned on ${other}`, run?.partial].filter(Boolean).join(" · ");
+    if (run) return row(id, run.error ? { state: "failed", at: run.ranAt, note: run.error } : { state: run.partial ? "part" : "ran", at: run.ranAt, ...(note ? { note } : {}) });
     if (id === "live") return row(id, { state: "never", ...(o.domains.names.length ? {} : { note: "no site yet" }) });
     return row(id, { state: "never", ...(o.security.installed[id] ? {} : { missing: true }) });
   };

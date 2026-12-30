@@ -10,7 +10,7 @@ export { assetFor, installScanner, parseGitleaks, parseOsv, parseSemgrep, runSca
 export { toolsDir, type Asset } from "./tools.ts";
 export { localRepos, readRepos, signInGitHub } from "./accounts.ts";
 export { cloneProject, cloneRepo, defaultProjectsDir } from "./clone.ts";
-export { baseRef, changedFiles, cloneError, createBranch, cutDiff, fetchedAt, fetchRemote, getLatest, GIT_PERIODS, prismaPath, readBranchDiff, readCommitDiff, readCommitFiles, readFolder, readGit, remoteName, repoName, repoUrl, schemaFilesAt, supabasePath, updateFolder, whoOf } from "./git.ts";
+export { baseRef, changedFiles, cloneError, createBranch, cutDiff, fetchedAt, fetchRemote, getLatest, GIT_PERIODS, hasCommit, headOf, prismaPath, readBranchDiff, readCommitDiff, readCommitFiles, readFolder, readGit, readSwitch, remoteName, repoName, repoUrl, schemaFilesAt, supabasePath, switchBranch, updateFolder, whoOf } from "./git.ts";
 export { apexOf, checkDomain, checkDomains, domainOf, liveNet, NO_RECORD, providerOf, targetOf, type Net } from "./domains.ts";
 export { API_KEYS, testKey, type KeyService } from "./keys.ts";
 export { crawlSite, liveWeb, MAX_PAGES, speedOf, type Web } from "./crawl.ts";

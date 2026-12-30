@@ -119,7 +119,7 @@ A *CI failed* issue has *Log*: it reads the latest failed run of that branch thr
 
 ## A branch
 
-Under *Tasks*, the *Branch* card scans a clean copy of any branch and of its base, and says what is new and what is fixed on it. See [Security](security.md#a-branch).
+Under *Tasks*, the *Branch* card scans a clean copy of any branch and of its base, and says what is new and what is fixed on it. *Switch to branch* puts your folder on it, so this page shows its issues; for the base branch itself that is the only choice. See [Security](security.md#a-branch) and [Switch branch](git.md#switch-branch).
 
 ## Ignored issues
 

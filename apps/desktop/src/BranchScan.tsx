@@ -3,9 +3,11 @@ import { Badge, Button, ErrorLine, PanelSkeleton } from "@nightdog/ui";
 import { useEffect, useState } from "react";
 import { ago } from "./Git.tsx";
 import { card, mono, sub } from "./parts.tsx";
-import { call } from "./sidecar.ts";
+import { call, on } from "./sidecar.ts";
+import { branchNote, SwitchBranch } from "./SwitchBranch.tsx";
 
-// Scans on any branch (plan 0070, step 6), on Issues and Security: pick a branch, Nightdog scans a clean copy of it and of its base.
+// Scans on any branch (plan 0070, step 6), on Issues and Security: pick a branch, Nightdog scans a clean copy of it and of its base,
+// or puts the folder on it (plan 0089). The base branch itself has nothing to compare with, so there is only the switch.
 const select = "h-(--size-input) max-w-56 rounded-(--radius-sm) border border-line bg-bg px-2 text-fg outline-none focus:ring-2 focus:ring-accent-4";
 const placeOf = (f: Finding) => [f.file && (f.line ? `${f.file}:${f.line}` : f.file), f.package].filter(Boolean).join(" · ");
 
@@ -15,21 +17,26 @@ export function BranchScanCard() {
   const [scan, setScan] = useState<BranchScan | null>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
-  useEffect(() => void call<GitOverview | null>("git.get").then(setGit, () => setGit(null)), []);
+  const [switching, setSwitching] = useState(false);
+  useEffect(() => {
+    const read = () => void call<GitOverview | null>("git.get").then(setGit, () => setGit(null));
+    read();
+    return on("git.moved", read);
+  }, []);
   useEffect(() => {
     setScan(undefined);
     setFailed(undefined);
     if (branch) call<BranchScan | null>("branch.scanned", { branch }).then(setScan, () => setScan(null));
   }, [branch]);
-  const names = git?.branches.map((b) => b.name).filter((n) => n !== git.defaultBranch) ?? [];
-  if (!names.length) return null; // only the base branch: its findings are on this page
+  if (!git || git.branches.length < 2) return null; // only the base branch: its findings are on this page
   const run = async () => {
     setBusy(true);
     setFailed(undefined);
     await call<BranchScan>("branch.scan", { branch }).then(setScan, (e: Error) => setFailed(e.message));
     setBusy(false);
   };
-  const head = git!.branches.find((b) => b.name === branch)?.head;
+  const chosen = git.branches.find((b) => b.name === branch);
+  const head = chosen?.head;
   const rows = scan ? [...scan.added.map((f) => ({ f, added: true })), ...scan.fixed.map((f) => ({ f, added: false }))] : [];
   return (
     <section aria-label="Branch" className={`shrink-0 overflow-hidden ${card}`}>
@@ -37,9 +44,10 @@ export function BranchScanCard() {
         <h2 className="m-0 text-(length:--text-ui) font-semibold">Branch</h2>
         <select aria-label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} className={`${select} ${mono}`}>
           <option value="">Choose a branch</option>
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n}
+          {git.branches.map((b) => (
+            <option key={b.name} value={b.name}>
+              {b.name}
+              {branchNote(b)}
             </option>
           ))}
         </select>
@@ -49,12 +57,18 @@ export function BranchScanCard() {
             {head && !scan.commit.startsWith(head) && " · newer commits"}
           </span>
         )}
-        {branch && (
-          <Button className="ml-auto" isDisabled={busy} onPress={() => void run()}>
-            {busy ? "Scanning…" : scan ? "Scan again" : "Scan branch"}
-          </Button>
+        {chosen && (
+          <span className="ml-auto flex gap-2">
+            {!chosen.current && <Button onPress={() => setSwitching(true)}>Switch to branch</Button>}
+            {branch !== git.defaultBranch && (
+              <Button isDisabled={busy} onPress={() => void run()}>
+                {busy ? "Scanning…" : scan ? "Scan again" : "Scan branch"}
+              </Button>
+            )}
+          </span>
         )}
       </div>
+      {switching && <SwitchBranch branches={git.branches} initial={branch} onClose={() => setSwitching(false)} />}
       {failed && <ErrorLine className="px-4 pb-3">{failed}</ErrorLine>}
       {busy && !scan && (
         <div className="px-4 pb-3">
