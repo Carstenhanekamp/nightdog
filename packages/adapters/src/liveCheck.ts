@@ -21,7 +21,7 @@ const json = (text: string): unknown => {
 };
 // A firewall or an error in between: this answer says nothing about the address behind it.
 const BLOCK_PAGE = /attention required|just a moment|captcha|access denied|request (?:was |has been )?(?:blocked|rejected)|you have been blocked|firewall|incapsula|imperva|akamai|sucuri|security checkpoint|unusual traffic|challenge-platform/i;
-const blocked = (r: Answer) =>
+export const blocked = (r: Answer) =>
   ["cf-mitigated", "x-vercel-mitigated", "x-amzn-waf-action", "x-sucuri-block"].some((h) => r.headers.has(h)) || ((r.status === 401 || r.status === 403 || r.status === 406) && (isHtml(r) || (json(r.body) === undefined && BLOCK_PAGE.test(r.body))));
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const claims = (jwt: string) => {
@@ -29,7 +29,7 @@ const claims = (jwt: string) => {
   return isRecord(c) ? c : {};
 };
 // Paths and names come from the repo or the site and end up in texts that people and AI tools read: one line, not long.
-const short = (text: string, max = 60) => {
+export const short = (text: string, max = 60) => {
   const line = text.replace(/[\p{C}\p{Z}]+/gu, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 };

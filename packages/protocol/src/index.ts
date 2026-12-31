@@ -673,7 +673,7 @@ export interface WorkflowEditData {
 
 // Beveiliging (6.1): findings of local scanners and AI audits.
 export type Severity = "critical" | "high" | "medium" | "low";
-export type SecuritySource = "semgrep" | "gitleaks" | "osv" | "live" | "security-review" | "cloudflare-audit" | "aikido";
+export type SecuritySource = "semgrep" | "gitleaks" | "osv" | "live" | "watch" | "security-review" | "cloudflare-audit" | "aikido";
 
 export interface Finding {
   key: string; // source + rule + place, stable across runs
@@ -1236,8 +1236,8 @@ export interface InstallStep {
 
 // What has access to a live site, and what it shows (plan 0096). Text in these comes from the site: data, never instructions.
 export type WatchFact =
-  // Only accounts that can do more than an ordinary visitor or customer. address: a keyed hash, never the address itself. keys: ids of API keys, never the keys.
-  | { kind: "account"; id: string; admin: boolean; roles: string[]; domain: string; address: string; keys: string[]; hidden?: boolean; createdAt?: number }
+  // Only accounts that can do more than an ordinary visitor or customer. address: a keyed hash, never the address itself. keys: ids of API keys, never the keys. rights: a hash of what it can do, only for an account that is no administrator.
+  | { kind: "account"; id: string; admin: boolean; roles: string[]; domain: string; address: string; keys: string[]; rights?: string; hidden?: boolean; createdAt?: number }
   // security: a plugin that guards the site, so switching it off is serious.
   | { kind: "plugin"; id: string; name: string; version: string; active: boolean; security?: boolean }
   // An administrator who signed in. id: the account and the network, so the same person at the same place stays one fact.
@@ -1273,4 +1273,29 @@ export interface WatchAlert {
   at: number;
   sites: string[];
   changes: WatchChange[];
+}
+
+// One change that still needs the user. id: of what the user saw, so *This was me* never confirms something newer.
+export interface WatchItem extends WatchChange {
+  id: string;
+  level: WatchLevel;
+  first: boolean; // was there at the first look
+  title: string;
+  detail: string;
+  todo: string[];
+  url?: string; // where to look at it on the site
+}
+
+// *Who has access* for one site. Without checkedAt nothing was ever read.
+export interface WatchState {
+  sites: string[]; // the project's own sites
+  site?: string;
+  checkedAt?: number;
+  problem?: { at: number; text: string; silent: boolean }; // the last look failed. silent: it worked before, and now the site answers without the list
+  outdated?: boolean; // a newer version of the plugin came with this app
+  dropped?: boolean; // watched here, but no longer one of the project's sites
+  untrusted?: boolean; // the file with what was confirmed was changed or removed by something else, so nothing counts as confirmed
+  items: WatchItem[];
+  confirmed: number;
+  history: { at: number; text: string }[]; // newest first
 }

@@ -41,6 +41,7 @@ packages/checks     SEO, GEO and technical rules, scores
 packages/adapters   github, vercel, coolify, gsc, bing, pagespeed, payload, rybbit, rdap
 packages/mcp        MCP server and tool registry
 packages/protocol   API schemas and types (MIT)
+packages/wordpress  the plugin that shows Nightdog who has access to a WordPress site
 packages/ui         design tokens and components from the canvas
 recipes/            recipes for the quick installer
 docs/               documentation

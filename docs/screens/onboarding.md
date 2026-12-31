@@ -9,6 +9,7 @@ The first start of Nightdog, when there is no recent project yet. Four steps; *S
    - *GitHub*: sign in once and choose a repository from the list. See [Picking from GitHub](#picking-from-github).
    - *Folder*: a folder that is already on this computer. When the folder itself is no app but has one in a subfolder (`site`, `apps/web`, at most two folders deep), Nightdog opens that subfolder; with more than one it asks which. This goes for every way to open a project. A monorepo (`workspaces` or `pnpm-workspace.yaml`) opens at its root.
    - *URL*: the address of a repository on GitHub or another host (`https://…`, `git@host:owner/repo.git`, `ssh://…`, or short `github.com/owner/repo`).
+   - *Live site*: the address of a site that is online, when you do not have its code here. Nightdog makes a folder with only that address in it.
 3. **AI tools**: *Connect* puts Nightdog's MCP server into Claude Code, Codex, Cursor, opencode or Freebuff, the same as on the MCP page. *Another AI tool* gives the lines for any other tool. They get every tool Nightdog has, except the two that write drafts; you switch tools on and off on the MCP page.
 4. **Index**: Nightdog reads the project once; the steps fill in with the number of routes, components and collections when it is done. Then *Install and scan* looks for leaked keys, unsafe code and packages with known leaks: it installs the free scanners that are missing and runs them, and nothing happens without that click. *Go to overview* works at any time; both go on in the background.
 

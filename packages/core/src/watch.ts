@@ -4,10 +4,10 @@ import type { WatchAlert, WatchChange, WatchFact, WatchLevel, WatchSnapshot } fr
 
 const HOUR = 3_600_000;
 
-// The values that count as a change. The rest (a name, a title, a date) is only shown.
+// The values that count as a change. The rest (a title, a date) is only shown.
 const COMPARED: Record<WatchFact["kind"], string[]> = {
-  account: ["admin", "roles", "address", "keys", "hidden"],
-  plugin: ["version", "active"],
+  account: ["admin", "roles", "rights", "address", "keys", "hidden"],
+  plugin: ["name", "version", "active"],
   "sign-in": [],
   page: ["foreign", "words"],
   detection: ["open"],
@@ -16,6 +16,9 @@ const COMPARED: Record<WatchFact["kind"], string[]> = {
 const keyOf = (f: WatchFact) => `${f.kind} ${f.id}`;
 const flat = (value: unknown) => JSON.stringify(Array.isArray(value) ? [...value].sort() : (value ?? false));
 const differs = (a: WatchFact, b: WatchFact) => COMPARED[a.kind].some((f) => flat(a[f as keyof WatchFact]) !== flat(b[f as keyof WatchFact]));
+
+// Also when a new one has the number of an old one.
+export const newKeys = (old: string[], now: string[]) => Math.max(now.filter((k) => !old.includes(k)).length, now.length - old.length);
 
 const timeOf = (f: WatchFact, seen: number) => {
   const at = f.kind === "account" ? f.createdAt : f.kind === "sign-in" || f.kind === "detection" ? f.at : undefined;
@@ -45,13 +48,15 @@ export function levelOf({ what, fact, before }: WatchChange): WatchLevel {
       if (what === "gone") return fact.admin ? "warning" : "quiet";
       const old = before?.kind === "account" ? before : undefined;
       if (fact.hidden && !old?.hidden) return "critical";
-      if (fact.admin && (!old?.admin || old.address !== fact.address || fact.keys.some((k) => !old.keys.includes(k)))) return "critical";
-      return !old || old.admin !== fact.admin || flat(old.roles) !== flat(fact.roles) ? "warning" : "quiet";
+      if (fact.admin && (!old?.admin || old.address !== fact.address || newKeys(old.keys, fact.keys) > 0)) return "critical";
+      return !old || old.admin !== fact.admin || flat(old.roles) !== flat(fact.roles) || old.rights !== fact.rights ? "warning" : "quiet";
     }
     case "plugin": {
       const wasActive = before?.kind === "plugin" && before.active;
       if (fact.security && wasActive && (what === "gone" || !fact.active)) return "critical";
-      return what === "new" || (what === "changed" && fact.active && !wasActive) ? "warning" : "quiet";
+      // Another name in the same file: it can be another plugin that was put in its place.
+      const renamed = before?.kind === "plugin" && before.name !== fact.name;
+      return what === "new" || (what === "changed" && ((fact.active && !wasActive) || renamed)) ? "warning" : "quiet";
     }
     case "sign-in":
       return "warning";

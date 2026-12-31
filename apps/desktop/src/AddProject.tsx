@@ -45,7 +45,7 @@ export function Card({ title, text, children }: { title: string; text: string; c
   );
 }
 
-type Source = "github" | "folder" | "url";
+type Source = "github" | "folder" | "url" | "site";
 // The sign-in in progress. again: the URL to clone once it is done.
 type Auth = ({ state: "starting" } | SignInStep | { state: "expired" } | { state: "failed"; message: string }) & { again?: string };
 // One clone at a time. key: the row of the list, or "url".
@@ -192,6 +192,7 @@ export function ProjectStep({ state, picked, onOpen }: { state: State; picked: b
             { id: "github", label: "GitHub" },
             { id: "folder", label: "Folder" },
             { id: "url", label: "URL" },
+            { id: "site", label: "Live site" },
           ]}
         />
         {source === "github" && signedIn && !auth && !found && (
@@ -231,6 +232,11 @@ export function ProjectStep({ state, picked, onOpen }: { state: State; picked: b
             <Button onPress={() => void pickFolder()}>Choose…</Button>
           </div>
         </div>
+      ) : source === "site" ? (
+        <>
+          <SiteForm blocked={!parent} onAdd={(address) => call<string>("project.addSite", { address, parent }).then(openIt)} />
+          {where}
+        </>
       ) : source === "url" ? (
         <>
           <UrlForm url={url} onUrl={(v) => (setUrl(v), !busy && setCloning(undefined))} clone={cloning?.key === "url" ? cloning : undefined} blocked={!!busy || !parent} onClone={() => void start("url", url)} onStop={stop} onSignIn={() => void signIn(url)} />
@@ -287,6 +293,37 @@ export function ProjectStep({ state, picked, onOpen }: { state: State; picked: b
         )
       )}
     </Card>
+  );
+}
+
+// A site that is online already, without its code: Nightdog makes a folder with only the address.
+function SiteForm({ blocked, onAdd }: { blocked: boolean; onAdd: (address: string) => Promise<void> }) {
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const add = async () => {
+    setBusy(true);
+    setFailed(undefined);
+    await onAdd(address).catch((e) => setFailed(message(e)));
+    setBusy(false);
+  };
+  return (
+    <form onSubmit={(e) => (e.preventDefault(), void add())}>
+      <label className={label} htmlFor="site-address">
+        Address of the site
+      </label>
+      <div className="flex gap-2">
+        <input id="site-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="example.com" autoComplete="off" spellCheck={false} className={`${field} ${mono}`} />
+        <Button type="submit" variant="primary" isDisabled={blocked || busy || !address.trim()}>
+          Add
+        </Button>
+      </div>
+      {failed && (
+        <p role="alert" className={`mt-2 mb-0 ${small} text-error-fg`}>
+          {failed}
+        </p>
+      )}
+    </form>
   );
 }
 

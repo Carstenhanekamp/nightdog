@@ -23,6 +23,7 @@ Every security finding of the project on one screen: leaked secrets, vulnerable 
 | Gitleaks | secrets in the Git history, and in files that are not committed yet | `gitleaks detect` and `gitleaks dir`, both with `--redact`; every leak is critical, and the secret itself never reaches Nightdog. Files that Git ignores, such as `.env.local`, are left out |
 | OSV-Scanner | dependencies | lockfiles; the advisory's severity, else its CVSS score. Malware is always critical; a leak in a package used only for development counts one level lower |
 | Live site | your own site | see [Your live site](#your-live-site) |
+| Who has access | accounts, plugins and sign-ins of your own WordPress site | see [Who has access](#who-has-access) |
 | Claude /security-review, Cloudflare security-audit, Aikido | logic errors scanners miss | the AI tool reports through `nightdog_report_security_findings`; each report replaces the previous one |
 
 OSV-Scanner asks osv.dev about the package names and versions in your lockfiles; Semgrep downloads its rules. Neither sends code.
@@ -62,6 +63,34 @@ It sends `GET` and `HEAD`, at most 200 times in all; the sign-in tries are the o
 
 Not checked: whether a stranger can *change* data (that cannot be tried without changing it), whether one user can see what belongs to another, database functions, and Supabase on your own domain. A site with a `basePath`, or an app in a subfolder of the repo, cannot be checked yet. *Nothing found* is about what was tried, not a promise that the site is safe.
 
+## Who has access
+
+Shows who and what can change your live WordPress site, and what changed since you last confirmed it. It is there for a project without Next.js code, such as a site you added with *Live site* in *Add project*. It looks only when you click *Check*.
+
+**Connect it once:**
+
+1. *Connect*, then *Save…*: Nightdog makes a small plugin for this site and this computer, as a zip.
+2. *Open WordPress*: choose the zip, then *Install Now* and *Activate*.
+3. *Check*: Nightdog lists every account with more rights than a visitor, every plugin, and the networks from which administrators are signed in now. You confirm each one once. An account you do not know was there before you connected, so look well.
+
+**After that** the card shows only what is different:
+
+| Level | What |
+|---|---|
+| Critical | a new administrator, an account that got more rights, an account hidden from the list in WordPress, a new application password of an administrator, a security plugin that was switched off, a site that no longer gives the list after it did, or a sign-in from a new network together with a new account or plugin |
+| Warning | a new plugin, a plugin that was switched on, a new account with extra rights, other rights of a known account or of its role, a plugin that got another name, an administrator that is gone, a sign-in of an administrator from a new network |
+| Not shown | a new version of a plugin, a plugin that is off or gone and did not guard the site |
+
+*This was me* confirms that one change, exactly as you see it. There is no button for all of them. They show on Issues too, but cannot be ignored there or in `.nightdog/ignored.json`, and an AI tool can read them but not confirm them.
+
+**Not checked** comes with the reason: the site could not be reached, a firewall or another plugin stopped the question, or the site is a network of sites (multisite). That never counts as good. **No sign of life** is the same after the site gave the list before: the site answers, but without it. An intruder can cause that, so it is critical. Check once more first; a site that is busy can do it too.
+
+A site that is taken out of the project stays on the card until you choose *Disconnect*.
+
+**The plugin** only reads. It answers one address, over https, with the right key; it stores nothing, changes nothing and calls no other server. Only a hash of the key is in it. Mail addresses, passwords and sessions do not leave the site: Nightdog gets the domain of an address and a keyed hash. It does not update itself. When Nightdog has a newer one, the card says *Update plugin*. To stop, choose *Disconnect* and delete the plugin in WordPress.
+
+**It does not see** someone who signs in with the stolen password of a real administrator from a known network, an account that is made and removed between two checks, or changed files, such as a plugin that was replaced by another one with the same name and version. Someone who controls the whole site can also change the plugin so that it lies.
+
 ## A branch
 
 The *Branch* card, on this page and on Issues, compares a branch with your base branch (plan 0070, step 6). Choose a branch and click *Scan branch*: Nightdog makes clean copies of the branch and of the base in its cache folder, runs the installed scanners (Semgrep, Gitleaks, OSV-Scanner) on both, and removes the copies. Rows say *New on this branch* or *Fixed on this branch*; what both have is only counted. It uses what was fetched last when GitHub cannot be reached, and says *newer commits* when the branch moved after the scan. A scanner that fails on either copy is named and left out, so it never calls everything new. Your own folder is never touched by a scan; *Switch to branch* does put it on that branch (see [Switch branch](git.md#switch-branch)). Code issues from the index are not compared yet: they follow your folder's branch.
@@ -73,6 +102,7 @@ Each scan keeps the branch it ran on. When your folder is on another branch now,
 ## Where it is stored
 
 - The last run per source: Nightdog's cache folder, on this computer only.
+- Who has access: what you confirmed, the last look and 12 months of history are in Nightdog's own data folder, signed with the key of the site. A file that something else changed counts for nothing. The key is in the keychain of this computer. *Disconnect* removes all of it.
 - False positives: `.nightdog/ignored.json`, shared through Git, the same list the Issues page uses.
 
 ## Not yet
@@ -81,5 +111,5 @@ Ticket fields and GitHub Issues sync, and a scan after every commit.
 
 ## MCP
 
-- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. A scan of another branch than the folder is on says so. Findings of the live check are listed too, but no AI tool can start that check. `live` gives the steps to get the site and Supabase ready for it, and changes nothing itself. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
+- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. A scan of another branch than the folder is on says so. Findings of the live check are listed too, but no AI tool can start that check. The same goes for *Who has access*. `live` gives the steps to get the site and Supabase ready for it, and changes nothing itself. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
 - `nightdog_report_security_findings`: for AI audits and Aikido.

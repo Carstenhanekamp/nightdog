@@ -16,6 +16,7 @@ export { API_KEYS, testKey, type KeyService } from "./keys.ts";
 export { crawlSite, liveWeb, MAX_PAGES, speedOf, type Web } from "./crawl.ts";
 export { checkLive, type LiveResult } from "./liveCheck.ts";
 export { newProofCode, PROOF_PATH, proofLine } from "./liveProof.ts";
+export { factsOf, SiteSilent, readWordPress, type WordPressAccess } from "./wordpress.ts";
 export { AI_MODELS, AI_PROVIDERS, askAi, judgeAnswer, parseAnswer, type AiFetch } from "./aitest.ts";
 export { BING_DAYS, BING_KEY, bingStats } from "./bing.ts";
 export { cleanValue, findScripts, keyName, liveGoatCounter, liveRybbit, readDetails, readKeychain, readStats, VISITOR_PERIODS, type StatsGet } from "./visitors.ts";
