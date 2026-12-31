@@ -4,10 +4,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createContentFile, formatContentFile, formatContentFiles, readContentFile, readContentFiles, saveContentFile } from "./contentFiles.ts";
 import { createMcpServer } from "./index.ts";
 
+// The tests never read the keychain of this computer: macOS would ask the user, and the test would wait for that.
+vi.mock("@nightdog/adapters", async (original) => ({ ...(await original<typeof import("@nightdog/adapters")>()), readKeychain: async () => undefined }));
 const cache = (process.env.NIGHTDOG_CACHE_DIR = mkdtempSync(join(tmpdir(), "nightdog-files-")));
 Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
 
