@@ -3,6 +3,7 @@ import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inbox
 import { cacheDir, ProjectIndex } from "@nightdog/index";
 import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@nightdog/mcp";
 import { createDraft, readTemplates } from "@nightdog/mcp";
+import { addSite, checkWatch, confirmWatch, readWatch, stopWatch, writePlugin } from "@nightdog/mcp";
 import { contentTargets, deleteRecord, duplicateRecord, findLive, linkLive, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "@nightdog/mcp";
 import { createContentFile, readContentFile, readContentFiles, saveContentFile } from "@nightdog/mcp";
 import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "@nightdog/mcp";
@@ -268,6 +269,7 @@ const methods: Record<string, Handler> = {
     }).finally(() => clones.delete(id));
   },
   "project.cancelClone": async (params) => (clones.get(String(params?.id ?? ""))?.abort(), true),
+  "project.addSite": async (params) => addSite(String(params?.address ?? ""), projectsDir(params?.parent)),
   "projects.dir": async () => ({ path: defaultProjectsDir(), home: homedir() }),
   // GitHub through the user's own gh (decision 0129). One sign-in at a time; its code goes out as `github.signIn`.
   "github.status": async () => readGitHubStatus(),
@@ -713,6 +715,21 @@ const methods: Record<string, Handler> = {
     } finally {
       if (root === dir) notify("security.changed", {});
     }
+  },
+  // Who has access (plan 0096). The app gives the key of the site from the keychain along; without it nothing is asked or confirmed.
+  "watch.get": async (params) => readWatch(sameProject(params?.path), params?.site, params?.key),
+  "watch.plugin": async (params) => (await writePlugin(sameProject(params?.path), { site: params?.site, key: params?.key, path: params?.file, isNew: params?.isNew }), true),
+  "watch.check": async (params, notify) => {
+    const dir = sameProject(params?.path);
+    return checkWatch(dir, { site: params?.site, key: params?.key }).finally(() => root === dir && notify("security.changed", {}));
+  },
+  "watch.confirm": async (params, notify) => {
+    const dir = sameProject(params?.path);
+    return confirmWatch(dir, { site: params?.site, key: params?.key, id: params?.id }).finally(() => root === dir && notify("security.changed", {}));
+  },
+  "watch.stop": async (params, notify) => {
+    const dir = sameProject(params?.path);
+    return stopWatch(dir, { site: params?.site }).finally(() => root === dir && notify("security.changed", {}));
   },
   "notices.set": async (params, notify) => {
     const next = { build: params?.build === true, domain: params?.domain === true };

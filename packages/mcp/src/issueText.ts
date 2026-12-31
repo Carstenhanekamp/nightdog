@@ -346,13 +346,23 @@ export const explain = (i: Issue): Explained => {
       claude: "Look in the code and settings for why the site answers this way, and close it without breaking your pages.",
       you: ["Put the change live, and then check your live site again on Security."],
     };
+  if (kind === "watch")
+    return {
+      what: "Someone or something has access to your live site that you did not confirm.",
+      mark: "you did not confirm",
+      said: saidOf(i),
+      check: "Compares again what has access with what you confirmed.",
+      risk: "If it is not yours, someone can change your site, or already did.",
+      sure: "Sure that it is there. Nightdog cannot know whether it is yours.",
+      you: ["Open Security, Who has access. Choose This was me if it is yours; else follow the steps there."],
+    };
   return { what: "An AI review marked this as a security problem.", mark: "a security problem", said: saidOf(i), check: "Cannot tell: an AI found this, not Nightdog. Read the change, or run that review again.", risk: "See the finding for what someone could do with it.", sure: "An AI read your code and reported this. It can be a false alarm.", claude: "Check the finding first, and repair it if it is real." };
 };
 
 const saidOf = (i: Issue) => (i.detail && !hidesCode(i) && !holdsSecret(i.detail) ? i.detail : undefined);
 
 // Only what a pull request can change goes to Claude in a batch: a leaked key or a domain needs the user first.
-export const needsYou = (i: Issue) => i.key.startsWith("domain:") || i.key.startsWith("scanner:gitleaks:");
+export const needsYou = (i: Issue) => i.key.startsWith("domain:") || i.key.startsWith("scanner:gitleaks:") || i.key.startsWith("scanner:watch:");
 
 const SECRET = /secret|passw|pwd|credential|token|bearer|hard-?_?coded|(api|private|access|service|auth)[-_ ]?key/i;
 // The code of these can have a key or password in it, so it never goes on the screen. Semgrep and the AI reviews name such a rule in

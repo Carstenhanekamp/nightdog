@@ -109,14 +109,14 @@ grant execute on function nightdog.accounts() to nightdog_reader;
 For a site that already runs, at any host, without its code or its database login:
 
 1. The user adds the address. Without a folder for the site, Nightdog makes one with only its own `.nightdog/config.json`.
-2. Nightdog makes a random key, keeps it in the keychain, and makes a small plugin as a zip with only the *hash* of that key and the address of the site in it.
+2. Nightdog makes a random key and keeps it in the keychain. From it comes one value that the site may see, and another that signs the file with what was confirmed. It makes a small plugin as a zip with only the *hash* of that key and the address of the site in it.
 3. The user uploads the zip in WordPress under Plugins, and clicks *Check*.
 
 The plugin is one PHP file with one address that answers `GET` with the right key, over https, and is never cached. It changes nothing, stores nothing, has no settings page and calls no other server. It gives:
 
-- **Accounts**: id, address, roles, date, and how many application passwords. Read straight from the tables, so an account that is hidden from the list still shows. The number WordPress itself reports goes along: a difference is critical.
+- **Accounts**: id, roles, date, the ids of application passwords, and of the address only its domain and a keyed hash. The address itself does not leave the site. Read straight from the tables, so an account that is hidden from the list still shows. The number WordPress itself reports goes along: a difference is critical.
 - **Plugins**: name, version, on or off, and the files in `mu-plugins`, which WordPress does not list among the ordinary ones.
-- **Sign-ins of administrators** that are still open: time, network and kind of browser.
+- **Sign-ins of administrators** that are still open: time and network.
 
 Someone who steals the key can read this list for one site and change nothing. An attacker who is administrator can switch the plugin off, which is silence and so critical, or change it so that it lies, which Nightdog cannot see. In this case the account on site A came first and would have shown at the next check.
 
@@ -134,15 +134,16 @@ Weighed against it: an application password (steals the whole site when it leaks
 
 ### What is kept
 
-- Per account: id, roles, domain of the address, whether there is an API key, date, and a keyed hash of the address. The full address is dropped after the hash. The key is in the keychain.
+- Per account: id, roles, domain of the address, whether there is an API key, date, and a keyed hash of the address. For a database the full address is dropped after the hash; a WordPress site makes the hash itself.
 - The password of the role, or the key of the WordPress plugin: in the keychain (`keyring`), per project.
 - IP addresses of sign-ins are shortened to their network before they are saved.
 - Snapshot, approvals and history: in Nightdog's own folder on this computer, not in the repo, signed with the same key. A file that was changed by something else is not trusted: everything counts as not approved, and the card says so.
 - `issues.ignore` refuses these findings, and `ignored.json` does not count for them.
+- Which sites are watched is kept there too. The list of the project is in Git, so someone who can push could take a site off it.
 
 ### On screen
 
-Security gets one card, *Who has access*, next to *Your live site*: loading, not set up, not checked with the reason, nothing changed, changed. A row says what, where and when, and the first three things to do. **This was me** approves that one change. There is no button that approves all.
+Security gets one card, *Who has access*, above the scans: loading, not set up, not checked with the reason, nothing changed, changed. A row says what, where and when, and the first three things to do. **This was me** approves that one change. There is no button that approves all.
 
 Text from a site (role names, page titles) is data. It goes through `promptData` wherever an agent reads it (decision 0066).
 
@@ -172,6 +173,7 @@ Each step is one pull request and useful alone.
 
 - **Someone who signs in with a real administrator's stolen password or session** and makes no account. On Payload nothing shows at all, because no IP address is kept. On WordPress only while that session is open.
 - A WordPress plugin of ours that the attacker changed so that it lies.
+- A plugin that was replaced by another one with the same file, name and version. Step 7 looks at files.
 - An account that is made and removed between two checks.
 - Someone with the database's connection string who only reads, or copies the data. On Neon also a new branch, member or API key.
 - A changed password of an existing account or database role.
@@ -196,13 +198,13 @@ Each step is one pull request and useful alone.
 - [x] Replay: the nightly plugin updates give no alert; the sign-in of a management service is approved once and stays away; a silent sensor gives an alert
 - [x] An unknown administrator that was there before the first look is not approved by itself
 - [ ] (step 2, on hold) A new Payload administrator and a new Postgres role are found on a real Neon test database, and a new administrator on a real Supabase test project
-- [ ] On a real WordPress test site: a new administrator, also one that another plugin hides from the list, a new plugin, and our plugin switched off are all found
-- [ ] The WordPress plugin gives nothing without the key, over http or for another address, and has no way to change anything
-- [ ] The WordPress plugin is reviewed by someone other than its writer
+- [x] On a real WordPress test site (`packages/wordpress/try.ts`): a new administrator, also one that another plugin hides from the list, a new plugin, and our plugin switched off are all found
+- [x] The WordPress plugin gives nothing without the key, over http or for another address, and has no way to change anything
+- [x] The WordPress plugin is reviewed by someone other than its writer: a separate AI review on 31 December 2026 found 13 problems, three of them ways to hide an administrator. All are fixed. No person has reviewed it yet
 - [ ] (step 2, on hold) The compute cost of a check every hour and every 5 minutes is measured on that Neon database, for a day each
 - [ ] Zero rows, a refusal, a missing table and a lost connection all read *Not checked*
 - [ ] Tests prove that no hash, token or full address is stored, shown or given to an agent
-- [ ] An edit in `ignored.json` or in the approvals file silences nothing
+- [x] An edit in `ignored.json` or in the approvals file silences nothing
 - [ ] Guard, typecheck, tests, docs
 
 ## Questions for the maintainer

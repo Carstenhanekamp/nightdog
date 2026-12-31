@@ -313,9 +313,12 @@ function IssueRow({ issue: i, project, tasks, components, isOpen, isFocus, onTog
               I replaced the key
             </Button>
           )}
-          <Button variant="ghost" aria-label={`${i.ignored ? "Restore" : "Ignore"}: ${i.title}`} isDisabled={busy} onPress={() => void ignore(!i.ignored)}>
-            {i.ignored ? "Restore" : "Ignore"}
-          </Button>
+          {/* Who has access is confirmed on Security, one change at a time; never ignored (plan 0096) */}
+          {!i.key.startsWith("scanner:watch:") && (
+            <Button variant="ghost" aria-label={`${i.ignored ? "Restore" : "Ignore"}: ${i.title}`} isDisabled={busy} onPress={() => void ignore(!i.ignored)}>
+              {i.ignored ? "Restore" : "Ignore"}
+            </Button>
+          )}
         </div>
       </div>
       {failed && <ErrorLine className="px-3.5 pb-2.5 pl-15">{failed}</ErrorLine>}

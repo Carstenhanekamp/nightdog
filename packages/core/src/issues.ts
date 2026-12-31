@@ -166,13 +166,15 @@ export function groupPackages(issues: Issue[]): Issue[] {
   return [...rows.values()];
 }
 
+const WATCH = "scanner:watch:";
 type Ignored = { key: string; at: number; reason?: string }[];
 const file = (root: string) => join(root, ".nightdog", "ignored.json");
 
 function parse(text: string): Ignored {
   const list = JSON.parse(text);
   if (!Array.isArray(list)) throw new Error("ignored.json is not a list");
-  return list.filter((x) => typeof x?.key === "string");
+  // Who has access to the live site is never ignored here (plan 0096): this file is in Git, so anyone who can push could silence a break-in.
+  return list.filter((x) => typeof x?.key === "string" && !x.key.startsWith(WATCH));
 }
 
 // For showing: a missing or broken file means nothing is ignored.
@@ -185,6 +187,7 @@ export async function readIgnored(root: string): Promise<Ignored> {
 let queue: Promise<unknown> = Promise.resolve();
 export function setIgnored(root: string, key: string | string[], ignored: boolean, reason?: string): Promise<void> {
   const keys = new Set([key].flat());
+  if ([...keys].some((k) => k.startsWith(WATCH))) return Promise.reject(new Error("Confirm this on Security, under Who has access"));
   const run = queue.then(async () => {
     const text = await readFile(file(root), "utf8").catch((e) => (e.code === "ENOENT" ? "[]" : Promise.reject(e)));
     let list: Ignored;

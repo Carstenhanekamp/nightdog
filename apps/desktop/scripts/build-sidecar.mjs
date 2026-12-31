@@ -29,6 +29,9 @@ const panel = { name: "panel", setup: (b) => b.onLoad({ filter: /[\\/]mcp[\\/]sr
   return { contents: `export const PAGE_ID = "${createHash("sha256").update(page).digest("hex").slice(0, 12)}";\nexport const buildPanel = async () => ${JSON.stringify(page)};` };
 }) };
 
+// The WordPress plugin (plan 0096) goes in as text too.
+const wordpress = { name: "wordpress", setup: (b) => b.onLoad({ filter: /[\\/]wordpress[\\/]src[\\/]source\.ts$/ }, () => ({ contents: `export const pluginSource = () => ${JSON.stringify(readFileSync(join(root, "..", "..", "packages", "wordpress", "nightdog.php"), "utf8"))};` })) };
+
 // --dev: this build runs in `pnpm tauri dev`, so AI tools connect to the source, as nightdog-dev (plan 0091). Always filled in,
 // so that no variable on a user's computer can set it.
 const source = process.argv.includes("--dev") ? JSON.stringify([process.execPath, join(root, "sidecar", "main.ts")]) : "";
@@ -36,7 +39,7 @@ const define = { "process.env.NIGHTDOG_DEV_SOURCE": JSON.stringify(source) };
 
 // Node 22 SEA needs one CommonJS file.
 const bundle = join(dist, "nightdog.cjs");
-await build({ entryPoints: [join(root, "sidecar", "main.ts")], outfile: bundle, bundle: true, platform: "node", format: "cjs", target: "node22", define, plugins: [panel], logLevel: "warning", logOverride: { "require-resolve-not-external": "silent" } });
+await build({ entryPoints: [join(root, "sidecar", "main.ts")], outfile: bundle, bundle: true, platform: "node", format: "cjs", target: "node22", define, plugins: [panel, wordpress], logLevel: "warning", logOverride: { "require-resolve-not-external": "silent" } });
 
 const blob = join(dist, "sea-prep.blob");
 const config = join(dist, "sea-config.json");

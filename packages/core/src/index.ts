@@ -10,7 +10,7 @@ export { isInside, writeJson, writeText } from "./write.ts";
 export { configFile, readConfig, updateConfig, updateConfigKeys } from "./config.ts";
 export { ADVISED_BUDGET, addNote, fileOf, inboxKey, frontmatter, inboxDir, logDecision, newMemoryFile, isUnfilled, noteOf, OLD_UNFILLED, readDocs, readMemory, UNFILLED, withLoad } from "./memory.ts";
 export { slugOf } from "./slug.ts";
-export { accept, combine, compare, levelOf, overdue } from "./watch.ts";
+export { accept, combine, compare, levelOf, newKeys, overdue } from "./watch.ts";
 export { formatGap, formatMapSection, formatPath } from "./paths.ts";
 
 // Folders that are generated or installed, not written by the user.

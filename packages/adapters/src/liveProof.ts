@@ -16,7 +16,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest();
 // The site is in the hash: the file is in Git, so a fork that someone else puts online shows it too, and must prove nothing.
 export const proofLine = (code: string, site: string) => `nightdog-site-proof=${sha256(`${code}:${new URL(site).host}`).toString("hex")}`;
 
-const UA = "Mozilla/5.0 (compatible; Nightdog)";
+export const UA = "Mozilla/5.0 (compatible; Nightdog)";
 const TIMEOUT = 10_000;
 const DEADLINE = 3 * 60_000;
 export const MAX_REQUESTS = 200;
@@ -132,7 +132,8 @@ const fetchSend = (fetch: LiveFetch): Send => ({
 });
 
 const dnsLookup: Lookup = (host) => lookup(host, { all: true }).then((l) => l.map((a) => a.address));
-async function connect(origin: string, net: LiveNet): Promise<Send> {
+// For wordpress.ts too: it only ever asks one fixed address, with the key of that site.
+export async function connect(origin: string, net: LiveNet): Promise<Send> {
   const host = new URL(origin).hostname;
   const ips = await (net.resolve ?? dnsLookup)(host).catch(() => [] as string[]);
   if (!ips.length) throw new Error(`${host} cannot be found`);
