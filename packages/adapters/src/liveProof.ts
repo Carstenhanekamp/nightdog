@@ -17,6 +17,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest();
 export const proofLine = (code: string, site: string) => `nightdog-site-proof=${sha256(`${code}:${new URL(site).host}`).toString("hex")}`;
 
 export const UA = "Mozilla/5.0 (compatible; Nightdog)";
+const GOOGLE = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
 const TIMEOUT = 10_000;
 const DEADLINE = 3 * 60_000;
 export const MAX_REQUESTS = 200;
@@ -30,7 +31,7 @@ export interface Answer {
 }
 type Init = { method: "GET" | "HEAD" | "POST"; headers: Record<string, string>; body?: string; redirect: "manual"; signal: AbortSignal };
 export type LiveFetch = (url: string, init: Init) => Promise<Response>;
-type Send = { ask: (url: string, init: Init, max: number) => Promise<Answer>; close: () => void };
+export type Send = { ask: (url: string, init: Init, max: number) => Promise<Answer>; close: () => void };
 
 export interface LiveNet {
   fetch?: LiveFetch;
@@ -154,7 +155,8 @@ export class NoProof extends Error {}
 
 export interface Locked {
   // undefined: no usable answer (no connection, too slow, or the site asked to slow down)
-  get(path: string, o?: { max?: number; origin?: string }): Promise<Answer | undefined>;
+  // asGoogle: with the name of Google's crawler, to see whether the site shows it something else.
+  get(path: string, o?: { max?: number; origin?: string; asGoogle?: boolean }): Promise<Answer | undefined>;
   head(path: string): Promise<Answer | undefined>;
 }
 export interface ProvenSite extends Locked {
@@ -166,8 +168,8 @@ export interface ProvenSite extends Locked {
   close(): void;
 }
 
-// Shared by every client of one check, so the limits hold for all of them together.
-function pace(net: LiveNet) {
+// Shared by every client of one check, so the limits hold for all of them together. For outside.ts too.
+export function pace(net: LiveNet) {
   const now = net.now ?? Date.now;
   const wait = net.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const end = now() + DEADLINE;
@@ -246,7 +248,7 @@ function locked(origin: string, send: Send, { run }: Pace, extra: Record<string,
     return u.href;
   };
   return {
-    get: async (path, o = {}) => run(send.ask, at(path), { method: "GET", headers: { accept: "*/*", ...(o.origin ? { origin: o.origin } : {}), ...extra } }, o.max ?? 2_000_000),
+    get: async (path, o = {}) => run(send.ask, at(path), { method: "GET", headers: { accept: "*/*", ...(o.origin ? { origin: o.origin } : {}), ...(o.asGoogle ? { "user-agent": GOOGLE } : {}), ...extra } }, o.max ?? 2_000_000),
     head: async (path) => run(send.ask, at(path), { method: "HEAD", headers: { accept: "*/*", ...extra } }, 1),
   };
 }

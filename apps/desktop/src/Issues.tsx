@@ -314,7 +314,7 @@ function IssueRow({ issue: i, project, tasks, components, isOpen, isFocus, onTog
             </Button>
           )}
           {/* Who has access is confirmed on Security, one change at a time; never ignored (plan 0096) */}
-          {!i.key.startsWith("scanner:watch:") && (
+          {!/^scanner:(watch|outside):/.test(i.key) && (
             <Button variant="ghost" aria-label={`${i.ignored ? "Restore" : "Ignore"}: ${i.title}`} isDisabled={busy} onPress={() => void ignore(!i.ignored)}>
               {i.ignored ? "Restore" : "Ignore"}
             </Button>

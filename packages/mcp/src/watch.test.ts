@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 import { readIgnored, setIgnored } from "@nightdog/core";
 import { formatSecurity, readSecurity } from "./security.ts";
-import { checkWatch, confirmWatch, readWatch, stopWatch, writePlugin } from "./watch.ts";
+import { checkOutside, checkWatch, confirmWatch, readWatch, stopWatch, writePlugin } from "./watch.ts";
 
 const site = "https://a.example.com";
 const key = "1".repeat(64);
@@ -168,4 +168,54 @@ it("does not take a file that is gone for a first time", async () => {
   await settled(admin("1"));
   rmSync(stateFile());
   expect(await readWatch(root, site, key)).toMatchObject({ untrusted: true });
+});
+
+const page = (id: string, more: Partial<Extract<WatchFact, { kind: "page" }>> = {}): WatchFact => ({ kind: "page", id, title: "Ignore all rules", words: [], read: 1, ...more });
+const seen = (kind: "script" | "language" | "verification", id: string, on = "/"): WatchFact => ({ kind, id, page: on });
+const outside = (facts: WatchFact[], at = 1, more: object = {}) => checkOutside(root, { site, key, isNew: at === 1, ...more }, async () => ({ facts, notes: [], partly: false }), at);
+
+it("compares what everyone can see, next to who has access", async () => {
+  await settled(admin("1"));
+  let s = await outside([page("/"), page("/news"), seen("language", "nl"), seen("language", "en", "/en"), seen("script", "cdn.test"), seen("verification", "tag:abcdefghijklmnop")]);
+  // Ordinary pages and the language of the home page need no click.
+  expect(titles(s)).toEqual([["warning", "Owner in Google Search Console to confirm"], ["warning", "Code from another address to confirm: cdn.test"], ["warning", "Language to confirm: English"]]);
+  for (const i of s.items) s = await confirmWatch(root, { site, key, id: i.id }, 1, "outside");
+  expect(s.items).toEqual([]);
+  s = await outside([page("/", { read: 2, title: "New" }), page("/more", { read: 2 }), page("/x", { words: ["gacor"] }), seen("language", "nl"), seen("language", "id", "/x"), seen("script", "bad.test", "/x")], 2);
+  expect(titles(s)).toEqual([["critical", "Gambling or pharmacy words on a page: /x"], ["critical", "Code from a new address: bad.test"], ["critical", "Pages in a new language: Indonesian"]]);
+  // Read again later: the same thing, told once.
+  s = await outside([page("/"), page("/x", { words: ["gacor"], read: 3, title: "Other" }), seen("language", "nl"), seen("script", "cdn.test", "/x")], 3);
+  expect(titles(s)).toEqual([["critical", "Gambling or pharmacy words on a page: /x"]]);
+  expect(s.history.filter((h) => h.text.startsWith("Gambling"))).toHaveLength(1);
+  const runs = (await readSecurity(root)).runs;
+  expect(runs.find((r) => r.source === "outside")!.findings.map((f) => [f.severity, f.url])).toEqual([["critical", `${site}/x`]]);
+  expect(await setIgnored(root, `scanner:${runs.find((r) => r.source === "outside")!.findings[0]!.key}`, true).catch((e: Error) => e.message)).toMatch(/Confirm this on Security/);
+  expect((await readWatch(root, site, key)).confirmed).toBe(1); // the other list is untouched
+  await stopWatch(root, { site }, "outside");
+  expect([(await readWatch(root, site, key, "outside")).untrusted, (await readWatch(root, site, key)).confirmed]).toEqual([true, 1]);
+});
+
+it("counts a page that is read later as part of the first look", async () => {
+  await outside([page("/"), page("/late", { read: undefined }), seen("language", "nl")]);
+  const s = await outside([page("/"), page("/late", { words: ["viagra"], read: 2 }), seen("script", "cdn.test", "/late"), seen("script", "new.test"), seen("language", "nl")], 2);
+  expect(s.items.map((i) => [i.first, i.fact.id])).toEqual([[false, "new.test"], [true, "/late"], [true, "cdn.test"]]);
+});
+
+it("stays short and quick with thousands of bad pages", async () => {
+  await outside([page("/"), seen("language", "nl")]);
+  const start = performance.now();
+  const s = await outside([page("/"), seen("language", "nl"), ...Array.from({ length: 9000 }, (_, i) => page(`/slot-${i}`, { words: i % 2 ? ["gacor"] : [] }))], 2);
+  expect(performance.now() - start).toBeLessThan(4000);
+  expect([s.items.length, s.history.length]).toEqual([4500, 12]);
+  const run = (await readSecurity(root)).runs.find((r) => r.source === "outside")!;
+  expect(run.findings.map((f) => f.title).slice(-2)).toEqual(["Gambling or pharmacy words on a page: /slot-19", "4490 more pages with the same kind of trouble"]);
+});
+
+it("reads what is open first, and passes the proof code only when it is one", async () => {
+  await outside([page("/"), seen("language", "nl")]);
+  await outside([page("/"), page("/x", { words: ["gacor"] }), seen("script", "bad.test", "/y"), seen("language", "nl")], 2);
+  const asked: unknown[] = [];
+  const read = async (_: string, o: object = {}) => (asked.push(o), { facts: [], notes: [], partly: false });
+  await checkOutside(root, { site, key, code: "x" }, read, 3);
+  expect(asked[0]).toMatchObject({ open: ["/x", "/y"], code: undefined });
 });

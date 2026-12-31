@@ -9,7 +9,10 @@ const COMPARED: Record<WatchFact["kind"], string[]> = {
   account: ["admin", "roles", "rights", "address", "keys", "hidden"],
   plugin: ["name", "version", "active"],
   "sign-in": [],
-  page: ["foreign", "words"],
+  page: ["words", "away", "cloaked"],
+  script: [],
+  language: [],
+  verification: [],
   detection: ["open"],
 };
 
@@ -25,6 +28,9 @@ const timeOf = (f: WatchFact, seen: number) => {
   return Math.min(at || seen, seen);
 };
 
+// Leaving is no news for these. They stay approved, so they are not new again when they come back.
+const stays = (f: WatchFact) => !["account", "plugin", "page"].includes(f.kind) || (f.kind === "page" && (f.words.length > 0 || !!f.away));
+
 // Compares with what was approved, not with last time: an unknown administrator stays open until someone looks at it.
 export function compare(approved: WatchFact[], now: WatchSnapshot): WatchChange[] {
   const from = { site: now.site, source: now.source };
@@ -36,9 +42,8 @@ export function compare(approved: WatchFact[], now: WatchSnapshot): WatchChange[
     if (!before) changes.push({ ...from, at: timeOf(fact, now.at), what: "new", fact });
     else if (differs(before, fact)) changes.push({ ...from, at: now.at, what: "changed", fact, before });
   }
-  // A session that ended or an old detection that left the list is no news.
   for (const before of approved)
-    if (before.kind !== "sign-in" && before.kind !== "detection" && !seen.has(keyOf(before))) changes.push({ ...from, at: now.at, what: "gone", fact: before, before });
+    if (!stays(before) && !seen.has(keyOf(before))) changes.push({ ...from, at: now.at, what: "gone", fact: before, before });
   return changes;
 }
 
@@ -60,9 +65,17 @@ export function levelOf({ what, fact, before }: WatchChange): WatchLevel {
     }
     case "sign-in":
       return "warning";
-    case "page":
+    case "script":
+    case "language":
+    case "verification":
+      return "warning";
+    case "page": {
       if (what === "gone") return "quiet";
-      return fact.words.length ? "critical" : fact.foreign ? "warning" : "quiet";
+      const old = before?.kind === "page" ? before : undefined;
+      const moved = !!fact.away && fact.away !== old?.away;
+      if (fact.words.some((w) => !old?.words.includes(w)) || (fact.cloaked && !old?.cloaked) || (moved && fact.id === "/")) return "critical";
+      return moved ? "warning" : "quiet";
+    }
     case "detection":
       return what === "new" || fact.open ? "critical" : "quiet";
   }

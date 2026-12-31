@@ -79,4 +79,4 @@ export const CHECK_LABEL: Record<CheckId, string> = {
 
 // The check that finds an issue with this key.
 export const checkOf = (key: string): CheckId =>
-  key.startsWith("scanner:watch:") ? "live" : key.startsWith("scanner:") ? ((["semgrep", "gitleaks", "osv", "live"] as const).find((s) => key.startsWith(`scanner:${s}:`)) ?? "review") : key.startsWith("git:") ? "ci" : key.startsWith("domain:") ? "domains" : key.startsWith("findability:") ? "pages" : key.startsWith("docs:") ? "docs" : "code";
+  /^scanner:(watch|outside):/.test(key) ? "live" : key.startsWith("scanner:") ? ((["semgrep", "gitleaks", "osv", "live"] as const).find((s) => key.startsWith(`scanner:${s}:`)) ?? "review") : key.startsWith("git:") ? "ci" : key.startsWith("domain:") ? "domains" : key.startsWith("findability:") ? "pages" : key.startsWith("docs:") ? "docs" : "code";

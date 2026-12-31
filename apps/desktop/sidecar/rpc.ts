@@ -3,7 +3,7 @@ import { addNote, buildIssues, fileOf, findApps, groupKeys, groupPackages, inbox
 import { cacheDir, ProjectIndex } from "@nightdog/index";
 import { addEnvironment, applyStaging, deployToStaging, finishMove, markMoveStep, moveDns, planStaging, readHosting, readHosts, readMove, removeEnvironment, startMove, stopMove } from "@nightdog/mcp";
 import { createDraft, readTemplates } from "@nightdog/mcp";
-import { addSite, checkWatch, confirmWatch, readWatch, stopWatch, writePlugin } from "@nightdog/mcp";
+import { addSite, checkOutside, checkWatch, confirmWatch, readWatch, stopWatch, writePlugin } from "@nightdog/mcp";
 import { contentTargets, deleteRecord, duplicateRecord, findLive, linkLive, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "@nightdog/mcp";
 import { createContentFile, readContentFile, readContentFiles, saveContentFile } from "@nightdog/mcp";
 import { deleteMedia, readLibrary, readMediaFile, readUsage, saveMediaAlt } from "@nightdog/mcp";
@@ -730,6 +730,20 @@ const methods: Record<string, Handler> = {
   "watch.stop": async (params, notify) => {
     const dir = sameProject(params?.path);
     return stopWatch(dir, { site: params?.site }).finally(() => root === dir && notify("security.changed", {}));
+  },
+  // The same for what everyone can see. code: the proof code of the live check, for the look as a search engine.
+  "outside.get": async (params) => readWatch(sameProject(params?.path), params?.site, params?.key, "outside"),
+  "outside.check": async (params, notify) => {
+    const dir = sameProject(params?.path);
+    return checkOutside(dir, { site: params?.site, key: params?.key, isNew: params?.isNew, code: params?.code }).finally(() => root === dir && notify("security.changed", {}));
+  },
+  "outside.confirm": async (params, notify) => {
+    const dir = sameProject(params?.path);
+    return confirmWatch(dir, { site: params?.site, key: params?.key, id: params?.id }, Date.now(), "outside").finally(() => root === dir && notify("security.changed", {}));
+  },
+  "outside.stop": async (params, notify) => {
+    const dir = sameProject(params?.path);
+    return stopWatch(dir, { site: params?.site }, "outside").finally(() => root === dir && notify("security.changed", {}));
   },
   "notices.set": async (params, notify) => {
     const next = { build: params?.build === true, domain: params?.domain === true };

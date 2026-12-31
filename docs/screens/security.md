@@ -24,6 +24,7 @@ Every security finding of the project on one screen: leaked secrets, vulnerable 
 | OSV-Scanner | dependencies | lockfiles; the advisory's severity, else its CVSS score. Malware is always critical; a leak in a package used only for development counts one level lower |
 | Live site | your own site | see [Your live site](#your-live-site) |
 | Who has access | accounts, plugins and sign-ins of your own WordPress site | see [Who has access](#who-has-access) |
+| Seen from outside | what your live site shows to everyone, compared with what you confirmed | see [Seen from outside](#seen-from-outside) |
 | Claude /security-review, Cloudflare security-audit, Aikido | logic errors scanners miss | the AI tool reports through `nightdog_report_security_findings`; each report replaces the previous one |
 
 OSV-Scanner asks osv.dev about the package names and versions in your lockfiles; Semgrep downloads its rules. Neither sends code.
@@ -91,6 +92,24 @@ A site that is taken out of the project stays on the card until you choose *Disc
 
 **It does not see** someone who signs in with the stolen password of a real administrator from a known network, an account that is made and removed between two checks, or changed files, such as a plugin that was replaced by another one with the same name and version. Someone who controls the whole site can also change the plugin so that it lies.
 
+## Seen from outside
+
+Shows what changed on the outside of your live site: pages that someone added, code from another address, visitors who are sent away. It works for every site, needs nothing installed, and looks only when you click *Check*.
+
+Nightdog reads the sitemap, or the links on the home page when there is none, and keeps every address. It reads at most 120 pages each time: first what is still open, then new addresses, then the rest in turn. On a large site the card says *Partly checked* until all of it was read once.
+
+| Level | What |
+|---|---|
+| Critical | words of gambling or pharmacy spam on a page or in its address, also when hidden; a home page that sends visitors to another site; a page that shows a search engine something else |
+| Warning | code or a frame from a new address, pages in a new language, another page that sends visitors to another site, a new proof of ownership for Google (a tag on the home page or a TXT record) |
+| Not shown | a new page in a language the site already has, a page that is gone |
+
+A warning that comes together with something critical counts as critical. At the first look you confirm the addresses that give code, the languages other than that of the home page, and the proofs for Google. After that *This was me* works as above: one change at a time, never through `ignored.json` or an AI tool.
+
+**As a search engine:** spam is often shown to Google only. With the proof file of [Your live site](#your-live-site) online, Nightdog also reads the home page and up to 14 other pages with the name of Google's crawler, and compares. Without it, the card says so.
+
+**It does not see** pages that are in no sitemap and not linked from the home page, pages shown only to Google's own network addresses, code that a script adds later, or a changed script at a known address. The language is what the page says it is, or its script, so an Indonesian page that calls itself Dutch is only found by its words. A site about gambling or medicines has to confirm its own pages. The TXT record is read for the address itself, not for the domain above a subdomain.
+
 ## A branch
 
 The *Branch* card, on this page and on Issues, compares a branch with your base branch (plan 0070, step 6). Choose a branch and click *Scan branch*: Nightdog makes clean copies of the branch and of the base in its cache folder, runs the installed scanners (Semgrep, Gitleaks, OSV-Scanner) on both, and removes the copies. Rows say *New on this branch* or *Fixed on this branch*; what both have is only counted. It uses what was fetched last when GitHub cannot be reached, and says *newer commits* when the branch moved after the scan. A scanner that fails on either copy is named and left out, so it never calls everything new. Your own folder is never touched by a scan; *Switch to branch* does put it on that branch (see [Switch branch](git.md#switch-branch)). Code issues from the index are not compared yet: they follow your folder's branch.
@@ -102,7 +121,7 @@ Each scan keeps the branch it ran on. When your folder is on another branch now,
 ## Where it is stored
 
 - The last run per source: Nightdog's cache folder, on this computer only.
-- Who has access: what you confirmed, the last look and 12 months of history are in Nightdog's own data folder, signed with the key of the site. A file that something else changed counts for nothing. The key is in the keychain of this computer. *Disconnect* removes all of it.
+- Who has access and Seen from outside: what you confirmed, the last look and 12 months of history are in Nightdog's own data folder, signed with the key of the site. A file that something else changed counts for nothing. The key is in the keychain of this computer. *Disconnect* or *Forget* removes all of it.
 - False positives: `.nightdog/ignored.json`, shared through Git, the same list the Issues page uses.
 
 ## Not yet
@@ -111,5 +130,5 @@ Ticket fields and GitHub Issues sync, and a scan after every commit.
 
 ## MCP
 
-- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. A scan of another branch than the folder is on says so. Findings of the live check are listed too, but no AI tool can start that check. The same goes for *Who has access*. `live` gives the steps to get the site and Supabase ready for it, and changes nothing itself. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
+- `nightdog_list_security_issues`: counts per severity, then one line per open finding; `scan: true` runs the scanners first. A scan of another branch than the folder is on says so. Findings of the live check are listed too, but no AI tool can start that check. The same goes for *Who has access* and *Seen from outside*. `live` gives the steps to get the site and Supabase ready for it, and changes nothing itself. `branch` gives what is new and what is fixed on that branch compared with the base branch; it scans when the branch has a newer commit than the last scan, or with `scan`.
 - `nightdog_report_security_findings`: for AI audits and Aikido.

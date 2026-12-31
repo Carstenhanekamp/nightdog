@@ -8,7 +8,8 @@ type Plugin = Extract<WatchFact, { kind: "plugin" }>;
 const account = (id: string, more: Partial<Account> = {}): Account => ({ kind: "account", id, admin: true, roles: ["administrator"], domain: "example.com", address: `hash-${id}`, keys: [], ...more });
 const plugin = (id: string, more: Partial<Plugin> = {}): Plugin => ({ kind: "plugin", id, name: id, version: "1.0", active: true, ...more });
 const signIn = (who: string, network: string, at: number): WatchFact => ({ kind: "sign-in", id: `${who}@${network}`, account: who, network, at });
-const page = (id: string, more: { foreign?: boolean; words?: string[] } = {}): WatchFact => ({ kind: "page", id, title: id, foreign: false, words: [], ...more });
+const page = (id: string, more: Partial<Extract<WatchFact, { kind: "page" }>> = {}): WatchFact => ({ kind: "page", id, title: id, words: [], ...more });
+const seen = (kind: "script" | "language" | "verification", id: string): WatchFact => ({ kind, id, page: "/" });
 
 const look = (approved: WatchFact[], facts: WatchFact[], at = 1000) => compare(approved, { site: "a.test", source: "test", at, facts });
 const levels = (approved: WatchFact[], facts: WatchFact[]) => look(approved, facts).map((c) => [c.what, levelOf(c)]);
@@ -38,12 +39,23 @@ describe("compare and levelOf", () => {
     ["plugin on", [plugin("x", { active: false })], [plugin("x")], "warning"],
     ["security plugin off", [plugin("x", { security: true })], [plugin("x", { security: true, active: false })], "critical"],
     ["security plugin gone", [plugin("x", { security: true })], [], "critical"],
-    ["gambling page", [], [page("/slot", { foreign: true, words: ["slot"] })], "critical"],
+    ["gambling page", [], [page("/slot", { words: ["slot"] })], "critical"],
+    ["fewer words on a known page", [page("/", { words: ["casino", "slot"] })], [page("/", { words: ["casino"] })], "quiet"],
+    ["page that shows search engines something else", [page("/")], [page("/", { cloaked: true })], "critical"],
+    ["home page that sends visitors away", [page("/")], [page("/", { away: "x.test" })], "critical"],
+    ["other page that sends visitors away", [], [page("/go", { away: "x.test" })], "warning"],
+    ["script from another address", [], [seen("script", "x.test")], "warning"],
+    ["new proof for Google", [], [seen("verification", "tag:x")], "warning"],
     ["known page with new words", [page("/")], [page("/", { words: ["casino"] })], "critical"],
-    ["page in another language", [], [page("/x", { foreign: true })], "warning"],
+    ["pages in a new language", [seen("language", "nl")], [seen("language", "nl"), seen("language", "id")], "warning"],
     ["ordinary new page", [], [page("/news")], "quiet"],
   ])("%s", (_, approved, facts, level) => {
     expect(look(approved, facts).map(levelOf)).toEqual([level]);
+  });
+
+  it("has no news about what the pages no longer use, or a page with a decision that left", () => {
+    expect(look([seen("script", "x.test"), page("/casino", { words: ["casino"] })], [])).toEqual([]);
+    expect(levels([page("/old")], [])).toEqual([["gone", "quiet"]]);
   });
 
   it("lets a session end without news", () => {
@@ -108,7 +120,7 @@ describe("replay", () => {
       ...(site === "a.test" ? from("08-07T09:42", account("90", { domain: "mail.invalid", createdAt: t("08-07T09:42") })) : []),
       ...(site === "a.test" ? from("12-31T03:14", signIn("90", STRANGER, t("12-31T03:14"))) : from("12-31T03:15", account("91", { domain: "mail.invalid", createdAt: t("12-31T03:15") }))),
       ...from("12-31T03:22", { kind: "detection", id: "d1", path: "wp-content/x.php", name: "made.up", open: true, at: t("12-31T03:22") }),
-      ...from("12-31T07:41", page("/bonus-slot", { foreign: true, words: ["slot"] })),
+      ...from("12-31T07:41", page("/bonus-slot", { words: ["slot"] }), seen("language", "id")),
     ];
   };
 

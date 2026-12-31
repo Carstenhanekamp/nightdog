@@ -12,7 +12,7 @@ import { call } from "./sidecar.ts";
 import { SendButton, type useTasks } from "./Tasks.tsx";
 
 // The code that proves the live site is this project's: per project, in the keychain of this computer (decision 0135).
-const nameOf = (project: Project) => `live:${project.path}`;
+export const proofName = (project: Project) => `live:${project.path}`;
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 type Load = { state: "loading" } | { state: "ready"; data: LiveCheckState; code?: string } | { state: "error"; message: string };
@@ -31,7 +31,7 @@ export function LiveCheckCard({ project, tasks, run, open, onDone, onDomains }: 
 
   const read = useCallback(async () => {
     try {
-      const code = (await invoke<string | null>("secret_get", { name: nameOf(project) })) ?? undefined;
+      const code = (await invoke<string | null>("secret_get", { name: proofName(project) })) ?? undefined;
       setLoad({ state: "ready", data: await call<LiveCheckState>("live.get", { code }), code });
     } catch (e) {
       setLoad({ state: "error", message: messageOf(e) });
@@ -45,7 +45,7 @@ export function LiveCheckCard({ project, tasks, run, open, onDone, onDomains }: 
     setFailed(undefined);
     try {
       const code = load.code ?? newCode();
-      if (!load.code) await invoke("secret_set", { name: nameOf(project), value: code });
+      if (!load.code) await invoke("secret_set", { name: proofName(project), value: code });
       setLoad({ state: "ready", data: await call<LiveCheckState>("live.prove", { code, path: project.path }), code });
     } catch (e) {
       setFailed(messageOf(e));
