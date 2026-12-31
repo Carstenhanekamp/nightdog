@@ -92,7 +92,7 @@ export function speedOf(psi: any): FindSpeed {
   return { source: "lab", lcp: audits["largest-contentful-paint"]?.numericValue, cls: audits["cumulative-layout-shift"]?.numericValue };
 }
 
-const locs = (xml: string) => [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, "&"));
+export const locs = (xml: string) => [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[\s*)?([^<\s]+?)\s*(?:\]\]>\s*)?<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, "&"));
 const ok = (r: PromiseSettledResult<Fetched>) => (r.status === "fulfilled" ? r.value : undefined);
 
 // Four at a time, in order.

@@ -673,7 +673,7 @@ export interface WorkflowEditData {
 
 // Beveiliging (6.1): findings of local scanners and AI audits.
 export type Severity = "critical" | "high" | "medium" | "low";
-export type SecuritySource = "semgrep" | "gitleaks" | "osv" | "live" | "watch" | "security-review" | "cloudflare-audit" | "aikido";
+export type SecuritySource = "semgrep" | "gitleaks" | "osv" | "live" | "watch" | "outside" | "security-review" | "cloudflare-audit" | "aikido";
 
 export interface Finding {
   key: string; // source + rule + place, stable across runs
@@ -1242,8 +1242,11 @@ export type WatchFact =
   | { kind: "plugin"; id: string; name: string; version: string; active: boolean; security?: boolean }
   // An administrator who signed in. id: the account and the network, so the same person at the same place stays one fact.
   | { kind: "sign-in"; id: string; account: string; network: string; at: number }
-  // foreign: not in the site's own language. words: words of gambling or pharmacy spam on it.
-  | { kind: "page"; id: string; title: string; foreign: boolean; words: string[] }
+  // id: the path. words: words of gambling or pharmacy spam on it. away: the other site it sends visitors on to. cloaked: a search engine gets
+  // words or another site that a visitor does not. read: when it was last read; without it only the address is known.
+  | { kind: "page"; id: string; title: string; words: string[]; away?: string; cloaked?: boolean; read?: number }
+  // What the pages use or say. id: the host of a script or frame, a language code, or where the proof for Google is and its code. page: where it was seen.
+  | { kind: "script" | "language" | "verification"; id: string; page: string }
   | { kind: "detection"; id: string; path: string; name: string; open: boolean; at: number };
 
 export interface WatchSnapshot {
@@ -1294,6 +1297,8 @@ export interface WatchState {
   problem?: { at: number; text: string; silent: boolean }; // the last look failed. silent: it worked before, and now the site answers without the list
   outdated?: boolean; // a newer version of the plugin came with this app
   dropped?: boolean; // watched here, but no longer one of the project's sites
+  notes?: string[]; // what the last look did not see
+  partly?: boolean; // part of the site was not read, so nothing changed only counts for the rest
   untrusted?: boolean; // the file with what was confirmed was changed or removed by something else, so nothing counts as confirmed
   items: WatchItem[];
   confirmed: number;

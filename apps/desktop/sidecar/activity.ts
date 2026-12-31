@@ -31,6 +31,7 @@ export const LONG: Record<string, Omit<Activity, "id" | "since">> = {
   "security.setup": { label: "Installing scanners", page: "security" },
   "live.check": { label: "Checking your live site", page: "security" },
   "watch.check": { label: "Looking who has access", page: "security" },
+  "outside.check": { label: "Looking at the site from outside", page: "security" },
   "packages.install": { label: "Installing package", page: "setup" },
   "packages.retry": { label: "Installing package", page: "setup" },
   "git.fetch": { label: "Getting the latest from GitHub", page: "git" },

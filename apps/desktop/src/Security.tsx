@@ -8,6 +8,7 @@ import { REVIEW, ReviewButton } from "./Checks.tsx";
 import { ago } from "./Git.tsx";
 import { LiveCheckCard } from "./LiveCheck.tsx";
 import { PackagesButton } from "./Issues.tsx";
+import { SeenFromOutsideCard } from "./SeenFromOutside.tsx";
 import { WhoHasAccessCard } from "./WhoHasAccess.tsx";
 import { useBusy, useRunning } from "./running.ts";
 import { SendMany } from "./SendWindow.tsx";
@@ -22,7 +23,8 @@ const mono = "font-(family-name:--font-mono)";
 const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
 const severityLabel: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 const severityTone = { critical: "error", high: "error", medium: "warning", low: "neutral" } as const;
-const sourceName: Record<SecuritySource, string> = { semgrep: "Semgrep CE", gitleaks: "Gitleaks", osv: "OSV-Scanner", live: "Live site", watch: "Who has access", "security-review": "Claude /security-review", "cloudflare-audit": "Cloudflare security-audit", aikido: "Aikido" };
+const sourceName: Record<SecuritySource, string> = { semgrep: "Semgrep CE", gitleaks: "Gitleaks", osv: "OSV-Scanner", live: "Live site", watch: "Who has access", outside: "Seen from outside", "security-review": "Claude /security-review", "cloudflare-audit": "Cloudflare security-audit", aikido: "Aikido" };
+const isWatched = (f: { source: SecuritySource }) => f.source === "watch" || f.source === "outside"; // confirmed on its card, never ignored or repaired from here
 type Scanner = "gitleaks" | "semgrep" | "osv";
 // By what they protect; the tool's name is the small text (plan 0068).
 const SCANS: { id: Scanner; title: string; short: string; reads: string }[] = [
@@ -121,7 +123,7 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, onDomains
   const open = findings.filter((f) => !isIgnored(f));
   // Leaks in packages go together, with Pakketten bijwerken. A leaked key needs the user first: its steps are on Issues. Worst first; the next click sends the next batch.
   // Who has access is for the user alone: an agent cannot know whose account it is.
-  const code = open.filter((f) => f.source !== "osv" && f.source !== "gitleaks" && f.source !== "watch").sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+  const code = open.filter((f) => f.source !== "osv" && f.source !== "gitleaks" && !isWatched(f)).sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
   const toClaude = code.filter((f) => !taskOf(tasks.load, keyOf(f)));
   const resolved = d?.runs.flatMap((r) => r.resolved) ?? [];
   const byWorst = (a: Row, b: Row) => SEVERITIES.indexOf(a.f.severity) - SEVERITIES.indexOf(b.f.severity);
@@ -149,7 +151,7 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, onDomains
   const partly = SCANS.filter((s) => worked(s.id) && runOf(s.id)?.partial); // it ran, but did not read everything
   const failedScans = wrong.filter((s) => runOf(s.id)?.error);
   const started = SCANS.some((s) => runOf(s.id));
-  const audited = !!d && [...AUDITS, "live" as const, "watch" as const].some((s) => runOf(s));
+  const audited = !!d && [...AUDITS, "live" as const, "watch" as const, "outside" as const].some((s) => runOf(s));
   const missing = !!d && SCANS.some((s) => !d.installed[s.id]);
   const detail = d && (!started ? "Not checked yet" : [...(elsewhere.length ? [`Scanned on ${elsewhere.join(" and ")}, not on this branch`] : []), wrong.length ? `Not fully checked · ${SCANS.length - wrong.length} of ${SCANS.length} scans worked` : partly.length ? `${open.length} open · not everything was read` : `${open.length} open`, `last scan ${ago(lastRun)}`].join(" · "));
   const busy = scanning || installing;
@@ -267,6 +269,7 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, onDomains
             {sendFailed && <ErrorLine>{sendFailed}</ErrorLine>}
             {/* shortcut: only for a site without its code here; one next to a Next.js project comes with the database reader (plan 0096, step 2) */}
             {(project.framework === "unknown" || runOf("watch")) && <WhoHasAccessCard key={project.path} project={project} onChange={() => (void fetch(), onChange())} onDomains={onDomains} />}
+            <SeenFromOutsideCard key={`outside ${project.path}`} project={project} onChange={() => (void fetch(), onChange())} onDomains={onDomains} />
             {(started || audited || tools) && scanCards}
             {started && <BranchScanCard />}
             {!started && !audited ? (
@@ -369,7 +372,7 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, onDomains
                                     <span className="inline-flex">
                                       <TaskChip task={task} onRetry={f.source === "osv" ? undefined : tasks.retry} />
                                     </span>
-                                  ) : f.source === "osv" || f.source === "watch" ? null : f.source === "gitleaks" ? (
+                                  ) : f.source === "osv" || isWatched(f) ? null : f.source === "gitleaks" ? (
                                     <Button aria-label={`Show steps: ${f.title}`} onPress={() => onOpenIssue(keyOf(f))}>
                                       Show steps
                                     </Button>
@@ -408,7 +411,7 @@ export function SecurityPage({ project, issues, onChange, onOpenIssue, onDomains
                     {current.status === "open" ? (
                       <>
                         <Button onPress={() => onOpenIssue(keyOf(current.f))}>Explain</Button>
-                        {current.f.source !== "watch" && (
+                        {!isWatched(current.f) && (
                           <Button variant="ghost" onPress={() => ignore(current.f, true)}>
                             Ignore as false positive
                           </Button>

@@ -1016,7 +1016,7 @@ function recordCall(client: string, tool: string) {
 export { claudeState, connectClient, isMcpClient, loginClaude, mcpTools, readMcpOverview, readMcpTools, readServices } from "./clients.ts";
 export { AUDITS, formatSecurity, leaksOutdated, onScan, placeOf, readSecurity, reportFindings, scanAgain, scanLeaks, scanOne, scanSecurity, SEVERITIES, sourceName } from "./security.ts";
 export { liveSites, readLiveState, runLiveCheck, writeProof } from "./liveCheck.ts";
-export { addSite, checkWatch, confirmWatch, readWatch, stopWatch, writePlugin } from "./watch.ts";
+export { addSite, checkOutside, checkWatch, confirmWatch, readWatch, stopWatch, writePlugin } from "./watch.ts";
 export { formatDataModel, readDataModel } from "./datamodel.ts";
 export { contentTargets, findLive, linkLive } from "./payloadPlaces.ts";
 export { deleteRecord, duplicateRecord, listMediaOf, readChoicesOf, readContent, readMediaOf, readRecord, readRecords, readSample, readVersions, restoreRecordVersion, saveRecord, uploadMedia } from "./content.ts";

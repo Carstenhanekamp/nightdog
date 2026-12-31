@@ -11,7 +11,7 @@ import { hidesCode, holdsSecret, looksLikeKey, scannedOn } from "./issueText.ts"
 // Beveiliging (plan 0011): the last run per source stays on this computer, never in the repo.
 // One file per source: the app and the MCP server are separate processes, so a scan and an AI report never overwrite each other.
 const cacheFile = (root: string, source: SecuritySource) => join(cacheDir(), `security-${createHash("sha256").update(root).digest("hex").slice(0, 16)}-${source}.json`);
-const SOURCES: SecuritySource[] = ["semgrep", "gitleaks", "osv", "live", "watch", "security-review", "cloudflare-audit", "aikido"];
+const SOURCES: SecuritySource[] = ["semgrep", "gitleaks", "osv", "live", "watch", "outside", "security-review", "cloudflare-audit", "aikido"];
 export const AUDITS: SecuritySource[] = ["security-review", "cloudflare-audit", "aikido"];
 export const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
 
@@ -143,7 +143,7 @@ export async function reportFindings(root: string, source: SecuritySource, repor
   return saveRun(root, source, { findings: [...new Map(findings.map((f) => [f.key, f])).values()] }, { head: await headOf(root) });
 }
 
-export const sourceName: Record<SecuritySource, string> = { semgrep: "Semgrep CE", gitleaks: "Gitleaks", osv: "OSV-Scanner", live: "Live site", watch: "Who has access", "security-review": "Claude /security-review", "cloudflare-audit": "Cloudflare security-audit", aikido: "Aikido" };
+export const sourceName: Record<SecuritySource, string> = { semgrep: "Semgrep CE", gitleaks: "Gitleaks", osv: "OSV-Scanner", live: "Live site", watch: "Who has access", outside: "Seen from outside", "security-review": "Claude /security-review", "cloudflare-audit": "Cloudflare security-audit", aikido: "Aikido" };
 const severityName: Record<Severity, string> = { critical: "critical", high: "high", medium: "medium", low: "low" };
 export const placeOf = (f: Finding) => [f.file && (f.line ? `${f.file}:${f.line}` : f.file), f.url, f.package, f.commit && `commit ${f.commit}`].filter(Boolean).join(" · ");
 

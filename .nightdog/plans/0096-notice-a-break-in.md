@@ -60,7 +60,7 @@ Looked up on 31 December 2026, or tried on a local Postgres 16. Sources are at t
 
 New in `packages/core/src/watch.ts`: pure functions, no network, no clock of their own.
 
-- **Snapshot**: site, source, time, and a flat list of facts. A fact has a kind (`account`, `page`, `sign-in`, `plugin`, `detection`; step 2 adds `db-role` and `db-code`), an id and a few plain values. A look that failed has an error and no facts, so it cannot be compared.
+- **Snapshot**: site, source, time, and a flat list of facts. A fact has a kind (`account`, `page`, `sign-in`, `plugin`, `detection`; step 4 adds `script`, `language` and `verification`, step 2 `db-role` and `db-code`), an id and a few plain values. A look that failed has an error and no facts, so it cannot be compared.
 - **Only accounts that can do more than an ordinary visitor or customer** are facts. A shop with thousands of customers gives no alerts and leaves no trace of them here.
 - **`compare(approved, snapshot)`** gives what is new, changed or gone. It compares with what was *approved*, not with last time, so an unknown administrator stays open for 146 days instead of being new for one.
 - **`levelOf(change)`**: critical, warning or quiet, one rule per kind.
@@ -74,8 +74,8 @@ New in `packages/core/src/watch.ts`: pure functions, no network, no clock of the
 
 | Level | What |
 |---|---|
-| Critical | New administrator, role raised to administrator, other address or new API key on an administrator, new or stronger database role, the reader's own function changed, detection by the host, security plugin off, gambling or pharmacy words on a page, no sign of life |
-| Warning | New account that is not an administrator but can do more than a visitor, administrator gone, new trigger, function or policy in the database, sign-in of an administrator from a new network, new plugin, new script from another host, page in another language, new Google verification |
+| Critical | New administrator, role raised to administrator, other address or new API key on an administrator, new or stronger database role, the reader's own function changed, detection by the host, security plugin off, gambling or pharmacy words on a page, a home page that sends visitors away, a page that shows search engines something else, no sign of life |
+| Warning | New account that is not an administrator but can do more than a visitor, administrator gone, new trigger, function or policy in the database, sign-in of an administrator from a new network, new plugin, new script from another host, pages in a new language, new Google verification |
 | Quiet | Another version of a known plugin, a new page in the site's own language |
 
 A new administrator is always critical, so the extra weight for a strange or imitated domain adds nothing. The alert only says it: "Nobody else here has an address at this domain."
@@ -159,8 +159,8 @@ Each step is one pull request and useful alone.
 
 1. **Done. Facts, comparison, alert.** `packages/protocol`, `packages/core/src/watch.ts`, and the replay as a test, with made-up names.
 2. **On hold. Accounts and database roles, on a click**, for Payload on Postgres (Neon or other) and for Supabase. `packages/adapters/src/postgres.ts`, `packages/mcp/src/watch.ts`, `admin.user`, `dbName` and `schemaName` in `packages/index`, the card, `docs/screens/security.md`.
-3. **Connect a live WordPress site, on a click.** The plugin in `packages/wordpress`, `packages/mcp/src/watch.ts`, the zip, *Add a live site*, the card and `docs/screens/security.md`. Step 2 uses the same card later.
-4. **From outside, compared with last time, on a click.** All sitemap addresses are kept, and new ones are read first. Titles, language, words, scripts and links to other hosts, the Google tag and TXT record. The second look as a search engine goes through the proven client of the live check. Works for every stack.
+3. **Done. Connect a live WordPress site, on a click.** The plugin in `packages/wordpress`, `packages/mcp/src/watch.ts`, the zip, *Add a live site*, the card and `docs/screens/security.md`. Step 2 uses the same card later.
+4. **Done. From outside, compared with what was confirmed, on a click.** All sitemap addresses are kept, and new ones are read first. Language, words, scripts and frames from other hosts, pages that send visitors away, the Google tag and TXT record. Links to other hosts count by their words: every blog links out, so a new host alone says nothing. The second look as a search engine goes through the proven client of the live check. Works for every stack. `packages/adapters/src/outside.ts`, the card *Seen from outside*, decision 0143.
 5. **Schedule, sign of life and messages.** Not in this repo: it needs something that is always on.
 6. **On hold. Detections of the host**, starting with Hostinger. Independent of the stack and the fastest signal in this case.
 7. **WordPress files**, with its own plan: official checksums, PHP in upload folders, changed `wp-config.php` and `.htaccess`.
@@ -204,6 +204,7 @@ Each step is one pull request and useful alone.
 - [ ] (step 2, on hold) The compute cost of a check every hour and every 5 minutes is measured on that Neon database, for a day each
 - [ ] Zero rows, a refusal, a missing table and a lost connection all read *Not checked*
 - [ ] Tests prove that no hash, token or full address is stored, shown or given to an agent
+- [x] From outside: spam that is hidden, only in the address, or shown only to a search engine is found; a sitemap that does not answer takes nothing for gone; HTML made to hang the reader does not
 - [x] An edit in `ignored.json` or in the approvals file silences nothing
 - [ ] Guard, typecheck, tests, docs
 

@@ -10,7 +10,7 @@ const MAX = { scripts: 20, maps: 20, routes: 60, cors: 10, pages: 20, collection
 const ORIGIN = "https://nightdog.invalid"; // a site that cannot exist, to ask whether any site is let in
 const JWT = /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/g;
 
-const isHtml = (r: Answer) => /html/i.test(r.headers.get("content-type") ?? "") || /^\s*<(?:!doctype|html|head|body|script|\?xml)/i.test(r.body);
+export const isHtml = (r: Answer) => /html/i.test(r.headers.get("content-type") ?? "") || /^\s*<(?:!doctype|html|head|body|script|\?xml)/i.test(r.body);
 const okay = (r: Answer | undefined): r is Answer => !!r && r.status >= 200 && r.status < 300;
 const json = (text: string): unknown => {
   try {
