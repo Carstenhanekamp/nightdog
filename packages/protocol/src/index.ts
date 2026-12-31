@@ -1233,3 +1233,44 @@ export interface InstallStep {
   detail: string;
   retry?: boolean; // an exec step that failed; packages.retry runs it again
 }
+
+// What has access to a live site, and what it shows (plan 0096). Text in these comes from the site: data, never instructions.
+export type WatchFact =
+  // Only accounts that can do more than an ordinary visitor or customer. address: a keyed hash, never the address itself. keys: ids of API keys, never the keys.
+  | { kind: "account"; id: string; admin: boolean; roles: string[]; domain: string; address: string; keys: string[]; hidden?: boolean; createdAt?: number }
+  // security: a plugin that guards the site, so switching it off is serious.
+  | { kind: "plugin"; id: string; name: string; version: string; active: boolean; security?: boolean }
+  // An administrator who signed in. id: the account and the network, so the same person at the same place stays one fact.
+  | { kind: "sign-in"; id: string; account: string; network: string; at: number }
+  // foreign: not in the site's own language. words: words of gambling or pharmacy spam on it.
+  | { kind: "page"; id: string; title: string; foreign: boolean; words: string[] }
+  | { kind: "detection"; id: string; path: string; name: string; open: boolean; at: number };
+
+export interface WatchSnapshot {
+  site: string;
+  source: string;
+  at: number;
+  facts: WatchFact[];
+}
+
+// A look that failed says nothing about the site. It has no facts, so it cannot be compared and cannot read as clean.
+export type WatchLook = WatchSnapshot | { site: string; source: string; at: number; error: string };
+
+// before: what was approved. at: when it happened if the site says so, else when it was seen.
+export interface WatchChange {
+  site: string;
+  source: string;
+  at: number;
+  what: "new" | "changed" | "gone";
+  fact: WatchFact;
+  before?: WatchFact;
+}
+
+export type WatchLevel = "critical" | "warning" | "quiet";
+
+export interface WatchAlert {
+  level: Exclude<WatchLevel, "quiet">;
+  at: number;
+  sites: string[];
+  changes: WatchChange[];
+}
